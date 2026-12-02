@@ -91,6 +91,21 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
     transform.mock.calls.forEach(args => expect(args).toHaveLength(1));
   });
 
+  // #131: the transform is a devtool, so `devtools.enable: false` switches it off.
+  it('does not call the function when devtools are disabled', async () => {
+    const transform = vi.fn((entry: RemoteEntry) => entry);
+
+    await initFederation(mockManifest(), {
+      storage: sessionStorageEntry,
+      storageNamespace: 'disabled',
+      setImportMapFn: async importMap => importMap,
+      loadModuleFn: async () => ({}),
+      devtools: { enable: false, transformRemoteEntryFn: transform },
+    });
+
+    expect(transform).not.toHaveBeenCalled();
+  });
+
   it('resolves the entry an async function returns', async () => {
     const mfe1Scope = mockScopeUrl_MFE1();
     const mfe1Dep = (name: string) => mockScopeUrl_MFE1({ file: `${name}.js` });

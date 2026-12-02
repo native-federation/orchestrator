@@ -19,4 +19,13 @@ describe('INIT_FLOW_FACTORY', () => {
       factory.adapters.remoteEntryProvider.provide(mockScopeUrl_MFE1({ file: 'remoteEntry.json' }))
     ).resolves.toEqual({ ...mockRemoteEntry_MFE1(), exposes: [] });
   });
+
+  it('leaves the provider alone when devtools are disabled', () => {
+    const adapters = mockAdapters();
+    const config = mockConfig();
+    config.devtools.enable = false;
+    config.devtools.transformRemoteEntryFn = (entry: RemoteEntry) => entry;
+
+    expect(INIT_FLOW_FACTORY({ config, adapters }).adapters).toBe(adapters);
+  });
 });

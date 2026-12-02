@@ -161,7 +161,7 @@ describe('the host stays at remotes[0]', () => {
 
   // At page-load init the host is appended last and always takes the isHost branch, so the dev copy only meets a host
   // basis on the next page, where the host's version comes from storage with host: true.
-  it('a dev remote with profile.enableDebugging on', async () => {
+  it('a dev remote with devtools.preferDevBuilds on', async () => {
     const page = setup(false);
     const host = entry('host', [{ pkg: 'dep-a', version: '2.0.0' }]);
     await page.init([host, entry('team/mfe1', [{ pkg: 'dep-a', version: '2.0.0' }])]);
@@ -170,7 +170,7 @@ describe('the host stays at remotes[0]', () => {
     (dev.shared[0] as { dev?: { entryPoint: string } }).dev = { entryPoint: '/src/dep-a.ts' };
     // reload() rewires the config, so the flag goes on after it (hence no page.nextPage).
     page.p.reload();
-    page.p.config.profile.enableDebugging = true;
+    page.p.config.devtools.preferDevBuilds = true;
     await page.p.runInit([host, dev]);
 
     expect(violations(page)).toEqual([]);

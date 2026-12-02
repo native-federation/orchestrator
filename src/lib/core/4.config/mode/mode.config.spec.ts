@@ -1,6 +1,7 @@
 import { cachingProfile } from './caching.profile';
 import { defaultProfile } from './default.profile';
 import { createModeConfig } from './mode.config';
+import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 
 describe('config.mode', () => {
   it('should set balanced caching when default profile is chosen', () => {
@@ -51,6 +52,79 @@ describe('config.mode', () => {
       strictExternalVersion: true,
       strictImportMap: true,
     });
+  });
+
+  it('should enable devtools by default', () => {
+    expect(createModeConfig({}).devtools.enable).toBe(true);
+  });
+
+  it('should disable devtools through devtools.enable: false', () => {
+    expect(createModeConfig({ devtools: { enable: false } }).devtools.enable).toBe(false);
+  });
+
+  it('should leave dev precedence off unless asked for', () => {
+    expect(createModeConfig({}).devtools.preferDevBuilds).toBe(false);
+  });
+
+  // preferDevBuilds is a devtool like the rest of the group: `enable` gates it.
+  it('should only apply preferDevBuilds with devtools enabled', () => {
+    expect(
+      createModeConfig({ devtools: { enable: false, preferDevBuilds: true } }).devtools
+        .preferDevBuilds
+    ).toBe(false);
+    expect(
+      createModeConfig({ devtools: { enable: true, preferDevBuilds: true } }).devtools
+        .preferDevBuilds
+    ).toBe(true);
+  });
+
+  it('should warn about devtools options that devtools.enable: false switches off', () => {
+    const log = createMockLogHandler();
+    createModeConfig(
+      {
+        devtools: { enable: false, transformRemoteEntryFn: entry => entry, preferDevBuilds: true },
+      },
+      log
+    );
+
+    expect(log.warn).toHaveBeenCalledWith(
+      1,
+      'devtools.transformRemoteEntryFn and devtools.preferDevBuilds ignored because devtools.enable is false.'
+    );
+  });
+
+  it('should not warn when devtools are enabled or no devtools option is set', () => {
+    const log = createMockLogHandler();
+    createModeConfig({ devtools: { transformRemoteEntryFn: entry => entry } }, log);
+    createModeConfig({ devtools: { enable: false, preferDevBuilds: false } }, log);
+    createModeConfig({}, log);
+
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
+  // 4.10.0 shipped dev precedence as `profile.enableDebugging`: it keeps doing exactly that, whatever the
+  // devtools group says, and turns on nothing else.
+  it('should keep the deprecated profile.enableDebugging working on its own', () => {
+    expect(
+      createModeConfig({ profile: { enableDebugging: true }, devtools: { enable: false } }).devtools
+    ).toEqual({
+      enable: false,
+      preferDevBuilds: true,
+      transformRemoteEntryFn: undefined,
+    });
+    expect(
+      createModeConfig({
+        profile: { enableDebugging: true },
+        devtools: { enable: true, preferDevBuilds: false },
+      }).devtools.preferDevBuilds
+    ).toBe(true);
+  });
+
+  it('should not warn for the deprecated profile.enableDebugging', () => {
+    const log = createMockLogHandler();
+    createModeConfig({ profile: { enableDebugging: true }, devtools: { enable: false } }, log);
+
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
   // Both options were removed in 4.8.0; they stay on the options type so 4.7.0 configs still compile.

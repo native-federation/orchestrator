@@ -63,7 +63,7 @@ describe('DefaultConfig', () => {
         feature: {
           convertFlatSharedInfo: false,
         },
-        devtools: {},
+        devtools: { enable: true, preferDevBuilds: false },
       });
     });
   });

@@ -7,11 +7,12 @@ import { createModeConfig } from 'lib/core/4.config/mode/mode.config';
 
 export const createConfigHandlers = (overrides: NFOptions): ConfigContract => {
   const logConfig = createLogConfig(overrides);
+  const modeConfig = createModeConfig(overrides, logConfig.log);
   return {
     ...createImportMapConfig(overrides),
     ...createHostConfig(overrides),
     ...logConfig,
-    ...createStorageConfig(overrides, logConfig.log),
-    ...createModeConfig(overrides),
+    ...createStorageConfig(overrides, logConfig.log, modeConfig.devtools.enable),
+    ...modeConfig,
   };
 };

@@ -507,10 +507,10 @@ describe('dense records that share a specifier', () => {
   });
 });
 
-// #118: with `profile.enableDebugging`, page-load init makes a dev build the basis of its version. The #117
+// #118: with `devtools.preferDevBuilds`, page-load init makes a dev build the basis of its version. The #117
 // shape: a single-entry 0.0.0 workspace library the shell doesn't ship, built by both remotes. Equal coverage,
 // so without the flag the name hands it to mfe2.
-describe('enableDebugging', () => {
+describe('devtools.preferDevBuilds', () => {
   const X = '@s/x';
   const devLib = (name: string, o: { shareScope?: string } = {}): RemoteSharedInfo => ({
     ...lib(name, { version: '0.0.0' }),
@@ -530,7 +530,7 @@ describe('enableDebugging', () => {
   ];
   const debugging = (enableDebugging: boolean) => {
     const p = fresh(['shell']);
-    p.config.profile.enableDebugging = enableDebugging;
+    p.config.devtools.preferDevBuilds = enableDebugging;
     return p;
   };
 
@@ -554,7 +554,7 @@ describe('enableDebugging', () => {
     await p.runInit(entries());
 
     p.reload();
-    p.config.profile.enableDebugging = true;
+    p.config.devtools.preferDevBuilds = true;
     p.config.profile.overrideCachedRemotesIfURLMatches = true;
     expect((await p.runInit(entries())).imports[X]).toBe(at('team/mfe1', X));
   });
@@ -566,7 +566,7 @@ describe('enableDebugging', () => {
     await p.runInit(entries());
 
     p.reload();
-    p.config.profile.enableDebugging = true;
+    p.config.devtools.preferDevBuilds = true;
     const [shell, mfe1, mfe2] = entries();
     const redeployed = { ...mfe1!, url: `${url('team/mfe1')}v2/remoteEntry.json` } as RemoteEntry;
     const map = await p.runInit([shell!, redeployed, mfe2!]);

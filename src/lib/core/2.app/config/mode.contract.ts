@@ -7,6 +7,7 @@ export type ModeProfileConfig = {
   overrideCachedRemotesIfURLMatches: boolean;
   cacheTag?: string;
   mergeManifests?: boolean;
+  /** @deprecated Use `devtools.enable` with `devtools.preferDevBuilds`. */
   enableDebugging?: boolean;
 };
 
@@ -15,6 +16,8 @@ export type ModeFeatureConfig = {
 };
 
 export type ModeDevtoolsConfig = {
+  enable: boolean;
+  preferDevBuilds: boolean;
   transformRemoteEntryFn?: TransformRemoteEntry;
 };
 
@@ -45,7 +48,7 @@ export type ModeOptions = {
     scopeUncoveredEntrypoints?: boolean;
   };
   feature?: Partial<ModeFeatureConfig>;
-  devtools?: ModeDevtoolsConfig;
+  devtools?: Partial<ModeDevtoolsConfig>;
 };
 
 export type TransformRemoteEntry = (entry: RemoteEntry) => RemoteEntry | Promise<RemoteEntry>;

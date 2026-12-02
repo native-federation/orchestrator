@@ -248,7 +248,7 @@ ships (see [One build per package](#one-build-per-package) for the build that th
 
 ##### Preferring a dev build while debugging
 
-With [`profile.enableDebugging`](./config.md#modeConfig) on, `initFederation` ranks a **dev** copy right after
+With [`devtools.preferDevBuilds`](./config.md#modeConfig) on, `initFederation` ranks a **dev** copy right after
 the host: host > dev > cached > widest coverage > name. A copy is dev when its remoteEntry marks the external with
 `dev`, which a build in dev mode does. This lets a remote you are working on serve a package that a static sibling
 of the same version would otherwise serve, for instance on the name. The rule applies to page-load init only:

@@ -69,16 +69,22 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
   };
 };
 
-export const createStorageConfig = (override: StorageOptions, log: LogHandler): StorageConfig => {
+export const createStorageConfig = (
+  override: StorageOptions,
+  log: LogHandler,
+  enableDevtools = true
+): StorageConfig => {
   const creator = override.storage ?? globalThisStorageEntry;
   const namespace = override.storageNamespace ?? '__NATIVE_FEDERATION__';
   const storage = guardWrites(creator(namespace), log);
-  publishStorageInfo({
-    type: creator.type ?? 'custom',
-    namespace,
-    storage,
-    exposeGetter: override.exposeStorageGetter ?? true,
-  });
+  if (enableDevtools) {
+    publishStorageInfo({
+      type: creator.type ?? 'custom',
+      namespace,
+      storage,
+      exposeGetter: override.exposeStorageGetter ?? true,
+    });
+  }
   const outdated = isOutdatedCache(storage);
 
   return {
