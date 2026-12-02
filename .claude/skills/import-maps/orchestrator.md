@@ -34,7 +34,7 @@ Paths below are relative to `src/lib/core/`. If a section disagrees with the cod
 | row / copy | A row is one `(tag, action)` of an external; its copies are the remotes that take it. The first copy is the row's basis. |
 | action | `share`: this row's files are published for the scope. `skip`: these copies use another row's files. `scope`: these copies run their own files, mapped only in their own remote's scope. |
 | serving build | The one build that serves a package in a share scope, stored on each of the package's externals. |
-| cached | A copy whose file the committed map serves; rankings price it as free. With `profile.enableDebugging`, page-load init ranks a dev copy above a cached one as a row's basis (`1.domain/externals/basis.ts`). |
+| cached | A copy whose file the committed map serves; rankings price it as free. With `devtools.preferDevBuilds`, page-load init ranks a dev copy above a cached one as a row's basis (`1.domain/externals/basis.ts`). |
 | pool | Externals tied together by `pool` labels in `remoteEntry.json`; elected as one family. A secondary always joins its package. |
 | subpool | Remotes off the global map that run one other remote's build through their scopes (`servedBy`). |
 | self-served / island | A remote that runs its own build for its whole family (`poolCause`: `uncovered` or `incompatible`). |

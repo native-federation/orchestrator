@@ -46,16 +46,17 @@ export const INIT_FLOW_FACTORY = ({
   config: ConfigContract;
   adapters: DrivingContract;
 }): FLOW_FACTORY<InitDriversContract> => {
-  const { transformRemoteEntryFn } = config.devtools;
-  const ports = transformRemoteEntryFn
-    ? {
-        ...adapters,
-        remoteEntryProvider: withTransformedRemoteEntries(
-          adapters.remoteEntryProvider,
-          transformRemoteEntryFn
-        ),
-      }
-    : adapters;
+  const { enable, transformRemoteEntryFn } = config.devtools;
+  const ports =
+    enable !== false && transformRemoteEntryFn
+      ? {
+          ...adapters,
+          remoteEntryProvider: withTransformedRemoteEntries(
+            adapters.remoteEntryProvider,
+            transformRemoteEntryFn
+          ),
+        }
+      : adapters;
 
   return {
     flow: createInitDrivers({ config, adapters: ports }),

@@ -1,6 +1,7 @@
 import { version } from '../../../../../package.json';
 import { publishStorageInfo } from './publish-storage-info';
 import { createStorageConfig } from './storage.config';
+import { createConfigHandlers } from 'lib/core/5.di/config.factory';
 import { globalThisStorageEntry } from './global-this.storage';
 import { sessionStorageEntry } from './session.storage';
 import { localStorageEntry } from './local.storage';
@@ -171,6 +172,13 @@ describe('createStorageConfig', () => {
     delete (globalThis as any)['off'];
   });
 
+  // #131: a production page can drop the diagnostic surface with devtools.enable: false.
+  it('publishes nothing when devtools are disabled', () => {
+    createStorageConfig({}, createMockLogHandler(), false);
+
+    expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
+  });
+
   it('publishes the default globalThis storage under the default namespace', () => {
     createStorageConfig({}, createMockLogHandler());
 
@@ -185,7 +193,8 @@ describe('createStorageConfig', () => {
   it('publishes the configured storage and namespace', () => {
     createStorageConfig(
       { storage: sessionStorageEntry, storageNamespace: '__mine__' },
-      createMockLogHandler()
+      createMockLogHandler(),
+      true
     );
 
     expect(globalThis.__NF_ORCHESTRATOR__!.storage['__mine__']!.type).toBe('sessionStorage');
@@ -211,7 +220,8 @@ describe('createStorageConfig', () => {
     createStorageConfig({ storageNamespace: 'on' }, createMockLogHandler());
     createStorageConfig(
       { storageNamespace: 'off', exposeStorageGetter: false },
-      createMockLogHandler()
+      createMockLogHandler(),
+      true
     );
 
     expect(globalThis.__NF_ORCHESTRATOR__!.storage['on']!.get).toEqual(expect.any(Function));
@@ -227,7 +237,8 @@ describe('createStorageConfig', () => {
   it('get reads what the orchestrator committed to the configured storage', () => {
     const { storage } = createStorageConfig(
       { storage: globalThisStorageEntry },
-      createMockLogHandler()
+      createMockLogHandler(),
+      true
     );
     storage('remotes', {}).set({ 'team/mfe1': { scopeUrl: 'http://a/' } });
 
@@ -236,5 +247,30 @@ describe('createStorageConfig', () => {
     ).toEqual({
       'team/mfe1': { scopeUrl: 'http://a/' },
     });
+  });
+});
+
+describe('createConfigHandlers: publishing the descriptor', () => {
+  beforeEach(() => {
+    delete globalThis.__NF_ORCHESTRATOR__;
+  });
+
+  it('publishes by default', () => {
+    createConfigHandlers({});
+
+    expect(globalThis.__NF_ORCHESTRATOR__!.storage['__NATIVE_FEDERATION__']).toBeDefined();
+  });
+
+  it('does not publish with devtools.enable: false', () => {
+    createConfigHandlers({ devtools: { enable: false } });
+
+    expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
+  });
+
+  // profile.enableDebugging only ever governed dev precedence (#118), not the descriptor.
+  it('does not publish for the deprecated profile.enableDebugging when devtools are disabled', () => {
+    createConfigHandlers({ profile: { enableDebugging: true }, devtools: { enable: false } });
+
+    expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
 });

@@ -96,7 +96,7 @@ export function createProcessRemoteEntries(
         matchingVersion,
         remote,
         !matchingVersion.host && !!remoteEntry?.host,
-        config.profile.enableDebugging
+        config.devtools.preferDevBuilds
       );
     } else {
       cached.versions.push({

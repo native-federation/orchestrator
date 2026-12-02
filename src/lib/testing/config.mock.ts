@@ -32,5 +32,5 @@ export const mockConfig = (): ConfigContract => ({
   feature: {
     convertFlatSharedInfo: false,
   },
-  devtools: {},
+  devtools: { enable: true, preferDevBuilds: false },
 });
