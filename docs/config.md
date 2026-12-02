@@ -227,7 +227,7 @@ export type ModeOptions = {
     overrideCachedRemotesIfURLMatches?: boolean;
     cacheTag?: string;
     mergeManifests?: boolean;
-    enableDebugging?: boolean; // deprecated: use devtools.enable with devtools.preferDevBuilds
+    enableDebugging?: boolean; // deprecated: use devtools.preferDevBuilds
   };
   feature?: {
     convertFlatSharedInfo?: boolean;
@@ -265,7 +265,7 @@ The strictness part will define how the orchestrator behaves when an unexpected 
 | profile.overrideCachedRemotesIfURLMatches | `false`     | When enabled, the library will override the cached remote, even if the remoteName already exists in cache and the remoteEntry.json URL matches the cached remoteEntry.json url. Without it, a remote redeployed at the same URL keeps its stored remoteEntry on an init over a cache kept across page loads, even with a `cacheTag`; deploy each build at its own URL, or enable this option. Has no effect when `overrideCachedRemotes` is `never`.                                                                                                                   |
 | profile.cacheTag                          | `undefined` | When set, the given value is appended as a `?cacheTag=<value>` query param to every remoteEntry.json request, letting you bust HTTP caches across all remotes at once. The host's own `hostRemoteEntry.cacheTag` takes precedence for the host remoteEntry when both are set.                                                                                                                                                                                                                                                                                          |
 | profile.mergeManifests                    | `true`      | `true`: every page's manifest adds to what storage keeps, so remotes from other pages (and ones loaded through `initRemoteEntry`) stay available. Set `false` only when every page passes the same complete manifest: an init then drops the stored remotes that manifest doesn't list, so a remote removed from the manifest stops being served on the next page. With per-page manifests, `false` makes each page drop the others' remotes and fetch them again. See [Remotes a manifest no longer lists](./version-resolver.md#remotes-a-manifest-no-longer-lists). |
-| profile.enableDebugging                   | `false`     | Deprecated: use `devtools.enable` with `devtools.preferDevBuilds`. It still works as in 4.10: it turns on `devtools.preferDevBuilds` on its own, without `devtools.enable`, and enables nothing else.                                                                                                                                                                                                                                                                                                                                                                  |
+| profile.enableDebugging                   | `false`     | Deprecated: use `devtools.preferDevBuilds`. It still works as in 4.10: it turns on `devtools.preferDevBuilds` on its own, even with `devtools.enable: false`, and enables nothing else. `devtools.preferDevBuilds` itself needs `devtools.enable`.                                                                                                                                                                                                                                                                                                                     |
 
 #### Features
 

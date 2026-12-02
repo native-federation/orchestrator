@@ -20,6 +20,21 @@ describe('INIT_FLOW_FACTORY', () => {
     ).resolves.toEqual({ ...mockRemoteEntry_MFE1(), exposes: [] });
   });
 
+  // ConfigContract is public: a config built by hand for 4.10 has no `enable` and must keep its transform.
+  it('applies the transform when the config does not say whether devtools are enabled', async () => {
+    const adapters = mockAdapters();
+    vi.mocked(adapters.remoteEntryProvider.provide).mockResolvedValue(mockRemoteEntry_MFE1());
+    const config = mockConfig();
+    delete (config.devtools as { enable?: boolean }).enable;
+    config.devtools.transformRemoteEntryFn = (entry: RemoteEntry) => ({ ...entry, exposes: [] });
+
+    await expect(
+      INIT_FLOW_FACTORY({ config, adapters }).adapters.remoteEntryProvider.provide(
+        mockScopeUrl_MFE1({ file: 'remoteEntry.json' })
+      )
+    ).resolves.toEqual({ ...mockRemoteEntry_MFE1(), exposes: [] });
+  });
+
   it('leaves the provider alone when devtools are disabled', () => {
     const adapters = mockAdapters();
     const config = mockConfig();

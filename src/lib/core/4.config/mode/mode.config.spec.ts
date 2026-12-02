@@ -120,6 +120,18 @@ describe('config.mode', () => {
     ).toBe(true);
   });
 
+  // The deprecated flag still turns preferDevBuilds on, so warning that it is ignored would be wrong.
+  it('should not warn about preferDevBuilds that profile.enableDebugging keeps on', () => {
+    const log = createMockLogHandler();
+    const config = createModeConfig(
+      { profile: { enableDebugging: true }, devtools: { enable: false, preferDevBuilds: true } },
+      log
+    );
+
+    expect(config.devtools.preferDevBuilds).toBe(true);
+    expect(log.warn).not.toHaveBeenCalled();
+  });
+
   it('should not warn for the deprecated profile.enableDebugging', () => {
     const log = createMockLogHandler();
     createModeConfig({ profile: { enableDebugging: true }, devtools: { enable: false } }, log);

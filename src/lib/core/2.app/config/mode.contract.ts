@@ -7,7 +7,7 @@ export type ModeProfileConfig = {
   overrideCachedRemotesIfURLMatches: boolean;
   cacheTag?: string;
   mergeManifests?: boolean;
-  /** @deprecated Use `devtools.enable` with `devtools.preferDevBuilds`. */
+  /** @deprecated Use `devtools.preferDevBuilds`. */
   enableDebugging?: boolean;
 };
 

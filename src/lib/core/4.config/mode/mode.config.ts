@@ -7,7 +7,9 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
   if (!enableDevtools) {
     const ignored = [
       override.devtools?.transformRemoteEntryFn && 'devtools.transformRemoteEntryFn',
-      override.devtools?.preferDevBuilds && 'devtools.preferDevBuilds',
+      override.devtools?.preferDevBuilds &&
+        !override.profile?.enableDebugging &&
+        'devtools.preferDevBuilds',
     ].filter(Boolean);
     if (ignored.length > 0) {
       log?.warn(1, `${ignored.join(' and ')} ignored because devtools.enable is false.`);

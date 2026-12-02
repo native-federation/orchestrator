@@ -5,7 +5,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { ImportMap } from 'lib/core/1.domain';
+import type { ImportMap, RemoteEntry } from 'lib/core/1.domain';
 
 // Stub the Node loader client so initNodeFederation never touches module.register.
 const mockNodeLoader = vi.hoisted(() => ({
@@ -244,5 +244,21 @@ describe('initNodeFederation', () => {
 
     // Match a substring: the message also carries the host entry's absolute file URL.
     expect((error as Error).message).toContain('must return the entry');
+  });
+
+  // #131: devtools.enable: false switches off the descriptor and the transform on node too.
+  it('publishes no descriptor and skips the transform with devtools.enable: false', async () => {
+    delete globalThis.__NF_ORCHESTRATOR__;
+    const transform = vi.fn((entry: RemoteEntry) => entry);
+
+    await initNodeFederation(manifestPath, {
+      hostRemoteEntry: pathToFileURL(hostEntryPath).href,
+      hostInstances: 'all',
+      loadModuleFn: vi.fn(),
+      devtools: { enable: false, transformRemoteEntryFn: transform },
+    });
+
+    expect(transform).not.toHaveBeenCalled();
+    expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
 });
