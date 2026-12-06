@@ -109,6 +109,51 @@ With `trustedTypesPolicyName: false` the orchestrator will not call `trustedType
 - **Browser support.** Trusted Types is part of the 2026 Baseline (Chromium 83+, WebKit 26+, Gecko 148+). On older browsers the orchestrator's policy wrapper is a no-op, so existing deployments keep working without modification.
 - **Policy ≠ sanitizer.** Trusted Types makes sinks structurally safe by funnelling all writes through a single, auditable choke point. The validators shipped with the orchestrator only check shape (JSON structure, URL protocol) — they are not a substitute for end-to-end controls on which manifests and remote origins your host trusts in the first place.
 
+## <a id="csp-nonces"></a> Nonce-based CSP
+
+The default `setImportMapFn` adds each import map as an inline `<script type="importmap">`, and the default `preloadModulesFn` adds `<link rel="modulepreload">` elements. Neither carries a nonce. Whether `script-src` allows them depends on the rest of the policy:
+
+| `script-src`                     | Import map without nonce | Preload link without nonce          |
+| -------------------------------- | ------------------------ | ----------------------------------- |
+| `'nonce-…' 'strict-dynamic'`     | Allowed                  | Allowed                             |
+| `'nonce-…' https://cdn.example`  | Blocked                  | Allowed when the URL matches a host |
+| `'nonce-…'`                      | Blocked                  | Blocked                             |
+
+Under `'strict-dynamic'`, elements that script inserts are trusted, so the defaults work. Without it, pass a setter that gives each import map the page's nonce, and do the same for preloads under a nonce-only policy:
+
+```javascript
+import { initFederation } from '@softarc/native-federation-orchestrator';
+import { useDefaultImportMap } from '@softarc/native-federation-orchestrator/options';
+
+// Read the property: browsers hide the nonce attribute after parsing.
+const nonce = document.querySelector('script[nonce]')?.nonce;
+const preloaded = new Set();
+
+initFederation('http://example.org/manifest.json', {
+  ...useDefaultImportMap(),
+  setImportMapFn: (importMap, opts = {}) => {
+    if (opts.override) document.head.querySelectorAll('script[type="importmap"]').forEach(s => s.remove());
+    const script = Object.assign(document.createElement('script'), { type: 'importmap', nonce });
+    script.textContent = JSON.stringify(importMap);
+    document.head.appendChild(script);
+    return Promise.resolve(importMap);
+  },
+  preloadModulesFn: urls => {
+    for (const href of urls) {
+      if (preloaded.has(href)) continue;
+      preloaded.add(href);
+      document.head.appendChild(Object.assign(document.createElement('link'), { rel: 'modulepreload', href, nonce }));
+    }
+  },
+});
+```
+
+If Trusted Types are enforced as well, a custom setter must pass the JSON through a policy of its own, since `textContent` on a script is a `TrustedScript` sink.
+
+The modules themselves need nothing extra: a dynamic `import()` inherits the nonce of the script that calls it, so the default `loadModuleFn` works as long as the orchestrator's bundle was loaded by a script with the nonce.
+
+In shim mode (`useShimImportMap({ shimMode: true })`) the browser does not run `importmap-shim` or `modulepreload-shim` elements, so CSP does not apply to them. Load es-module-shims itself with the nonce: it runs modules from `blob:` URLs, and those imports pass through the inherited nonce. Without it, `script-src` must allow `blob:`.
+
 ## <a id="subresource-integrity"></a> Subresource Integrity
 
 The orchestrator can verify the bytes of every artifact it touches against an SRI-style hash before they are used. Verification is **opt-in per resource**: provide a hash and the bytes are checked, omit the hash and the resource is fetched as-is. This mirrors how the browser's `<script integrity="…">` attribute works.
@@ -119,13 +164,13 @@ The orchestrator can verify the bytes of every artifact it touches against an SR
 | --- | --- | --- |
 | `manifest.json` | `manifestIntegrity` option on `initFederation` | Manifest provider hashes the response bytes before parsing |
 | Each `remoteEntry.json` | `integrity` field on the manifest entry, or `hostRemoteEntry.integrity` | Remote-entry provider hashes the response bytes before parsing |
-| Every shared external, exposed module, and chunk file | `integrity` map on `remoteEntry.json` (emitted by `@softarc/native-federation` when the build uses `integrity: true`) | Browser / `es-module-shims` honors the `integrity` block of the generated import map |
+| Every shared external, exposed module, and chunk file | `integrity` map on `remoteEntry.json` (emitted by `@softarc/native-federation` when the build uses `features.integrityHashes: true`) | Browser / `es-module-shims` honors the `integrity` block of the generated import map |
 
 These three layers form a trust chain: pinning the manifest pins which `remoteEntry.json` files are trusted, each of which pins the modules the page actually executes.
 
 ### Module & chunk integrity (import map)
 
-When `@softarc/native-federation` is built with `integrity: true`, the generated `remoteEntry.json` carries a top-level `integrity` map keyed by `outFileName`:
+When `@softarc/native-federation` is built with `features.integrityHashes: true`, the generated `remoteEntry.json` carries a top-level `integrity` map keyed by `outFileName`:
 
 ```json
 {
