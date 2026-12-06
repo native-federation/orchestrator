@@ -173,7 +173,6 @@ describe('createStorageConfig: write failures', () => {
       { storage: failingStorage, storageNamespace: NAMESPACE, exposeStorageGetter: false },
       log
     );
-  const mfe1 = { scopeUrl: 'http://mfe1/', exposes: [] } as never;
   const mfe2 = { scopeUrl: 'http://mfe2/', exposes: [] } as never;
 
   beforeEach(() => {

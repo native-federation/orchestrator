@@ -18,7 +18,7 @@ describe('createGetRemoteEntry', () => {
     config = mockConfig();
     adapters = mockAdapters();
 
-    adapters.remoteInfoRepo.tryGet = vi.fn(() => Optional.empty());
+    adapters.remoteInfoRepo.tryGet = vi.fn(() => Optional.empty<RemoteInfo>());
     adapters.remoteInfoRepo.getAll = vi.fn(() => ({}));
 
     getRemoteEntry = createGetRemoteEntry(config, adapters);
@@ -165,7 +165,7 @@ describe('createGetRemoteEntry', () => {
     );
 
     expect(result.isPresent()).toBe(true);
-    expect(result.get().override).toBeUndefined();
+    expect(result.get()!.override).toBeUndefined();
   });
 
   describe('integrity', () => {

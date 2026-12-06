@@ -378,7 +378,7 @@ describe('createProcessRemoteEntries - global', () => {
 
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledTimes(1);
       const stored = (adapters.sharedExternalsRepo.addOrUpdate as Mock).mock
-        .calls[0][1] as SharedExternal;
+        .calls[0]![1] as SharedExternal;
       expect(stored.versions).toHaveLength(1);
       expect(stored.versions[0]!.tag).toBe('2.1.2');
       expect(stored.versions[0]!.remotes.map(r => r.name)).toEqual(['team/mfe1', 'team/mfe2']);

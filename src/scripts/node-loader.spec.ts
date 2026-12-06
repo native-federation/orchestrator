@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import type { EventEmitter } from 'node:events';
+import type { MessagePort } from 'node:worker_threads';
 
 type Handler = (msg: unknown) => void;
 
@@ -46,7 +46,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
 
       port.emit({ type: 'set-import-map', map: { imports: { bar: 'file:///bar.mjs' } } });
@@ -58,7 +58,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
 
       port.emit({ type: 'set-import-map', map: { imports: { live: 'file:///live.mjs' } } });
@@ -72,7 +72,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
 
       port.emit({ type: 'set-host-instances', keys: { '@angular/core': ['Component'] } });
@@ -84,7 +84,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
 
       port.emit({ type: 'something-else' });
@@ -97,7 +97,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
       expect(port.unref).toHaveBeenCalled();
     });
@@ -426,7 +426,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
       port.emit({ type: 'set-host-instances', keys });
       return loader;
@@ -446,7 +446,7 @@ describe('node-loader hooks', () => {
       const loader = await freshLoader();
       const port = new FakePort();
       loader.initialize({
-        port: port as unknown as EventEmitter & { postMessage(m: unknown): void },
+        port: port as unknown as MessagePort,
       });
       port.emit({
         type: 'set-import-map',

@@ -21,7 +21,7 @@ describe('createDetermineSharedExternals (compatibility precedence)', () => {
     adapters = mockAdapters();
 
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => [GLOBAL_SCOPE]);
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global' as const);
     determineSharedExternals = createDetermineSharedExternals(config, adapters);
   });
 

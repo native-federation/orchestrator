@@ -1917,7 +1917,6 @@ describe('pooling regressions', () => {
     ): RawRemoteEntry =>
       ({
         name,
-        url: `http://${name}/remoteEntry.json`,
         exposes: [],
         shared: [
           {
@@ -1931,7 +1930,8 @@ describe('pooling regressions', () => {
         ],
       }) as unknown as RawRemoteEntry;
     // Natively dense input, normalized as the provider does with `convertFlatSharedInfo` off.
-    const dense = (entry: RawRemoteEntry) => normalizeRemoteEntry(entry, entry.url!, mockConfig());
+    const dense = (entry: RawRemoteEntry) =>
+      normalizeRemoteEntry(entry, `http://${entry.name}/remoteEntry.json`, mockConfig());
     const host = () => dense(raw('host', '18.1.1', '^18.1.1', false, '@p0/m0/sub'));
     const r1 = () => dense(raw('r1', '17.0.0', '^17.0.0', true, '@p0/m0'));
 

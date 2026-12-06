@@ -146,7 +146,7 @@ describe('createProcessRemoteEntries', () => {
 
       await processRemoteEntries(remoteEntries);
 
-      const stored = (adapters.remoteInfoRepo.addOrUpdate as Mock).mock.calls[0][1];
+      const stored = (adapters.remoteInfoRepo.addOrUpdate as Mock).mock.calls[0]![1];
       expect(stored).not.toHaveProperty('integrity');
     });
   });
@@ -159,7 +159,14 @@ describe('createProcessRemoteEntries', () => {
     it('stores the pool label on the version meta', async () => {
       const remoteEntries = [
         mockRemoteEntry_MFE1({
-          shared: [mockSharedInfo('dep-a', { singleton: true, pool: 'grp' })],
+          shared: [
+            mockSharedInfo('dep-a', {
+              singleton: true,
+              version: '1.0.0',
+              requiredVersion: '^1.0.0',
+              pool: 'grp',
+            }),
+          ],
         }),
       ];
 
@@ -172,7 +179,13 @@ describe('createProcessRemoteEntries', () => {
     it('leaves the meta without a label when none is declared', async () => {
       const remoteEntries = [
         mockRemoteEntry_MFE1({
-          shared: [mockSharedInfo('dep-a', { singleton: true })],
+          shared: [
+            mockSharedInfo('dep-a', {
+              singleton: true,
+              version: '1.0.0',
+              requiredVersion: '^1.0.0',
+            }),
+          ],
         }),
       ];
 

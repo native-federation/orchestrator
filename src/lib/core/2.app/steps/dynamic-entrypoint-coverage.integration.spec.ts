@@ -5,7 +5,7 @@ import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { Optional } from 'lib/utils/optional';
 import {
-  GLOBAL_SCOPE,
+  type RemoteInfo,
   type ImportMap,
   type RemoteEntry,
   type SharedExternal,
@@ -74,7 +74,7 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
 
     adapters.sharedExternalsRepo.tryGet = vi.fn(() => Optional.of(stored));
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({ 'dep-a': stored }));
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global' as const);
     adapters.sharedExternalsRepo.addOrUpdate = vi.fn((_name: string, external: SharedExternal) => {
       stored = external;
       return adapters.sharedExternalsRepo;
@@ -86,7 +86,7 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
       if (name === 'team/mfe1') return Optional.of(mockRemoteInfo_MFE1({ exposes: [] }));
       if (name === 'team/mfe2') return Optional.of(mockRemoteInfo_MFE2({ exposes: [] }));
       if (name === 'team/mfe3') return Optional.of(mockRemoteInfo_MFE3({ exposes: [] }));
-      return Optional.empty();
+      return Optional.empty<RemoteInfo>();
     });
   });
 

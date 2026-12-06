@@ -53,7 +53,8 @@ const electFrom = (builds: Build[], { host }: { host?: string } = {}) =>
 
 const hosted = (pool: PoolMember[], host: string | undefined): PoolMember[] => {
   for (const { external } of pool)
-    for (const version of external.versions) version.host = version.remotes[0]!.name === host;
+    for (const version of external.versions)
+      (version as SharedVersion).host = version.remotes[0]!.name === host;
   return pool;
 };
 
@@ -540,7 +541,7 @@ describe('a build split across bundles', () => {
     const row = pool[0]!.external.versions.find(
       v => v.tag === '22.2.3' && v.remotes.some(r => r.name === 'mfe')
     )!;
-    row.remotes.push(
+    (row as SharedVersion).remotes.push(
       mockVersionRemote('mfe', '@fw/common', {
         requiredVersion: locale.req,
         strictVersion: locale.strict,

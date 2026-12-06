@@ -9,7 +9,6 @@ import {
   scopeUrlOf,
   toRemoteEntries,
   type PortfolioSpec,
-  type Redeploy,
 } from 'lib/testing/pooling/generate-portfolio';
 import {
   TIMEOUT,

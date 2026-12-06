@@ -62,7 +62,7 @@ describe('useShimImportMap', () => {
       ['polyfill mode', { shimMode: false }, 'modulepreload'],
       ['the default', undefined, 'modulepreload'],
     ])('adds a %s link of the right type', (_name, cfg, rel) => {
-      useShimImportMap(cfg).preloadModulesFn(['https://example.test/a.js']);
+      useShimImportMap(cfg).preloadModulesFn!(['https://example.test/a.js']);
 
       expect([...document.head.querySelectorAll('link')].map(l => l.rel)).toEqual([rel]);
     });

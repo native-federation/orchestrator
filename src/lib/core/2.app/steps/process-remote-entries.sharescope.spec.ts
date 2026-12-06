@@ -47,7 +47,7 @@ describe('createProcessRemoteEntries - shareScope', () => {
   });
 
   it('should handle "strict" shareScope', async () => {
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict' as const);
 
     adapters.sharedExternalsRepo.tryGet = vi.fn(
       (): Optional<SharedExternal> =>

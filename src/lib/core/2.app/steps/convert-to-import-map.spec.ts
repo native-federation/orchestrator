@@ -178,7 +178,6 @@ describe('createConvertToImportMap', () => {
       const actions: SharedInfoActions = {
         'dep-a': {
           action: 'skip',
-          covered: ['dep-a'],
           override: { 'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }) },
         },
       };
@@ -506,7 +505,7 @@ describe('createConvertToImportMap', () => {
         if (remote === 'team/mfe2' && bundle === 'shared') {
           return Optional.of(['shared-chunk.js', 'utils-chunk.js']);
         }
-        return Optional.empty();
+        return Optional.empty<string[]>();
       });
 
       const importMap = await convertToImportMap({ entry: remoteEntry, actions });
@@ -539,7 +538,7 @@ describe('createConvertToImportMap', () => {
         if (remote === 'team/mfe2' && bundle === 'vendor') {
           return Optional.of(['vendor-chunk.js']);
         }
-        return Optional.empty();
+        return Optional.empty<string[]>();
       });
 
       const importMap = await convertToImportMap({ entry: remoteEntry, actions });
@@ -564,7 +563,7 @@ describe('createConvertToImportMap', () => {
         if (remote === 'team/mfe2' && bundle === 'scoped') {
           return Optional.of(['scoped-chunk.js']);
         }
-        return Optional.empty();
+        return Optional.empty<string[]>();
       });
 
       const importMap = await convertToImportMap({ entry: remoteEntry, actions });
@@ -618,7 +617,7 @@ describe('createConvertToImportMap', () => {
       const actions: SharedInfoActions = {
         'dep-a': { action: 'share' },
       };
-      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty());
+      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
 
       const importMap = await convertToImportMap({ entry: remoteEntry, actions });
 

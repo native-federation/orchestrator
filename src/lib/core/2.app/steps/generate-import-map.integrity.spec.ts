@@ -52,7 +52,7 @@ describe('createGenerateImportMap (integrity)', () => {
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => []);
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty());
+    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
     adapters.remoteInfoRepo.tryGet = vi.fn(() => Optional.empty<RemoteInfo>());
 
     generateImportMap = createGenerateImportMap(config, adapters);
@@ -207,7 +207,7 @@ describe('createGenerateImportMap (integrity)', () => {
     adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) =>
       remote === 'team/mfe1' && bundle === 'mfe1-bundle'
         ? Optional.of(['mfe1-chunk.js'])
-        : Optional.empty()
+        : Optional.empty<string[]>()
     );
 
     const actual = await generateImportMap();
@@ -251,7 +251,7 @@ describe('createGenerateImportMap (integrity)', () => {
       if (remote === 'team/mfe1' && bundle === 'shared') {
         return Optional.of(['shared-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const actual = await generateImportMap();

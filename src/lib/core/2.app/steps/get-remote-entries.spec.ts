@@ -299,9 +299,11 @@ describe('createGetRemoteEntries', () => {
     };
 
     const expectEvicted = (names: string[]) => {
-      expect(adapters.remoteInfoRepo.remove.mock.calls.map(([n]) => n)).toEqual(names);
-      expect(adapters.scopedExternalsRepo.remove.mock.calls.map(([n]) => n)).toEqual(names);
-      expect(adapters.sharedChunksRepo.remove.mock.calls.map(([n]) => n)).toEqual(names);
+      expect(vi.mocked(adapters.remoteInfoRepo.remove).mock.calls.map(([n]) => n)).toEqual(names);
+      expect(vi.mocked(adapters.scopedExternalsRepo.remove).mock.calls.map(([n]) => n)).toEqual(
+        names
+      );
+      expect(vi.mocked(adapters.sharedChunksRepo.remove).mock.calls.map(([n]) => n)).toEqual(names);
       if (names.length === 0)
         expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
       else

@@ -1,5 +1,4 @@
 import { ForGeneratingImportMap } from '../driver-ports/init/for-generating-import-map';
-import { DrivingContract } from '../driving-ports/driving.contract';
 import { createGenerateImportMap } from './generate-import-map';
 import { LoggingConfig } from '../config/log.contract';
 import { ModeConfig } from '../config/mode.contract';
@@ -23,10 +22,7 @@ import {
 
 describe('createGenerateImportMap (shared-externals)', () => {
   let generateImportMap: ForGeneratingImportMap;
-  let adapters: Pick<
-    DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'
-  >;
+  let adapters: Parameters<typeof createGenerateImportMap>[1];
   let config: LoggingConfig & ModeConfig;
 
   beforeEach(() => {

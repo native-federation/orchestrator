@@ -157,7 +157,7 @@ describe('createRegistry', () => {
         timestamp: expect.any(Number),
       });
 
-      const event = callback.mock.calls[0][0];
+      const event = callback.mock.calls[0]![0];
       expect(event.timestamp).toBeGreaterThanOrEqual(beforeEmit);
       expect(event.timestamp).toBeLessThanOrEqual(afterEmit);
     });

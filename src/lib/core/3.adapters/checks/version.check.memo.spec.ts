@@ -4,7 +4,7 @@ import { createVersionCheck } from './version.check';
 // The resolver and the pooling election ask the same (version, range) pair many times per init; the adapter
 // answers each one once.
 vi.mock('semver/functions/satisfies', async importOriginal => {
-  const actual = await importOriginal<typeof import('semver/functions/satisfies')>();
+  const actual = await importOriginal<{ default: typeof semverSatisfies }>();
   return { default: vi.fn(actual.default) };
 });
 
