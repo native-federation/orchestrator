@@ -160,7 +160,17 @@
     },
     {
       "key": "./comp-b",
-      "outFileName": "comp-b.js"
+      "outFileName": "comp-b.js",
+      "chunks": {
+        "@nf-internal/chunk-INITAAA2": {
+          "file": "chunk-INITAAA2.js",
+          "initial": true
+        },
+        "@nf-internal/chunk-ZZLCHZIO": {
+          "file": "chunk-ZZLCHZIO.js",
+          "initial": true
+        }
+      }
     }
   ],
   "chunks": {

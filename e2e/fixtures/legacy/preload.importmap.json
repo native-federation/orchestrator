@@ -96,6 +96,8 @@
         "http://v410/comp-a.js"
       ],
       "team/v410 ./comp-b": [
+        "http://v410/chunk-INITAAA2.js",
+        "http://v410/chunk-ZZLCHZIO.js",
         "http://v410/comp-b.js"
       ]
     }
