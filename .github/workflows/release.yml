@@ -49,8 +49,11 @@ jobs:
       - name: Build OK
         run: pnpm build
 
-      - name: Test harness types OK
-        run: pnpm tsc --noEmit -p tsconfig.testing.json
+      - name: Spec types OK
+        run: pnpm tsc --noEmit -p tsconfig.json
+
+      - name: E2E harness types OK
+        run: pnpm tsc --noEmit -p e2e/tsconfig.json
 
       - name: Lint OK
         run: pnpm lint
