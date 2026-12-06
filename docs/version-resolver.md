@@ -192,6 +192,17 @@ Dependencies with `singleton: false` are always scoped to their individual remot
 
 **Result**: This external is placed in the scope of its remote. And therefore only available to that specific remote.
 
+> **One download per remote.** Each remote's copy keeps its own URL, so the browser downloads it once per remote,
+> even when the files are byte-identical. That is what gives each remote its own instance: with native import maps
+> one URL is one instance, and remotes that resolve to the same URL share it.
+>
+> Isolated instances from a single download are only possible in shim mode
+> (`useShimImportMap({ shimMode: true })`), with an es-module-shims `source` hook on the host page that serves
+> identical files from one fetch, for example keyed on the `integrity` value of the import map (built with
+> `features.integrityHashes: true`). The hook must return the requested URL, not the URL of the cached fetch, or the
+> remote resolves its imports in the other remote's scope and shares its instance. es-module-shims runs each copy as
+> its own `blob:` module, so every remote still parses and compiles its own copy.
+
 ### Secondary entrypoints (the `entries` map)
 
 A package can expose more than one import specifier — a primary entrypoint (`@angular/core`) and one or
