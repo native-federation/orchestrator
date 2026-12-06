@@ -329,7 +329,7 @@ describe('createSSEHandler', () => {
       leaderHandler.watchRemoteBuilds(endpoint);
       pendingLocks[0]!.grant();
 
-      mockEventSource.readyState = mockEventSource.CLOSED;
+      (mockEventSource as { readyState: number }).readyState = mockEventSource.CLOSED;
       mockEventSource.onerror!(new Event('error'));
       await tick();
 
@@ -344,7 +344,7 @@ describe('createSSEHandler', () => {
       leaderHandler.watchRemoteBuilds(endpoint);
       pendingLocks[0]!.grant();
 
-      mockEventSource.readyState = mockEventSource.CONNECTING;
+      (mockEventSource as { readyState: number }).readyState = mockEventSource.CONNECTING;
       mockEventSource.onerror!(new Event('error'));
       await tick();
 

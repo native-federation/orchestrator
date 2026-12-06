@@ -13,7 +13,7 @@ import {
 } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { mockExternal_A, mockExternal_B } from 'lib/testing/domain/externals/external.mock';
 import { mockVersion_A, mockVersion_B } from 'lib/testing/domain/externals/version.mock';
-import { mockScopeUrl_MFE1, mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
+import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
 
 describe('createGenerateImportMap (chunk-imports)', () => {
   let generateImportMap: ForGeneratingImportMap;
@@ -31,7 +31,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => []);
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty());
+    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
     adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
       if (remote === 'team/mfe1') return Optional.of(mockRemoteInfo_MFE1({ exposes: [] }));
       if (remote === 'team/mfe2') return Optional.of(mockRemoteInfo_MFE2({ exposes: [] }));
@@ -71,7 +71,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
       if (remote === 'team/mfe1' && bundle === 'shared') {
         return Optional.of(['shared-chunk.js', 'utils-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const actual = await generateImportMap();
@@ -113,7 +113,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
       if (remote === 'team/mfe1' && bundle === 'vendor') {
         return Optional.of(['vendor-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const actual = await generateImportMap();
@@ -152,7 +152,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
       if (remote === 'team/mfe2' && bundle === 'shared') {
         return Optional.of(['mfe2-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const actual = await generateImportMap();
@@ -217,7 +217,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
       if (remote === 'team/mfe1' && bundle === 'scoped') {
         return Optional.of(['scoped-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const actual = await generateImportMap();

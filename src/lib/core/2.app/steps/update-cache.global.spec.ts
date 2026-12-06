@@ -48,7 +48,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
     });
 
     adapters.sharedExternalsRepo.tryGet = vi.fn(_e => Optional.empty<SharedExternal>());
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global' as const);
 
     updateCache = readScopeThroughTryGet(
       adapters.sharedExternalsRepo,

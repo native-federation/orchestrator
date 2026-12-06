@@ -1,4 +1,9 @@
-import type { SharedExternal, SharedVersion, shareScope } from 'lib/core/1.domain';
+import type {
+  SharedExternal,
+  SharedVersion,
+  SharedVersionMeta,
+  shareScope,
+} from 'lib/core/1.domain';
 import { mockVersionRemote } from 'lib/testing/domain/externals/version.mock';
 import { createAcceptsTag } from 'lib/core/1.domain/externals/compatibility';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
@@ -77,7 +82,7 @@ describe('memberRecord', () => {
     const members = pool();
     for (const { external } of members)
       for (const version of external.versions)
-        for (const meta of version.remotes) meta.cached = true;
+        for (const meta of version.remotes) (meta as SharedVersionMeta).cached = true;
     const election = elect({
       members,
       packageOf: npmPackageOf,

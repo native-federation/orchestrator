@@ -8,7 +8,7 @@ import {
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 
 describe('initFederation (storage commits)', () => {
-  let setItem: ReturnType<typeof vi.spyOn>;
+  let setItem: ReturnType<typeof vi.spyOn<Storage, 'setItem'>>;
   let fetches: number;
 
   const remoteEntries = [mockRemoteEntry_MFE1(), mockRemoteEntry_MFE2(), mockRemoteEntry_HOST()];

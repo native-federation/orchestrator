@@ -46,7 +46,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
     });
 
     adapters.sharedExternalsRepo.tryGet = vi.fn(_e => Optional.empty<SharedExternal>());
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'shareScope');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'shareScope' as const);
 
     updateCache = readScopeThroughTryGet(
       adapters.sharedExternalsRepo,
@@ -181,7 +181,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
   });
 
   it('should directly share a "shareScope: strict" version', async () => {
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict' as const);
 
     adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
       Optional.of(
@@ -246,7 +246,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
       stored[external]!.versions.map(v => [v.tag, v.action, v.remotes.map(r => r.name)]);
 
     beforeEach(() => {
-      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict');
+      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict' as const);
       adapters.sharedExternalsRepo.tryGet = vi.fn((name: string) => Optional.of(stored[name]!));
       adapters.sharedExternalsRepo.addOrUpdate = vi.fn((name: string, external: SharedExternal) => {
         stored[name] = external;

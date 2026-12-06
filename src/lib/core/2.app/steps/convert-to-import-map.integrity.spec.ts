@@ -152,7 +152,7 @@ describe('createConvertToImportMap (integrity)', () => {
       if (remote === 'team/mfe2' && bundle === 'mapping-or-exposed') {
         return Optional.of(['shared-chunk.js']);
       }
-      return Optional.empty();
+      return Optional.empty<string[]>();
     });
 
     const importMap = await convertToImportMap({ entry, actions: {} });

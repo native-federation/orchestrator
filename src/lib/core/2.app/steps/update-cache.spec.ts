@@ -139,7 +139,7 @@ describe('createProcessDynamicRemoteEntry', () => {
 
       await updateCache(remoteEntry);
 
-      const stored = (adapters.remoteInfoRepo.addOrUpdate as Mock).mock.calls[0][1];
+      const stored = (adapters.remoteInfoRepo.addOrUpdate as Mock).mock.calls[0]![1];
       expect(stored).not.toHaveProperty('integrity');
     });
   });

@@ -2,7 +2,6 @@ import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { StorageConfig } from 'lib/core/2.app/config';
 import { createChunkRepository } from './chunk.repository';
 import { Optional } from 'lib/utils/optional';
-import { ChunkInfo } from '@softarc/native-federation/domain';
 
 describe('createChunkRepository', () => {
   const setupWithCache = (storage: any) => {

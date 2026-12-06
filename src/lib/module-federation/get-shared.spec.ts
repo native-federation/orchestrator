@@ -5,6 +5,7 @@ import { mockSharedVersion } from 'lib/testing/domain/externals/version.mock';
 import {
   GLOBAL_SCOPE,
   STRICT_SCOPE,
+  type RemoteInfo,
   type SharedExternal,
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
@@ -22,7 +23,7 @@ type SetupOptions = {
 const HOST_SCOPE = 'https://cdn.test/host/';
 
 const setup = (opts: SetupOptions) => {
-  const ports = mockAdapters();
+  const ports = vi.mocked(mockAdapters(), true);
   ports.sharedExternalsRepo.getScopes.mockReturnValue(Object.keys(opts.scopes));
   ports.sharedExternalsRepo.scopeType.mockImplementation((s = GLOBAL_SCOPE) => scopeTypeOf(s));
   ports.sharedExternalsRepo.getFromScope.mockImplementation(
@@ -30,7 +31,7 @@ const setup = (opts: SetupOptions) => {
   );
   ports.remoteInfoRepo.tryGet.mockImplementation((name: string) => {
     const scopeUrl = opts.remotes?.[name];
-    return scopeUrl ? Optional.of({ scopeUrl, exposes: [] }) : Optional.empty();
+    return scopeUrl ? Optional.of<RemoteInfo>({ scopeUrl, exposes: [] }) : Optional.empty();
   });
   return ports;
 };
@@ -44,7 +45,6 @@ const global = (
 describe('createGetShared', () => {
   // Derived as `join(scopeUrl, version.remotes[0].file)`, mirroring generate-import-map.
   const NG_URL = 'https://cdn.test/host/@angular/core.js';
-  const RXJS_URL = 'https://cdn.test/host/rxjs.js';
 
   describe('global scope', () => {
     it('maps a globally shared external to the webpack MF ShareInfos shape', () => {

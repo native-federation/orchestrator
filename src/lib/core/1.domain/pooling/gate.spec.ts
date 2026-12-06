@@ -248,7 +248,7 @@ describe('committedView', () => {
             { tag: '22.0.8', action: 'share', copies: [{ remote: 'flat' }] },
           ]),
         ];
-        for (const { external } of members) external.servingBuild = 'dense';
+        for (const { external } of members) (external as SharedExternal).servingBuild = 'dense';
 
         expect(
           committedView(members, copiesByRemote(members), recordOrder, {
@@ -290,7 +290,7 @@ describe('committedView', () => {
     // `copiesByRemote`, so the file and the tag come from one row.
     it("takes the build's file from its first row", () => {
       const members = subpool();
-      members[0]!.external.versions.push({
+      (members[0]!.external as SharedExternal).versions.push({
         tag: '22.0.7',
         host: false,
         action: 'skip',

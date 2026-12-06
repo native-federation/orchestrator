@@ -17,7 +17,7 @@ describe('createDetermineSharedExternals', () => {
     config = mockConfig();
     adapters = mockAdapters();
 
-    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global');
+    adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'global' as const);
 
     determineSharedExternals = createDetermineSharedExternals(config, adapters);
   });
@@ -241,7 +241,7 @@ describe('createDetermineSharedExternals', () => {
   describe('Custom scope', () => {
     beforeEach(() => {
       adapters.sharedExternalsRepo.getScopes = vi.fn(() => ['custom-scope']);
-      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'shareScope');
+      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'shareScope' as const);
     });
 
     it('should set only one version to share when compatible, the rest to skip', async () => {
@@ -276,7 +276,7 @@ describe('createDetermineSharedExternals', () => {
     // An override eviction marks a strict external dirty; electing it would demote every tag but one.
     it('leaves a dirty strict external with every tag shared', async () => {
       adapters.sharedExternalsRepo.getScopes = vi.fn(() => ['strict']);
-      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict');
+      adapters.sharedExternalsRepo.scopeType = vi.fn(() => 'strict' as const);
       adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
         'dep-b': mockExternal_B({
           dirty: true,

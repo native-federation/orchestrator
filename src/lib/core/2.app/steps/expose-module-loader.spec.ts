@@ -56,7 +56,7 @@ describe('createExposeModuleLoader', () => {
       expect(adapters.browser.preloadModules).toHaveBeenCalledWith([
         'http://my.service/mfe1/chunk-A.js',
       ]);
-      expect(vi.mocked(adapters.browser.preloadModules).mock.invocationCallOrder[0]).toBeLessThan(
+      expect(vi.mocked(adapters.browser.preloadModules!).mock.invocationCallOrder[0]).toBeLessThan(
         vi.mocked(adapters.browser.importModule).mock.invocationCallOrder[0]!
       );
     });
