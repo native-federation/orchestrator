@@ -276,7 +276,27 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 
 | Option                     | Default     | Description                                                                                                                                                                                                                                                                                                                                     |
 | -------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| convertLegacyRemoteEntryFn | `undefined` | Converts a fetched remoteEntry whose `$version` is `'v4'` or missing into a v5 entry. Without it, such a remote fails like a remoteEntry that can't be fetched: it is skipped with a warning, or rejected with `strict.strictRemoteEntry`. Any other `$version` than `'v5'` and `'v4'` is always rejected. A converter for v4 remotes is not available yet. |
+| convertLegacyRemoteEntryFn | `undefined` | Converts a fetched remoteEntry whose `$version` is `'v4'` or missing into a v5 entry. Without it, such a remote fails like a remoteEntry that can't be fetched: it is skipped with a warning, or rejected with `strict.strictRemoteEntry`. Any other `$version` than `'v5'` and `'v4'` is always rejected. For remotes built with Native Federation 4, pass `convertV4RemoteEntry`: see [Remotes built with Native Federation 4](#remotes-built-with-native-federation-4). |
+
+#### Remotes built with Native Federation 4
+
+A remote built with Native Federation 4 publishes a remoteEntry the v5 orchestrator can't read on its own. `convertV4RemoteEntry` converts it; it ships as its own entry point, `@softarc/native-federation-orchestrator/v4`, so a page that doesn't import it doesn't download it.
+
+```typescript
+import { initFederation } from '@softarc/native-federation-orchestrator';
+import { convertV4RemoteEntry } from '@softarc/native-federation-orchestrator/v4';
+
+initFederation('http://example.org/manifest.json', {
+  convertLegacyRemoteEntryFn: convertV4RemoteEntry,
+});
+```
+
+- It converts every remote whose `$version` is `'v4'` or missing, fetched by `initFederation` or `initRemoteEntry`. Remotes built with Native Federation 5 are not touched, so one manifest can list both.
+- With the [quickstart](./getting-started.md), load `quickstart-v4.mjs` instead of `quickstart.mjs`: it is the same script with the converter set.
+- On node, pass the same option to `initNodeFederation`: see [Node.js usage](./node.md#remotes-built-with-native-federation-4).
+- A custom remote entry provider passed to `INIT_FLOW_FACTORY` replaces the fetch that calls the option: return v5 entries from it, or call `convertV4RemoteEntry` there yourself.
+
+`/v4` and `quickstart-v4.mjs` ship in 5.0 and for all of 5.x.
 
 #### Transforming remote entries
 
