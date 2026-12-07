@@ -113,14 +113,23 @@ describe('a v5 entry that lists one package at two tags', () => {
     entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
   });
 
-  // The version election shares mfe's 17.1.1 row and skips its 17.1.0 row onto it, but the 17.1.1 copy lists only
-  // the root: the map leaves `http` out, silently, and the page cannot resolve it.
-  it('maps only the root on a cold init, and logs nothing', async () => {
+  // A build at two tags is no serving candidate, so mfe serves the package from its own build: both rows scope
+  // and `http` is mapped. Without that exclusion the election shared 17.1.1, whose copy lists only the root, and
+  // left `http` out silently.
+  it('runs the package from its own build on a cold init, and logs nothing', async () => {
     const p = fresh();
     const map: ImportMap = await p.runInit([twoTags('mfe')]);
 
-    expect(rows(p, COMMON)).toEqual(['17.1.1:share:[mfe]', '17.1.0:skip:[mfe]']);
-    expect(map).toEqual({ imports: { [COMMON]: `http://mfe/${file(COMMON)}` } });
+    expect(rows(p, COMMON)).toEqual(['17.1.1:scope:[mfe]', '17.1.0:scope:[mfe]']);
+    expect(map).toEqual({
+      imports: {},
+      scopes: {
+        'http://mfe/': {
+          [COMMON]: `http://mfe/${file(COMMON)}`,
+          [HTTP]: `http://mfe/${file(HTTP)}`,
+        },
+      },
+    });
     expect(p.config.log.warn).not.toHaveBeenCalled();
     expect(p.config.log.error).not.toHaveBeenCalled();
   });

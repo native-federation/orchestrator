@@ -334,9 +334,9 @@ describe('dense records that share a specifier', () => {
   });
 
   it('lets a build whose records sit at two tags follow the serving build like any other', async () => {
-    // mfe keys `t` and `t/sort` apart at two versions; the shell's one record merges them into one package, which
-    // mfe ships at two tags. Core 5 never writes one package at two tags in one record, so nothing handles this
-    // build apart: its loose copies follow the shell's 1.0.0, at init and on a load alike.
+    // mfe keys `t` and `t/sort` apart at two versions: two packages that only the shell's one record merges into
+    // one, which mfe then ships at two tags. The host serves both, so mfe's loose copies follow the shell's 1.0.0,
+    // at init and on a load alike.
     const { init, load, packages } = await pages([
       entry('shell', lib(T, { with: [SORT] })),
       entry('mfe', lib(T), lib(SORT, { version: '2.0.0' })),
@@ -347,6 +347,28 @@ describe('dense records that share a specifier', () => {
     expect(scopeOf(init, 'mfe')).toEqual({});
     expect(load.actions[T]!.action).toBe('skip');
     expect(load.actions[SORT]!.action).toBe('skip');
+    expect(load.merged.scopes ?? {}).toEqual({});
+  });
+
+  it('keeps a build that a merge places at two tags out of the serving candidates', async () => {
+    // As above, but no host: mfe's two packages merge through other's record into one that mfe ships at 2.0.0 and
+    // 1.0.0. The election shares 2.0.0, which only mfe ships, and mfe has no one tag to serve: no build serves the
+    // package, so each runs its own. Elected anyway, mfe's 2.0.0 `t` left its 1.0.0 `t/sort` mapped nowhere.
+    // The portfolio's tag-based oracle reads mfe's own two tags as a split; `pages` still asserts no tear.
+    const { init, load, packages } = await pages(
+      [
+        entry('mfe', lib(T, { version: '2.0.0' }), lib(SORT)),
+        entry('other', lib(T, { with: [SORT] })),
+      ],
+      { assertNoTear: false }
+    );
+
+    expect(packages(T, SORT)).toEqual({ [T]: T, [SORT]: T });
+    expect(init.imports).toEqual({});
+    expect(scopeOf(init, 'mfe')).toEqual({ [T]: at('mfe', T), [SORT]: at('mfe', SORT) });
+    expect(scopeOf(init, 'other')).toEqual({ [T]: at('other', T), [SORT]: at('other', SORT) });
+    // The load reads mfe's committed two packages apart, so other's merged copy follows them.
+    expect(load.actions[T]!.action).toBe('skip');
     expect(load.merged.scopes ?? {}).toEqual({});
   });
 

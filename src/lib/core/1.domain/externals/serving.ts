@@ -50,7 +50,7 @@ export function servingBuildOf(
   if (isPooled(externals)) return pooledBuild(externals, rows);
 
   const consumers = consumersOf(externals);
-  const builds = buildsOf(rows, rootRows);
+  const builds = buildsOf(rows, rootRows, consumers);
   // A host build outranks every other at any cost: only two or more of the builds left need pricing.
   const hosts = builds.filter(b => b.host);
   const field = hosts.length > 0 ? hosts : builds;
@@ -157,12 +157,16 @@ function shareRows(external: DeepReadonly<SharedExternal> | undefined): Row[] {
 }
 
 // Keyed by tag and remote rather than the first row per remote, so record order never decides.
-function buildsOf(rows: Row[], rootRows: Row[]): UnpricedBuild[] {
+function buildsOf(
+  rows: Row[],
+  rootRows: Row[],
+  consumers: Map<RemoteName, Placed[]>
+): UnpricedBuild[] {
   const builds = new Map<string, UnpricedBuild>();
   for (const row of rows)
     for (const copy of row.remotes) {
       const key = `${row.tag}|${copy.name}`;
-      if (copy.servedBy || builds.has(key)) continue;
+      if (copy.servedBy || builds.has(key) || shipsTwoTags(consumers.get(copy.name)!)) continue;
       const basis = copy === row.remotes[0];
       builds.set(key, {
         remote: copy.name,
@@ -401,6 +405,11 @@ function rejectsServingTag(
 
 const rejectsTag = ({ row, copy }: Placed, tag: VersionName, accepts: AcceptsTag): boolean =>
   copy.strictVersion && !accepts(tag, row.tag, copy.requiredVersion);
+
+// A declared-package merge across builds can still place one build at two tags; only a host serves both.
+const shipsTwoTags = (placed: Placed[]): boolean =>
+  !placed.some(p => p.row.host && p.row.remotes[0] === p.copy) &&
+  placed.some(p => p.row.tag !== placed[0]!.row.tag);
 
 function runsOffMap(placed: Placed[], tag: VersionName, accepts: AcceptsTag): boolean {
   return placed.some(p => !onMap(p) || rejectsTag(p, tag, accepts));
