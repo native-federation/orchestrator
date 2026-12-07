@@ -5,7 +5,7 @@ import { checkV5Entry } from 'lib/testing/v5-entry';
 import type { FederationInfo } from 'lib/core/1.domain';
 
 /**
- * One row per row of the input table in pipeline/01 (c). Inputs are written in the shapes core 4.x
+ * One row per v4 input shape the converter handles. Inputs are written in the shapes core 4.x
  * published; every output must also pass `checkV5Entry`. v4 named chunks `@nf-internal/<file stem>`
  * whatever the host's core does, so the expected keys spell that rule out.
  */
@@ -268,7 +268,7 @@ describe('convertV4RemoteEntry', () => {
     expect(out).toEqual({ $version: 'v5', name: 'r', exposes: [], shared: [] });
   });
 
-  describe('one record per package (W15)', () => {
+  describe('one record per package', () => {
     // Split records (#134): one package at one tag in two records, here the root's after a secondary's.
     it('merges split records into the record holding the package root', () => {
       const out = convert({
