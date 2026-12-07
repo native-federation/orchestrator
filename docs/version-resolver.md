@@ -315,16 +315,15 @@ belongs in a mapping.
   entrypoints across the package's externals, then the name that sorts first), and it has no serving build only
   when no such copy is left.
 - An **unpooled** package ranks the copies that publish their own files in its primary's share rows, or in
-  every share row of its externals when the primary has none (a package can ship secondary entrypoints only),
-  leaving out a remote that ships the package at two tags unless it is the host:
+  every share row of its externals when the primary has none (a package can ship secondary entrypoints only):
   1. **host** — the shell's build.
   2. **fewest extra downloads** — one for the build itself unless its copies of the package are all cached,
      plus one for every other remote that would run its own build of the package (a copy in a `scope` row, a
      `strictVersion` copy whose range rejects the tag, or a fallback, key 3) unless that remote's copies are all
      cached.
   3. **fewest fallbacks** — the remotes that ship a specifier of the package outside the candidate's copies at
-     its tag, that would run one external of the package from a `scope` row and another from the map, or that
-     ship the package at two tags; each runs the whole package from its own build (see
+     its tag, or that would run one external of the package from a `scope` row and another from the map; each
+     runs the whole package from its own build (see
      [Entrypoint coverage and tearing](#entrypoint-coverage-and-tearing)).
   4. **primary's basis** — the basis of the primary's share row.
   5. **name** — code-unit order, so the choice never depends on the order remotes register in.
@@ -341,16 +340,10 @@ the serving tag, once the remotes the serving build does not cover have moved to
 [`strict.strictExternalCompatibility`](./config.md#modeConfig), as in
 [Determine Shared Versions](#determine-shared-versions). A pooled package keeps the rows its election placed.
 
-A remote can ship one package at two tags: sharedMappings that carry versions of their own (`@org/shared/ui` 1.0.0
-beside `@org/shared/util` 2.0.0), or npm secondaries that a wildcard export stamps with the range's version beside
-the installed root (`17.1.0` beside `17.1.1`). Its build cannot serve both tags as one, so in an unpooled package
-such a remote is no candidate and never follows another build: it runs the whole package from its own build. When
-that leaves no candidate, nothing serves the package globally and every remote with a copy of it on the map runs
-its own build. The host is the exception whenever it is a candidate (it has a copy in the primary's share rows, or
-the primary has none): it serves every tag it ships, globally, and is never scoped. Its share rows at other tags
-stay shared, and a remote whose specifiers its copies cover follows it. A `strictVersion` copy whose range rejects
-a host file it would take at a tag other than the serving tag runs the package from its own build instead, as a
-runtime load of it does.
+A build ships one record per package, at one tag: core 5 aligns a package's config and version to its main
+entry when it builds. Older remote entries reach the resolver in that shape too, as
+[`convertV4RemoteEntry`](./config.md#remotes-built-with-native-federation-4) normalises them. An entry that still
+lists one package twice, or at two tags, is not handled apart.
 
 Deciding the serving build is the second election stage, after the version election: `dirty` marks an external
 the version election must take again, and `undecidedScopes` (in the `cache-state` storage key) marks a share scope
@@ -897,7 +890,7 @@ round 1 that agrees with the coverage, and whose files would resolve globally, s
 a remote that agrees with the coverage but waits in a subpool whose build does not then offers the packages no
 such remote offered, so the subpool it waited in does not keep it off the host's runtime; a contributor's offer
 wins at any tag. Offers of a package at one tag publish one covering copy: the one containing the most of the
-others, then the widest, then the name that sorts first; offers at two tags publish nothing.
+others, then the widest, then the name that sorts first.
 A build's files resolve globally when it runs every member it ships from the global map: a file's own imports
 resolve in its owner's scope, so a file of a build that serves any member itself binds that build's copy for
 whoever takes it. Every remote the extended global tags now serve moves onto the global map, in a subpool or
