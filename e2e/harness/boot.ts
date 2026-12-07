@@ -3,7 +3,7 @@ import { sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
-import { convertV4RemoteEntry } from 'lib/v4.index';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 /**
  * Runs in the page. Nothing here substitutes for a part of the library: the import map is applied by
