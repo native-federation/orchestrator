@@ -47,6 +47,27 @@ const watchErrors = (page: Page) => {
   return errors;
 };
 
+// The remote entries as the page received them. Served converted, the recorded entries would boot just as well
+// and the converter would never run in the page: this keeps the spec from passing vacuously.
+const watchEntries = (page: Page, remotes: RemoteEntry[]) => {
+  const urls = new Set(remotes.map(r => r.url));
+  const bodies = new Map<string, Promise<{ $version?: string }>>();
+  page.on('response', response => {
+    if (urls.has(response.url())) bodies.set(response.url(), response.json());
+  });
+  return async () =>
+    Object.fromEntries(
+      await Promise.all(remotes.map(async r => [r.name, (await bodies.get(r.url))?.$version]))
+    );
+};
+
+const SERVED_VERSIONS = {
+  'team/mfe1': undefined,
+  'team/mfe2': 'v4',
+  'team/v410': 'v4',
+  'team/v5': 'v5',
+};
+
 const expectEachFetchedOnce = (nf: Federation) => {
   expect(nf.chunkLoads().length).toBeGreaterThan(0);
   expect(repeated(nf.chunkLoads())).toEqual([]);
@@ -60,7 +81,9 @@ for (const shim of [false, true]) {
     }) => {
       const errors = watchErrors(page);
       const remotes = fleet();
+      const servedVersions = watchEntries(page, remotes);
       await nf.init(remotes, { shim, v4: true, pooling: false });
+      expect(await servedVersions()).toEqual(SERVED_VERSIONS);
 
       expect(nf.fetches().sort()).toEqual(remotes.map(r => r.url).sort());
       await nf.preload('team/v410', './comp-a');
@@ -82,7 +105,9 @@ for (const shim of [false, true]) {
 test('boots the fleet through quickstart-v4.mjs', async ({ nf, page }) => {
   const errors = watchErrors(page);
   const remotes = fleet();
+  const servedVersions = watchEntries(page, remotes);
   await nf.quickstartV4(remotes);
+  expect(await servedVersions()).toEqual(SERVED_VERSIONS);
 
   for (const [name, key] of exposedOf(remotes)) {
     const loaded = await page.evaluate(
