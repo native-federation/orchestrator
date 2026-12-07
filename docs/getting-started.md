@@ -116,6 +116,12 @@ The runtime script performs all the orchestration work: fetching the manifest, p
 
 This script must be loaded after (so below in the HTML) the manifest and event listeners are defined, as it immediately begins looking for the manifest and will fire the `mfe-loader-available` event once initialization completes.
 
+If any of your remotes is built with Native Federation 4, load `quickstart-v4.mjs` instead. It does the same and also converts those remotes' metadata (see [Remotes built with Native Federation 4](./config.md#remotes-built-with-native-federation-4)):
+
+```html
+<script src="https://unpkg.com/@softarc/native-federation-orchestrator@latest/quickstart-v4.mjs"></script>
+```
+
 ### Component Rendering
 
 ```html
