@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { ChunkMap, RemoteEntry } from 'lib/core/1.domain';
 import { checkV5Entry } from 'lib/testing/v5-entry';
-import { entrypointsOf, isChunkRecord, peersOf, recordedDocumentOf } from './portfolio';
+import { isV4ChunkPseudoExternal, peersOf, recordedDocumentOf } from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -93,8 +93,8 @@ const externalModule = (
  */
 const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
   const specifiers = entry.shared
-    .filter(shared => !isChunkRecord(shared))
-    .flatMap(shared => Object.keys(entrypointsOf(shared)));
+    .filter(shared => !isV4ChunkPseudoExternal(shared))
+    .flatMap(shared => Object.keys(shared.entries));
   const alias = (i: number) => `_${i}`;
   return js(
     initialKeys(chunks)
@@ -148,8 +148,8 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
 
     for (const shared of entry.shared) {
       // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
-      if (isChunkRecord(shared)) continue;
-      for (const [pkg, file] of Object.entries(entrypointsOf(shared)))
+      if (isV4ChunkPseudoExternal(shared)) continue;
+      for (const [pkg, file] of Object.entries(shared.entries))
         files.set(`/${file}`, {
           kind: 'external',
           file: externalModule(
@@ -175,7 +175,9 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
       ...[...entry.shared, ...entry.exposes].flatMap(owner =>
         Object.values(owner.chunks ?? {}).map(chunk => chunk.file)
       ),
-      ...entry.shared.filter(isChunkRecord).flatMap(shared => Object.values(shared.entries)),
+      ...entry.shared
+        .filter(isV4ChunkPseudoExternal)
+        .flatMap(shared => Object.values(shared.entries)),
     ]);
     for (const chunk of chunkFiles)
       files.set(`/${chunk}`, {

@@ -110,7 +110,7 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
   // A bare specifier survives bundling only because it was externalized, and anything externalized is in
   // the remote entry — so a build importing a peer the entry does not declare models a state no real
   // remote can reach, and any tearing it shows is the harness's rather than the rule's.
-  const declared = new Set(shared.flatMap(entry => Object.keys(entrypointsOf(entry))));
+  const declared = new Set(shared.flatMap(entry => Object.keys(entry.entries)));
   for (const entry of shared)
     for (const peer of peersOf(entry))
       if (!declared.has(peer))
@@ -212,12 +212,9 @@ export const recorded = (name: FixtureName): RemoteEntry =>
 export const recordedDocumentOf = (entry: RemoteEntry): Record<string, unknown> | undefined =>
   (entry as RemoteEntry & { [RECORDED]?: Record<string, unknown> })[RECORDED];
 
-export const isChunkRecord = (shared: DenseSharedInfo): boolean =>
+export const isV4ChunkPseudoExternal = (shared: DenseSharedInfo): boolean =>
   (shared as DenseSharedInfo & { [CHUNK_RECORD]?: true })[CHUNK_RECORD] === true;
 
 /** Specifiers a shared external's compiled code imports; empty unless `dep` declared `peers`. */
 export const peersOf = (shared: DenseSharedInfo): string[] =>
   (shared as DenseSharedInfo & { [PEERS]?: string[] })[PEERS] ?? [];
-
-/** Every entrypoint a shared external declares. */
-export const entrypointsOf = (shared: DenseSharedInfo): Record<string, string> => shared.entries;

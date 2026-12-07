@@ -15,25 +15,12 @@ import { type GroupTear, tearsByPool } from 'lib/testing/pooling/no-tear';
 
 const HERE = __dirname;
 
-const bundleBoot = async () => {
+const bundle = async (entry: string, format: 'iife' | 'esm') => {
   const out = await build({
-    entryPoints: [resolve(HERE, 'boot.ts')],
+    entryPoints: [resolve(HERE, entry)],
     bundle: true,
     write: false,
-    format: 'iife',
-    platform: 'browser',
-    target: 'chrome120',
-    alias: { lib: resolve(HERE, '../../src/lib') },
-  });
-  return out.outputFiles[0]!.text;
-};
-
-const bundleQuickstartV4 = async () => {
-  const out = await build({
-    entryPoints: [resolve(HERE, '../../src/scripts/quickstart-v4.ts')],
-    bundle: true,
-    write: false,
-    format: 'esm',
+    format,
     platform: 'browser',
     target: 'chrome120',
     alias: { lib: resolve(HERE, '../../src/lib') },
@@ -156,8 +143,11 @@ const call = <T>(page: Page, method: string, ...args: unknown[]): Promise<T> =>
   ) as Promise<T>;
 
 export const test = base.extend<{ nf: Federation }, Worker>({
-  boot: [async ({}, use) => use(await bundleBoot()), { scope: 'worker' }],
-  quickstartV4: [async ({}, use) => use(await bundleQuickstartV4()), { scope: 'worker' }],
+  boot: [async ({}, use) => use(await bundle('boot.ts', 'iife')), { scope: 'worker' }],
+  quickstartV4: [
+    async ({}, use) => use(await bundle('../../src/scripts/quickstart-v4.ts', 'esm')),
+    { scope: 'worker' },
+  ],
 
   harness: [
     async ({ boot, quickstartV4 }, use) => {

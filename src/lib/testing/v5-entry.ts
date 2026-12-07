@@ -5,11 +5,8 @@ import type {
   FederationInfo,
 } from '@softarc/native-federation/domain';
 
-/**
- * Every way `entry` is not a remoteEntry core 5 could have written; empty when it is one. JSON imports hide
- * wire drift from `tsc`, so the key lists below are what notice a changed core wire: each must name exactly
- * the keys of core's type, or this file stops compiling.
- */
+// JSON imports hide wire drift from `tsc`: each key list below must name exactly the keys of core's type, or
+// this file stops compiling, so a changed core wire is noticed here.
 export function checkV5Entry(entry: object): string[] {
   const problems: string[] = [];
   const raw = entry as Record<string, unknown>;

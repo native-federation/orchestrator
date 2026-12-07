@@ -269,7 +269,8 @@ function tollOf(
 const allCached = (placed: Placed[]): boolean => placed.every(({ copy }) => copy.cached);
 
 // The remotes that run part of the package off the map and part on it, or ship a specifier outside the copies the
-// serving build publishes; without a serving build, every remote with a copy on the map. Each serves the whole package from its own build instead, so none of its files imports another build's.
+// serving build publishes; without a serving build, every remote with a copy on the map. Each serves the whole
+// package from its own build instead, so none of its files imports another build's.
 export function fallbacksOf(
   externals: PackageExternals,
   serving: ServingBuild | undefined,
