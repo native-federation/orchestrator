@@ -231,6 +231,7 @@ export type ModeOptions = {
     preferDevBuilds?: boolean;
     transformRemoteEntryFn?: (entry: RemoteEntry) => RemoteEntry | Promise<RemoteEntry>;
   };
+  convertLegacyRemoteEntryFn?: (legacy: { $version?: string }) => FederationInfo;
 };
 ```
 
@@ -271,13 +272,19 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging). |
 | devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                    |
 
+#### Older remotes
+
+| Option                     | Default     | Description                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| convertLegacyRemoteEntryFn | `undefined` | Converts a fetched remoteEntry whose `$version` is `'v4'` or missing into a v5 entry. Without it, such a remote fails like a remoteEntry that can't be fetched: it is skipped with a warning, or rejected with `strict.strictRemoteEntry`. Any other `$version` than `'v5'` and `'v4'` is always rejected. A converter for v4 remotes is not available yet. |
+
 #### Transforming remote entries
 
 `devtools.transformRemoteEntryFn` lets the host adjust each fetched remoteEntry before it is resolved, for example to stop sharing packages while debugging. With `devtools.enable: false` the transform is ignored and a warning is logged.
 
 - It is called each time a remoteEntry is fetched (`initFederation`, `initRemoteEntry`, and on node the host entry read for `hostInstances`), right after the fetch and before the orchestrator checks or resolves it. One entry may be transformed more than once, so keep the transform idempotent. Always return the entry: mutate it and return it, or return a spread of it; the returned entry is used. It also applies to a custom remote entry provider passed to `INIT_FLOW_FACTORY`.
 - Don't change `name` or `url`: the name is checked against the manifest afterwards. `host` and `override` are not set yet; recognize the host's own entry by its `url` or `name`. `url` is the fetched URL and may carry `?cacheTag=`.
-- `shared` holds one record per package (`packageName` and `entries`), but a flat (pre-4.3) remoteEntry may list one record per entry point, so match packages by prefix (`startsWith('@angular/')`). Mutate or spread the records; don't rebuild them.
+- It sees v5 entries only: an older remote reaches it after `convertLegacyRemoteEntryFn`. `shared` holds one record per package (`packageName` and `entries`). Mutate or spread the records; don't rebuild them.
 - A remote served from storage is not fetched, so it is not transformed again: a host that changes its transform between page loads should clear the storage (or use non-persistent storage).
 - On node, `hostInstances` bridges only the host packages that are still `singleton` after the transform, so the example below leaves it nothing to bridge.
 - A transform that throws or returns nothing rejects with an `NFError` naming the transform and the URL. The remote is then skipped with a warning (`initRemoteEntry` resolves), or, with `strict.strictRemoteEntry`, `initFederation` and `initRemoteEntry` reject with that error as `cause`. On node, the host entry read for `hostInstances` always rejects `initNodeFederation` with it.
