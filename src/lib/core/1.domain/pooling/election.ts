@@ -47,7 +47,7 @@ type Subpool = { owner: RemoteName; remotes: RemoteName[] };
 type Pool = ElectionInput & {
   shipped: Map<RemoteName, Copy[]>;
   builds: Map<RemoteName, Build>;
-  packages: Map<RemoteName, Map<ExternalName, PackageCopy | null>>;
+  packages: Map<RemoteName, Map<ExternalName, PackageCopy>>;
   // In record order: the order remotes first appear in the pool's versions.
   remotes: RemoteName[];
   servesAt: (remote: RemoteName, tags: SpecifierTags) => boolean;
@@ -236,28 +236,26 @@ function addExtensions(pool: Pool, state: State): void {
 
 type PackageCopy = { owner: RemoteName; tag: VersionName; specifiers: Set<Specifier> };
 
-// A remote's copy of each package, or null where it ships the package at two tags.
 function packageCopies(
   owner: RemoteName,
   copies: readonly Copy[],
   packageOf: PackageOf
-): Map<ExternalName, PackageCopy | null> {
-  const packages = new Map<ExternalName, PackageCopy | null>();
+): Map<ExternalName, PackageCopy> {
+  const packages = new Map<ExternalName, PackageCopy>();
   for (const copy of copies)
     for (const s of copy.specifiers) {
       const pkg = packageOf(s);
       const seen = packages.get(pkg);
-      if (seen === undefined) packages.set(pkg, { owner, tag: copy.tag, specifiers: new Set([s]) });
-      else if (seen && seen.tag !== copy.tag) packages.set(pkg, null);
-      else seen?.specifiers.add(s);
+      if (seen) seen.specifiers.add(s);
+      else packages.set(pkg, { owner, tag: copy.tag, specifiers: new Set([s]) });
     }
   return packages;
 }
 
 // Per package the remotes ship and the global tags do not pin: the copy chosen to publish it, or null when
-// they ship it at two tags.
+// they offer it at two tags.
 function offers(pool: Pool, globalTags: SpecifierTags, remotes: RemoteName[]) {
-  const candidates = new Map<ExternalName, (PackageCopy | null)[]>();
+  const candidates = new Map<ExternalName, PackageCopy[]>();
   for (const owner of remotes)
     for (const [pkg, copy] of pool.packages.get(owner)!)
       if (globalTags.pinnedTag(pkg) === undefined)
@@ -268,8 +266,7 @@ function offers(pool: Pool, globalTags: SpecifierTags, remotes: RemoteName[]) {
   return offered;
 }
 
-const oneTag = (copies: (PackageCopy | null)[]): copies is PackageCopy[] =>
-  copies.every(c => c !== null && c.tag === copies[0]!.tag);
+const oneTag = (copies: PackageCopy[]): boolean => copies.every(c => c.tag === copies[0]!.tag);
 
 // The copy that contains the most others, then the widest; ties go to the name that sorts first.
 function coveringCopy(candidates: PackageCopy[]): PackageCopy {

@@ -333,22 +333,18 @@ describe('dense records that share a specifier', () => {
     });
   });
 
-  it('runs a build whose records sit at two tags from its own build', async () => {
+  it('lets a build whose records sit at two tags follow the serving build like any other', async () => {
     // mfe keys `t` and `t/sort` apart at two versions; the shell's one record merges them into one package, which
-    // mfe ships at two tags, so at init it falls back to its own build. That is coherent, but the portfolio's
-    // tag-based oracle (`findSplitRemotes`) reads a remote reaching one package at two tags as split even when
-    // both are its own build's files, so it is off here; `pageTears` judges the page instead.
-    const { init, load, packages } = await pages(
-      [
-        entry('shell', lib(T, { with: [SORT] })),
-        entry('mfe', lib(T), lib(SORT, { version: '2.0.0' })),
-      ],
-      { assertNoTear: false }
-    );
+    // mfe ships at two tags. Core 5 never writes one package at two tags in one record, so nothing handles this
+    // build apart: its loose copies follow the shell's 1.0.0, at init and on a load alike.
+    const { init, load, packages } = await pages([
+      entry('shell', lib(T, { with: [SORT] })),
+      entry('mfe', lib(T), lib(SORT, { version: '2.0.0' })),
+    ]);
 
     expect(packages(T, SORT)).toEqual({ [T]: T, [SORT]: T });
-    expect(scopeOf(init, 'mfe')).toEqual({ [T]: at('mfe', T), [SORT]: at('mfe', SORT) });
-    // Loaded over the shell's map, both copies accept its 1.0.0.
+    expect(init.imports).toMatchObject({ [T]: at('shell', T), [SORT]: at('shell', SORT) });
+    expect(scopeOf(init, 'mfe')).toEqual({});
     expect(load.actions[T]!.action).toBe('skip');
     expect(load.actions[SORT]!.action).toBe('skip');
     expect(load.merged.scopes ?? {}).toEqual({});
