@@ -1,0 +1,376 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { convertV4RemoteEntry } from './convert-v4-remote-entry';
+import { checkV5Entry } from 'lib/testing/v5-entry';
+import type { FederationInfo } from 'lib/core/1.domain';
+
+/**
+ * One row per row of the input table in pipeline/01 (c). Inputs are written in the shapes core 4.x
+ * published; every output must also pass `checkV5Entry`. v4 named chunks `@nf-internal/<file stem>`
+ * whatever the host's core does, so the expected keys spell that rule out.
+ */
+
+// What a provider hands the converter: parsed JSON, typed only by the field the gate read.
+const v4 = (json: object) => json as { $version?: string };
+
+const convert = (json: object): FederationInfo => {
+  const out = convertV4RemoteEntry(v4(json));
+  expect(checkV5Entry(out)).toEqual([]);
+  return out;
+};
+
+const meta = { singleton: true, strictVersion: true, requiredVersion: '^1.0.0', version: '1.0.0' };
+const flat = (packageName: string, outFileName: string, extra: object = {}) => ({
+  ...meta,
+  packageName,
+  outFileName,
+  ...extra,
+});
+const dense = (packageName: string, entries: Record<string, string>, extra: object = {}) => ({
+  ...meta,
+  packageName,
+  entries,
+  ...extra,
+});
+// A core 4.x flat-chunking pseudo-external, as `addChunksToResult` wrote it.
+const flatChunk = (file: string) => ({
+  singleton: false,
+  strictVersion: false,
+  version: '0.0.0',
+  requiredVersion: '0.0.0',
+  packageName: `@nf-internal/${file.replace(/\.js$/, '')}`,
+  outFileName: file,
+});
+
+describe('convertV4RemoteEntry', () => {
+  it.each([
+    ['missing (core <=4.3.0, v3)', {}],
+    ["'v4'", { $version: 'v4' }],
+  ])('converts a $version %s to v5, exposes defaulting to []', (_, version) => {
+    expect(convert({ ...version, name: 'r', shared: [] })).toEqual({
+      $version: 'v5',
+      name: 'r',
+      exposes: [],
+      shared: [],
+    });
+  });
+
+  it('groups <=4.9 flat shared records by npm name', () => {
+    const out = convert({
+      name: 'r',
+      exposes: [],
+      shared: [
+        flat('@a/core', 'a_core.js'),
+        flat('@a/core/http', 'a_core_http.js'),
+        flat('tslib', 'tslib.js'),
+      ],
+    });
+
+    expect(out.shared).toEqual([
+      dense('@a/core', { '@a/core': 'a_core.js', '@a/core/http': 'a_core_http.js' }),
+      dense('tslib', { tslib: 'tslib.js' }),
+    ]);
+  });
+
+  it('passes <=4.9 dense shared records through', () => {
+    const records = [
+      dense('@a/core', { '@a/core': 'a_core.js' }, { pool: 'a', shareScope: 'team' }),
+      // A declared package named by a secondary stays its own package.
+      dense('@a/core/testing', { '@a/core/testing': 'a_core_testing.js' }),
+    ];
+
+    expect(convert({ name: 'r', exposes: [], shared: records }).shared).toEqual(records);
+  });
+
+  it("gives a record its bundle's chunks, none initial, and drops `bundle`", () => {
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [],
+      shared: [dense('@a/core', { '@a/core': 'a_core.js' }, { bundle: 'browser-a_core' })],
+      chunks: { 'browser-a_core': ['chunk-AAA.js', './chunk-BBB.mjs', 'lazy/chunk-CCC.cjs'] },
+    });
+
+    expect(out.shared).toEqual([
+      dense(
+        '@a/core',
+        { '@a/core': 'a_core.js' },
+        {
+          chunks: {
+            '@nf-internal/chunk-AAA': { file: 'chunk-AAA.js' },
+            '@nf-internal/chunk-BBB': { file: './chunk-BBB.mjs' },
+            '@nf-internal/lazy/chunk-CCC': { file: 'lazy/chunk-CCC.cjs' },
+          },
+        }
+      ),
+    ]);
+  });
+
+  it("adds `mapping-or-exposed` to every exposed module as lazy rows, keeping a module's own 4.10 rows", () => {
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [
+        { key: './a', outFileName: 'a.js' },
+        {
+          key: './b',
+          outFileName: 'b.js',
+          chunks: { '@nf-internal/chunk-SHARED': { file: 'chunk-SHARED.js', initial: true } },
+        },
+      ],
+      shared: [],
+      chunks: { 'mapping-or-exposed': ['chunk-SHARED.js', 'chunk-OTHER.js'] },
+    });
+
+    expect(out.exposes).toEqual([
+      {
+        key: './a',
+        outFileName: 'a.js',
+        chunks: {
+          '@nf-internal/chunk-SHARED': { file: 'chunk-SHARED.js' },
+          '@nf-internal/chunk-OTHER': { file: 'chunk-OTHER.js' },
+        },
+      },
+      {
+        key: './b',
+        outFileName: 'b.js',
+        chunks: {
+          '@nf-internal/chunk-SHARED': { file: 'chunk-SHARED.js', initial: true },
+          '@nf-internal/chunk-OTHER': { file: 'chunk-OTHER.js' },
+        },
+      },
+    ]);
+  });
+
+  // The scoped path maps them under their own key and the remote's scope, as a 4.x host did. Chunks in a
+  // directory share a name prefix that grouping by npm name would merge.
+  it('passes flat-chunking pseudo-externals through as singleton: false dense records', () => {
+    const out = convert({
+      name: 'r',
+      exposes: [],
+      shared: [
+        flat('tslib', 'tslib.js'),
+        flatChunk('lazy/chunk-AAA.js'),
+        flatChunk('lazy/chunk-BBB.js'),
+      ],
+    });
+
+    const chunkRecord = (name: string, file: string) => ({
+      singleton: false,
+      strictVersion: false,
+      version: '0.0.0',
+      requiredVersion: '0.0.0',
+      packageName: name,
+      entries: { [name]: file },
+    });
+    expect(out.shared).toEqual([
+      dense('tslib', { tslib: 'tslib.js' }),
+      chunkRecord('@nf-internal/lazy/chunk-AAA', 'lazy/chunk-AAA.js'),
+      chunkRecord('@nf-internal/lazy/chunk-BBB', 'lazy/chunk-BBB.js'),
+    ]);
+  });
+
+  // A flat-chunking build imports its own chunks relatively (`./chunk-x.js`) where the remoteEntry does not
+  // list them; the browser resolves those against the importer, so the converter has nothing to add.
+  it('adds no chunks a flat-chunking entry does not list', () => {
+    const out = convert({
+      name: 'r',
+      exposes: [{ key: './a', outFileName: 'a.js' }],
+      shared: [flat('tslib', 'tslib.js', { bundle: 'browser-tslib' })],
+    });
+
+    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js' }]);
+    expect(out.shared).toEqual([dense('tslib', { tslib: 'tslib.js' })]);
+  });
+
+  it("passes a 4.10 module's `exposes[].chunks` through as its map", () => {
+    const chunks = {
+      '@nf-internal/chunk-INIT': { file: 'chunk-INIT.js', initial: true as const },
+      '@nf-internal/chunk-LAZY': { file: 'chunk-LAZY.js' },
+    };
+
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [{ key: './a', outFileName: 'a.js', chunks }],
+      shared: [],
+      chunks: { 'mapping-or-exposed': [] },
+    });
+
+    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js', chunks }]);
+  });
+
+  // The same files the relative imports reach, so mapping them adds no second instance (LEGACY_DIFFS E1).
+  it("keeps a 4.10 flat-chunking module's `exposes[].chunks` beside the pseudo-externals", () => {
+    const chunks = { '@nf-internal/chunk-AAA': { file: 'chunk-AAA.js', initial: true as const } };
+
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [{ key: './a', outFileName: 'a.js', chunks }],
+      shared: [flatChunk('chunk-AAA.js')],
+    });
+
+    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js', chunks }]);
+    expect(out.shared.map(s => s.entries)).toEqual([{ '@nf-internal/chunk-AAA': 'chunk-AAA.js' }]);
+  });
+
+  it("makes a 4.10 `preload` record's whole bundle initial", () => {
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [],
+      shared: [
+        dense('@a/core', { '@a/core': 'a_core.js' }, { preload: true, bundle: 'browser-a_core' }),
+        dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'browser-rxjs' }),
+      ],
+      chunks: { 'browser-a_core': ['chunk-A1.js', 'chunk-A2.js'], 'browser-rxjs': ['chunk-R.js'] },
+    });
+
+    expect(out.shared.map(s => s.chunks)).toEqual([
+      {
+        '@nf-internal/chunk-A1': { file: 'chunk-A1.js', initial: true },
+        '@nf-internal/chunk-A2': { file: 'chunk-A2.js', initial: true },
+      },
+      { '@nf-internal/chunk-R': { file: 'chunk-R.js' } },
+    ]);
+  });
+
+  it('drops the top-level chunks', () => {
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [],
+      shared: [],
+      chunks: { 'browser-unused': ['chunk-X.js'] },
+    });
+
+    expect(out).toEqual({ $version: 'v5', name: 'r', exposes: [], shared: [] });
+  });
+
+  describe('one record per package (W15)', () => {
+    // Split records (#134): one package at one tag in two records, here the root's after a secondary's.
+    it('merges split records into the record holding the package root', () => {
+      const out = convert({
+        $version: 'v4',
+        name: 'r',
+        exposes: [],
+        shared: [
+          dense('@a/core', { '@a/core/http': 'a_core_http.js' }, { bundle: 'b-http' }),
+          dense('tslib', { tslib: 'tslib.js' }),
+          dense('@a/core', { '@a/core': 'a_core.js' }, { pool: 'a', bundle: 'b-core' }),
+        ],
+        chunks: { 'b-http': ['chunk-H.js'], 'b-core': ['chunk-C.js'] },
+      });
+
+      expect(out.shared).toEqual([
+        dense(
+          '@a/core',
+          { '@a/core': 'a_core.js', '@a/core/http': 'a_core_http.js' },
+          {
+            pool: 'a',
+            chunks: {
+              '@nf-internal/chunk-C': { file: 'chunk-C.js' },
+              '@nf-internal/chunk-H': { file: 'chunk-H.js' },
+            },
+          }
+        ),
+        dense('tslib', { tslib: 'tslib.js' }),
+      ]);
+    });
+
+    it('aligns rootless split records to the first', () => {
+      const out = convert({
+        name: 'r',
+        exposes: [],
+        shared: [
+          dense('@a/core', { '@a/core/http': 'a_core_http.js' }, { pool: 'a' }),
+          dense(
+            '@a/core',
+            { '@a/core/testing': 'a_core_testing.js' },
+            { requiredVersion: '1.0.0' }
+          ),
+        ],
+      });
+
+      expect(out.shared).toEqual([
+        dense(
+          '@a/core',
+          { '@a/core/http': 'a_core_http.js', '@a/core/testing': 'a_core_testing.js' },
+          { pool: 'a' }
+        ),
+      ]);
+    });
+
+    // native-federation-core#169: flat secondaries stamped with the range's floor beside the installed root.
+    it("runs two tags of one package at the root's version", () => {
+      const out = convert({
+        name: 'r',
+        exposes: [],
+        shared: [
+          flat('@a/common/http', 'a_common_http.js', { version: '17.1.0' }),
+          flat('@a/common', 'a_common.js', { version: '17.1.1' }),
+        ],
+      });
+
+      expect(out.shared).toEqual([
+        dense(
+          '@a/common',
+          { '@a/common': 'a_common.js', '@a/common/http': 'a_common_http.js' },
+          { version: '17.1.1' }
+        ),
+      ]);
+    });
+  });
+
+  it('does not mutate its input', () => {
+    const input = {
+      $version: 'v4',
+      name: 'r',
+      exposes: [{ key: './a', outFileName: 'a.js', chunks: {} }],
+      shared: [
+        flat('@a/core/http', 'a_core_http.js', { bundle: 'b' }),
+        flat('@a/core', 'a_core.js', { bundle: 'b' }),
+        dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'b', preload: true }),
+        dense('rxjs', { 'rxjs/operators': 'rxjs_operators.js' }),
+      ],
+      chunks: { b: ['chunk-B.js'], 'mapping-or-exposed': ['chunk-M.js'] },
+    };
+    const before = structuredClone(input);
+
+    convert(input);
+
+    expect(input).toEqual(before);
+  });
+});
+
+// The recorded fixtures: the files a 4.x host could map (every bundle's chunks, plus a 4.10 module's own
+// rows) are exactly the files the converted owners carry.
+describe('convertV4RemoteEntry on the recorded fixtures', () => {
+  const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
+  const NAMES = [...Array.from({ length: 11 }, (_, i) => `mfe${i + 1}`), 'legacy/v410'];
+
+  type Recorded = {
+    exposes?: { chunks?: Record<string, { file: string }> }[];
+    chunks?: Record<string, string[]>;
+  };
+
+  it.each(NAMES)('%s: the union of owner files equals the v4 set', name => {
+    const recorded = JSON.parse(
+      readFileSync(resolve(FIXTURES, `${name}.remoteEntry.json`), 'utf8')
+    ) as Recorded;
+    const v4Files = new Set([
+      ...Object.values(recorded.chunks ?? {}).flat(),
+      ...(recorded.exposes ?? []).flatMap(e => Object.values(e.chunks ?? {}).map(c => c.file)),
+    ]);
+
+    const out = convert(recorded);
+    const ownerFiles = new Set(
+      [...out.shared, ...out.exposes].flatMap(owner =>
+        Object.values(owner.chunks ?? {}).map(c => c.file)
+      )
+    );
+
+    expect([...ownerFiles].sort()).toEqual([...v4Files].sort());
+  });
+});

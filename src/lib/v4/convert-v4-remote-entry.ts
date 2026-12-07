@@ -1,0 +1,140 @@
+import type { ConvertLegacyRemoteEntry } from 'lib/core/2.app/config/mode.contract';
+import type { FederationInfo } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
+
+type SharedInfo = FederationInfo['shared'][number];
+type ExposesInfo = FederationInfo['exposes'][number];
+type ChunkMap = NonNullable<SharedInfo['chunks']>;
+
+type V4Shared = Omit<SharedInfo, 'entries'> & {
+  entries?: Record<string, string>;
+  outFileName?: string;
+  bundle?: string;
+};
+type V4Dense = V4Shared & { entries: Record<string, string> };
+
+type V4RemoteEntry = Omit<FederationInfo, '$version' | 'shared' | 'exposes'> & {
+  $version?: string;
+  shared?: V4Shared[];
+  exposes?: ExposesInfo[];
+  chunks?: Record<string, string[]>;
+};
+
+// A remote's chunks that belong to no shared bundle: its mappings' and exposed modules'.
+const UNBUNDLED = 'mapping-or-exposed';
+
+// upstream: core 4.x dist/lib/domain/core/chunk.js:1-9 (toChunkImport)
+const CHUNK_PREFIX = '@nf-internal';
+const SCRIPT_EXTENSION = /\.(m|c)?js$/;
+function toChunkImport(fileName: string): string {
+  if (fileName.startsWith('./')) {
+    fileName = fileName.slice(2);
+  }
+  const packageName = fileName.replace(SCRIPT_EXTENSION, '');
+  return CHUNK_PREFIX + '/' + packageName;
+}
+
+// upstream: core 4.12.0 dist/lib/utils/normalize.js:19-25 (inferPackageFromSecondary)
+function inferPackageFromSecondary(secondary: string): string {
+  const parts = secondary.split('/');
+  if (secondary.startsWith('@') && parts.length >= 2) {
+    return parts[0] + '/' + parts[1];
+  }
+  return parts[0]!;
+}
+
+// upstream: core 4.12.0 dist/lib/core/output/densify-externals.js:3-41 (densifyExternals), called by the
+// 4.x orchestrator with no declared packages
+function groupFlat(shared: V4Shared[]): V4Dense[] {
+  const result: V4Dense[] = [];
+  const groupIndex = new Map<string, number>();
+  for (const entry of shared) {
+    if ('entries' in entry) {
+      result.push(entry as V4Dense);
+      continue;
+    }
+    if (entry.packageName.startsWith(CHUNK_PREFIX)) {
+      const { outFileName, ...rest } = entry;
+      result.push({ ...rest, entries: { [entry.packageName]: outFileName! } });
+      continue;
+    }
+    const { outFileName, packageName, dev, ...meta } = entry;
+    const parent = inferPackageFromSecondary(packageName);
+    const sig = JSON.stringify(meta, Object.keys(meta).sort());
+    const key = parent + ' ' + sig;
+    const existing = groupIndex.get(key);
+    if (existing === undefined) {
+      const dense: V4Dense = {
+        ...meta,
+        packageName: parent,
+        entries: { [packageName]: outFileName! },
+      };
+      if (dev !== undefined) dense.dev = dev;
+      groupIndex.set(key, result.length);
+      result.push(dense);
+    } else {
+      result[existing]!.entries[packageName] = outFileName!;
+    }
+  }
+  return result;
+}
+
+const toChunkMap = (files: string[] = [], initial = false): ChunkMap =>
+  Object.fromEntries(
+    files.map(file => [toChunkImport(file), initial ? { file, initial: true as const } : { file }])
+  );
+
+// The first map listed wins a key both have.
+const union = <T>(...maps: (Record<string, T> | undefined)[]): Record<string, T> => {
+  const out: Record<string, T> = {};
+  for (const map of maps)
+    for (const [key, value] of Object.entries(map ?? {})) if (!(key in out)) out[key] = value;
+  return out;
+};
+
+const withChunks = <T extends { chunks?: ChunkMap }>(owner: T, chunks: ChunkMap): T => {
+  const { chunks: _, ...rest } = owner;
+  return (Object.keys(chunks).length > 0 ? { ...rest, chunks } : rest) as T;
+};
+
+// One record per package, aligned to the record holding the package root as core 5 aligns at build time.
+function alignPackages(shared: SharedInfo[]): SharedInfo[] {
+  const byPackage = new Map<string, SharedInfo[]>();
+  for (const record of shared) {
+    const records = byPackage.get(record.packageName) ?? [];
+    byPackage.set(record.packageName, [...records, record]);
+  }
+  return [...byPackage.values()].map(records => {
+    const main = records.find(r => r.packageName in r.entries) ?? records[0]!;
+    const ordered = [main, ...records.filter(r => r !== main)];
+    return withChunks(
+      { ...main, entries: union(...ordered.map(r => r.entries)) },
+      union(...ordered.map(r => r.chunks))
+    );
+  });
+}
+
+export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
+  const {
+    $version: _version,
+    chunks: bundles = {},
+    shared = [],
+    exposes = [],
+    ...rest
+  } = legacy as V4RemoteEntry;
+
+  const records = groupFlat(shared).map(({ bundle, ...record }) =>
+    withChunks(
+      { ...record, entries: { ...record.entries } },
+      // A 4.10 host preloads a `preload` record's whole bundle.
+      union(record.chunks, bundle ? toChunkMap(bundles[bundle], !!record.preload) : undefined)
+    )
+  );
+
+  const unbundled = toChunkMap(bundles[UNBUNDLED]);
+  return {
+    ...rest,
+    $version: 'v5',
+    exposes: exposes.map(exposed => withChunks(exposed, union(exposed.chunks, unbundled))),
+    shared: alignPackages(records),
+  };
+};
