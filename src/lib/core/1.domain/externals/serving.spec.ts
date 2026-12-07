@@ -106,7 +106,7 @@ describe('packagesOf', () => {
 });
 
 describe('servingBuildOf', () => {
-  it('serves a dense root and its flat secondary at the same tag from one build', () => {
+  it('serves a root and a secondary another build declares apart at the same tag from one build', () => {
     const result = serving(
       ['fw', external(version('share', [copy('r1', ['fw', 'fw/testing']), copy('r2', ['fw'])]))],
       ['fw/testing', external(version('share', [copy('r2', ['fw/testing'])]))]
@@ -143,28 +143,25 @@ describe('servingBuildOf', () => {
     expect(result).toEqual<ServingBuild>({ remote: 'r2', tag: '2.0.0' });
   });
 
-  it("ranks a dense library's own basis as its root's", () => {
+  it("ranks a declared library's own basis as its root's", () => {
     // Two copies that tie on every cost: the basis of the library's root row decides, not the name.
     const library = external(
-      version('share', [
-        copy('z', ['@s/c/t', '@s/c/t/sort'], { dense: true }),
-        copy('a', ['@s/c/t', '@s/c/t/sort'], { dense: true }),
-      ])
+      version('share', [copy('z', ['@s/c/t', '@s/c/t/sort']), copy('a', ['@s/c/t', '@s/c/t/sort'])])
     );
 
     expect(serving(['@s/c/t', library])).toEqual<ServingBuild>({ remote: 'z', tag: '1.0.0' });
   });
 
-  // A dense build that declares nothing names its record by npm name (`@s/c`) for the one library it ships,
-  // `@s/c/b`. Taken as the root's row, it was the only candidate, and the flat build's `@s/c/a` was mapped nowhere.
+  // A build that declares nothing names its record by npm name (`@s/c`) for the one library it ships, `@s/c/b`.
+  // Taken as the root's row, it was the only candidate, and the declaring build's `@s/c/a` was mapped nowhere.
   it('ranks every share row when the record named after the package lacks its root', () => {
     const result = serving(
-      ['@s/c', external(version('share', [copy('old', ['@s/c/b'], { dense: true })]))],
-      ['@s/c/a', external(version('share', [copy('flat', ['@s/c/a'])]))],
-      ['@s/c/b', external(version('share', [copy('flat', ['@s/c/b'])]))]
+      ['@s/c', external(version('share', [copy('old', ['@s/c/b'])]))],
+      ['@s/c/a', external(version('share', [copy('declaring', ['@s/c/a'])]))],
+      ['@s/c/b', external(version('share', [copy('declaring', ['@s/c/b'])]))]
     );
 
-    expect(result).toEqual<ServingBuild>({ remote: 'flat', tag: '1.0.0' });
+    expect(result).toEqual<ServingBuild>({ remote: 'declaring', tag: '1.0.0' });
   });
 
   describe('a pooled package', () => {
@@ -176,12 +173,12 @@ describe('servingBuildOf', () => {
 
     it('takes its pool winner when the record named after the package lacks its root', () => {
       const result = serving(
-        ['@s/c', pooled('flat', version('share', [copy('old', ['@s/c/b'], { dense: true })]))],
-        ['@s/c/a', pooled('flat', version('share', [copy('flat', ['@s/c/a'])]))],
-        ['@s/c/b', pooled('flat', version('share', [copy('flat', ['@s/c/b'])]))]
+        ['@s/c', pooled('declaring', version('share', [copy('old', ['@s/c/b'])]))],
+        ['@s/c/a', pooled('declaring', version('share', [copy('declaring', ['@s/c/a'])]))],
+        ['@s/c/b', pooled('declaring', version('share', [copy('declaring', ['@s/c/b'])]))]
       );
 
-      expect(result).toEqual<ServingBuild>({ remote: 'flat', tag: '1.0.0' });
+      expect(result).toEqual<ServingBuild>({ remote: 'declaring', tag: '1.0.0' });
     });
 
     it("takes its pool winner's build, unranked, even when another copy is cached", () => {
@@ -253,7 +250,7 @@ describe('servingBuildOf', () => {
       expect(result).toEqual<ServingBuild>({ remote: 'split', tag: '1.0.0' });
     });
 
-    it("takes the root's build when the winner ships only a flat secondary beside it", () => {
+    it("takes the root's build when the winner ships only a declared secondary beside it", () => {
       // Seeding the winner would run the root from one build and the secondary from another.
       const result = serving(
         ['fw', pooled('winner', version('share', [copy('member', ['fw', 'fw/testing'])]))],
@@ -321,7 +318,7 @@ describe('servingBuildOf', () => {
     expect(result).toEqual<ServingBuild>({ remote: 'host', tag: '1.0.0' });
   });
 
-  it("takes the package from the root's build for a host shipping only a flat secondary beside a remote's dense root", () => {
+  it("takes the package from the root's build for a host shipping only a declared secondary beside a remote's root", () => {
     const externals: [ExternalName, SharedExternal][] = [
       ['fw', external(version('share', [copy('remote', ['fw', 'fw/testing'])], '2.0.0'))],
       ['fw/testing', external(version('share', [copy('host', ['fw/testing'])], '1.0.0', true))],
@@ -512,10 +509,10 @@ describe('servingBuildOf', () => {
 
     it('is no serving candidate', () => {
       // Both cost the same, so only the guard keeps r1, which sorts first, from serving.
-      const result = serving(
-        ['fw/a', external(r1('share', 'fw/a', '1.0.0'))],
-        ['fw/b', external(r2('fw/b'), r1('skip', 'fw/b', '2.0.0'))]
-      );
+      const result = serving([
+        'fw',
+        external(r1('share', 'fw/a', '1.0.0'), r2('fw/b'), r1('skip', 'fw/b', '2.0.0')),
+      ]);
 
       expect(result).toEqual<ServingBuild>({ remote: 'r2', tag: '2.1.0' });
     });
@@ -539,7 +536,7 @@ describe('servingBuildOf', () => {
     });
   });
 
-  // The host serves fw at 1.0.0 and fw/sub at 2.0.0; r1's dense copy ships both at 1.0.0, so the host covers
+  // The host serves fw at 1.0.0 and fw/sub at 2.0.0; r1's copy ships both at 1.0.0, so the host covers
   // its fw/sub only at the host's other tag.
   describe("a copy that a two-tag host covers only at the host's other tag", () => {
     const externals = (
@@ -653,10 +650,13 @@ describe('servingBuildOf', () => {
 
   it('breaks an equal rank by name, not by record order', () => {
     const tie = (first: string, second: string) =>
-      serving(
-        ['fw/a', external(version('share', [copy(first, ['fw/a'])], '1.0.0'))],
-        ['fw/b', external(version('share', [copy(second, ['fw/b'])], '2.0.0'))]
-      );
+      serving([
+        'fw',
+        external(
+          version('share', [copy(first, ['fw/a'])], '1.0.0'),
+          version('share', [copy(second, ['fw/b'])], '2.0.0')
+        ),
+      ]);
 
     expect(tie('m', 'k')).toEqual<ServingBuild>({ remote: 'k', tag: '2.0.0' });
     expect(tie('k', 'm')).toEqual<ServingBuild>({ remote: 'k', tag: '1.0.0' });
@@ -701,13 +701,13 @@ describe('servingBuildOf', () => {
     const tags = ['1.0.0', '2.0.0'];
     const actions: SharedVersionAction[] = ['share', 'share', 'skip', 'scope'];
 
-    // One build ships one tag of the package: dense lists its secondaries as entries of the root's copy, flat
-    // ships each as an external of its own.
+    // One build ships one tag of the package: undeclared, its secondaries are entries of the record named by
+    // the npm package; declared, each is a package of its own, joined to fw by the builds that do not declare it.
     const build = fc.record({
       tag: fc.constantFrom(...tags),
       root: fc.boolean(),
       ships: fc.subarray(secondaries),
-      dense: fc.boolean(),
+      declared: fc.boolean(),
       action: fc.constantFrom(...actions),
       cached: fc.boolean(),
       strictVersion: fc.boolean(),
@@ -752,8 +752,13 @@ describe('servingBuildOf', () => {
       };
       for (const remote of order) {
         const b = builds[remote]!;
-        if (b.root) add('fw', b, remote, b.dense ? ['fw', ...b.ships] : ['fw']);
-        if (!(b.root && b.dense)) for (const ext of b.ships) add(ext, b, remote, [ext]);
+        if (!b.declared) {
+          const entries = b.root ? ['fw', ...b.ships] : b.ships;
+          if (entries.length > 0) add('fw', b, remote, entries);
+          continue;
+        }
+        if (b.root) add('fw', b, remote, ['fw']);
+        for (const ext of b.ships) add(ext, b, remote, [ext]);
       }
       return [...record];
     };
@@ -770,7 +775,10 @@ describe('servingBuildOf', () => {
             [name, { ...e, versions: shuffle(e.versions, i + 1) }] as [ExternalName, SharedExternal]
         );
 
-        expect(servingOf(shuffled)).toEqual(servingOf(toRecord(builds, first)));
+        // Named by fw's package, not by the first record: a declared secondary no build joins is a package of its own.
+        const servingOfFw = (externals: [ExternalName, SharedExternal][]) =>
+          servingBuildOf(packageOfIn(Object.fromEntries(externals))('fw'), externals, accepts);
+        expect(servingOfFw(shuffled)).toEqual(servingOfFw(toRecord(builds, first)));
       }),
       { seed: 20261013, numRuns: 1000 }
     );
@@ -1106,15 +1114,14 @@ describe('servedScopes in the strict scope', () => {
 });
 
 describe('loadSplitsPackage', () => {
-  // The map serves a dense library's root at 1.0.0 and its secondary at 2.0.0. The loader's strict range
+  // The map serves a declared library's root at 1.0.0 and its secondary at 2.0.0. The loader's strict range
   // rejects 2.0.0, so it splits the library: the root's claim fixes the serving tag, as for an npm root.
-  it("reads a dense library's root by the library, not by its npm name", () => {
+  it("reads a declared library's root by the library, not by its npm name", () => {
     const claims = [
       ['@s/c/t/sort', { tag: '2.0.0' }],
       ['@s/c/t', { tag: '1.0.0' }],
     ] as const;
     const loader = copy('r1', ['@s/c/t', '@s/c/t/sort'], {
-      dense: true,
       strictVersion: true,
       requiredVersion: '~1.0.0',
     });

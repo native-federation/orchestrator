@@ -1,4 +1,4 @@
-import { RemoteEntry } from 'lib/core/1.domain';
+import type { FederationInfo, RemoteEntry } from 'lib/core/1.domain';
 import {
   mockScopeUrl_HOST,
   mockScopeUrl_MFE1,
@@ -12,11 +12,7 @@ import {
   mockFederationInfo_MFE3,
 } from './federation-info.mock';
 
-// Local federation-info shape: like upstream FederationInfo but carrying the local SharedInfo
-// union (which allows the transitional `entries` prop in place of `outFileName`).
-type LocalFederationInfo = Omit<RemoteEntry, 'url' | 'host' | 'override'>;
-
-type MockRemoteEntryOptions = Partial<LocalFederationInfo> & {
+type MockRemoteEntryOptions = Partial<FederationInfo> & {
   host?: boolean;
   override?: boolean;
 };
@@ -27,7 +23,7 @@ type MockRemoteEntryOptions = Partial<LocalFederationInfo> & {
  */
 export const mockRemoteEntry = (
   scopeUrl: (o: { file: string }) => string,
-  federationInfo: LocalFederationInfo = mockFederationInfo_MFE1(),
+  federationInfo: FederationInfo = mockFederationInfo_MFE1(),
   opts: MockRemoteEntryOptions = {}
 ): RemoteEntry => ({
   ...federationInfo,

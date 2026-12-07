@@ -117,7 +117,7 @@ export async function twinGate(
             for (const s of Object.keys(meta.entries))
               memberOf.set(s, { pool: external.poolName, member: npmPackageOf(name) });
   const tagOfUrl = new Map<string, string>();
-  // remote -> package -> the tag its build ships; a flat build's `@p1/m1/sub` is the same member as a dense `@p1/m1`
+  // remote -> package -> the tag its build ships; a record named `@p1/m1/sub` is the same member as `@p1/m1`
   const buildTags = new Map<string, Map<string, string>>();
   for (const [name, external] of Object.entries(record)) {
     const member = npmPackageOf(name);

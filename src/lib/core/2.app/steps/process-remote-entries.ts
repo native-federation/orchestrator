@@ -15,11 +15,7 @@ export function createProcessRemoteEntries(
   config: LoggingConfig & ModeConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'sharedExternalsRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'versionCheck'
+    'remoteInfoRepo' | 'sharedExternalsRepo' | 'scopedExternalsRepo' | 'versionCheck'
   >
 ): ForProcessingRemoteEntries {
   const storeRemoteEntry = createStoreRemoteEntry(config, ports, 2);

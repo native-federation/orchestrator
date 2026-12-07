@@ -132,20 +132,18 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
       }
     ));
 
-  // A build without `feature.convertFlatSharedInfo` ships an entrypoint as a package of its own, so one
-  // specifier is an entry of one external and a package of another. In a named share scope every remote maps
-  // in its own scope, so the import map must still give each the specifier the global path's `imports` would.
-  // A build that declares the entrypoint with `.package()` makes it a package of its own, which holds only while no
-  // other copy ships it as an entry of its package.
+  // A build that declares an entrypoint with `.package()` ships it as a package of its own, so one specifier can
+  // be an entry of one external and a package of another; it stays a package of its own only while no other copy
+  // ships it as an entry of its package. In a named share scope every remote maps in its own scope, so the
+  // import map must still give each the specifier the global path's `imports` would.
   for (const [offset, shareScope] of [
     [20, undefined],
     [21, 'team'],
   ] as const)
-    it(`no-tear with flat and dense builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
+    it(`no-tear with declared and undeclared builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
       run(
         offset,
         portfolioArbitrary({
-          flat: true,
           dense: true,
           siblings: true,
           labelNoise: true,
@@ -175,7 +173,6 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
       run(
         offset,
         portfolioArbitrary({
-          flat: true,
           dense: true,
           siblings: true,
           chunks: true,
@@ -198,7 +195,7 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
         }
       ));
 
-  // The page portfolios with every pool label dropped, so each package (flat secondaries included) is unpooled:
+  // The page portfolios with every pool label dropped, so each package (declared secondaries included) is unpooled:
   // no remote's own specifiers of one package resolve to two builds. Leaks (another package's file binding a
   // second build through its scope) are not counted. A strict refusal is not judged for soundness here, only
   // recognized: unpooled, a strict copy can also fail sharing outright, which the pooled refusals do not list.
@@ -210,7 +207,6 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
       run(
         offset,
         portfolioArbitrary({
-          flat: true,
           dense: true,
           siblings: true,
           chunks: true,
@@ -264,7 +260,7 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
       }
     ));
 
-  // As above with flat and dense builds of one package side by side, chunked or not, with label noise,
+  // As above with declared and undeclared builds of one package side by side, chunked or not, with label noise,
   // globally and in a named share scope: ties between builds go to the remote's name, so the order remotes
   // register in picks neither the build that serves a package nor any file a remote runs.
   for (const [offset, shareScope] of [
@@ -275,7 +271,7 @@ describe('pooling properties: init (generated portfolios)', { timeout: TIMEOUT }
       run(
         offset,
         portfolioArbitrary({
-          flat: true,
+          dense: true,
           chunks: true,
           labelNoise: true,
           ...(shareScope && { shareScope }),

@@ -75,6 +75,8 @@ export type Federation = {
   load: (remoteName: string, exposedModule?: string) => Promise<Loaded>;
   /** `preloadRemoteModule`. */
   preload: (remoteName: string, exposedModule?: string) => Promise<void>;
+  /** Load the exposed module and import its lazy chunks; returns the `__id` of each. */
+  lazy: (remoteName: string, exposedModule?: string) => Promise<string[]>;
   loadAll: () => Promise<Record<string, Loaded>>;
   /** What `specifier` resolves to for code served from `scopeUrl`. */
   resolve: (specifier: string, scopeUrl: string) => Promise<string>;
@@ -229,6 +231,8 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         call<Loaded>(page, 'load', remoteName, exposedModule),
       preload: (remoteName, exposedModule = './comp') =>
         call<void>(page, 'preload', remoteName, exposedModule),
+      lazy: (remoteName, exposedModule = './comp') =>
+        call<string[]>(page, 'lazy', remoteName, exposedModule),
       loadAll: async () => {
         const loaded: Record<string, Loaded> = {};
         for (const entry of listed)

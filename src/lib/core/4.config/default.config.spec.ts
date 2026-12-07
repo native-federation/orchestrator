@@ -60,9 +60,6 @@ describe('DefaultConfig', () => {
           mergeManifests: true,
           enableDebugging: false,
         },
-        feature: {
-          convertFlatSharedInfo: false,
-        },
         devtools: { enable: true, preferDevBuilds: false },
       });
     });

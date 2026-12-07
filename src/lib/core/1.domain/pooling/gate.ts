@@ -192,10 +192,10 @@ export type CoverResult =
   { covers: MapCover[] } | { unmapped: RemoteName } | { gap: Specifier } | { bound: Binding };
 
 // `covered` is per external, but the map serves by specifier: an entrypoint another member ships as a package
-// of its own (flat vs dense) is served all the same. A named scope has no `imports` to inherit, so the remote's
-// own scope maps each such specifier to the file the committed map serves it from, replacing the resolver's
-// override. Covering fails, and the remote serves the pool itself, when it would reach one specifier at two
-// files (`bound`) or take a copy whose package the map serves only in part (`gap`).
+// of its own is served all the same. A named scope has no `imports` to inherit, so the remote's own scope maps
+// each such specifier to the file the committed map serves it from, replacing the resolver's override. Covering
+// fails, and the remote serves the pool itself, when it would reach one specifier at two files (`bound`) or
+// take a copy whose package the map serves only in part (`gap`).
 export function coverFromMap(
   remote: RemoteName,
   mine: readonly PoolMember[],

@@ -1,11 +1,8 @@
 import {
   type RemoteEntry,
-  type RemoteInfo,
   type RemoteName,
-  type ScopedVersion,
   type SharedExternal,
   type DenseSharedInfo,
-  type RemoteSharedInfo,
   type SharedVersion,
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
@@ -25,10 +22,7 @@ export type RemoveCachedRemoteEntries = (remoteNames: ReadonlySet<RemoteName>) =
 // Kept out of `storeRemoteEntry`: `removeFromAllScopes` traverses the whole shared-externals graph, so each
 // caller evicts its whole set at once.
 export function createRemoveCachedRemoteEntries(
-  ports: Pick<
-    DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'sharedChunksRepo'
-  >
+  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): RemoveCachedRemoteEntries {
   return remoteNames => {
     if (remoteNames.size === 0) return;
@@ -36,7 +30,6 @@ export function createRemoveCachedRemoteEntries(
     for (const remoteName of remoteNames) {
       ports.remoteInfoRepo.remove(remoteName);
       ports.scopedExternalsRepo.remove(remoteName);
-      ports.sharedChunksRepo.remove(remoteName);
     }
     ports.sharedExternalsRepo.removeFromAllScopes(remoteNames);
   };
@@ -64,36 +57,25 @@ export function createStoreRemoteEntry(
   config: LoggingConfig & ModeConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'versionCheck'
+    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'versionCheck'
   >,
   logStep: number
 ): StoreRemoteEntry {
   return (remoteEntry, onSharedExternal) => {
     addRemoteInfoToStorage(remoteEntry);
     addExternalsToStorage(remoteEntry, onSharedExternal);
-    addSharedChunksToStorage(remoteEntry);
   };
 
   function addRemoteInfoToStorage({ name, url, exposes, integrity }: RemoteEntry): void {
     ports.remoteInfoRepo.addOrUpdate(name, {
       scopeUrl: _path.getScope(url),
-      exposes: Object.values(exposes ?? []).map(m => {
-        // Only the static closure is certain to be needed; lazy rows are left to the module's own import().
-        const chunks = Object.values(m.chunks ?? {})
-          .filter(c => c.initial)
-          .map(c => c.file);
-        return {
-          moduleName: m.key,
-          file: m.outFileName,
-          ...(chunks.length ? { chunks } : {}),
-        };
-      }),
+      exposes: exposes.map(({ key, outFileName, chunks }) => ({
+        moduleName: key,
+        file: outFileName,
+        chunks,
+      })),
       ...(integrity ? { integrity } : {}),
-    } as RemoteInfo);
+    });
   }
 
   function addExternalsToStorage(
@@ -120,17 +102,6 @@ export function createStoreRemoteEntry(
     });
   }
 
-  function addSharedChunksToStorage(remoteEntry: RemoteEntry): void {
-    if (!remoteEntry.chunks) return;
-    config.log.debug(
-      logStep,
-      `Adding chunks for remote "${remoteEntry.name}", bundles: [${Object.keys(remoteEntry.chunks).join(', ')}]`
-    );
-    Object.entries(remoteEntry.chunks).forEach(([bundleName, chunks]) => {
-      ports.sharedChunksRepo.addOrReplace(remoteEntry.name, bundleName, chunks);
-    });
-  }
-
   function addScopedExternal(
     remoteEntry: RemoteEntry,
     sharedInfo: DenseSharedInfo,
@@ -141,10 +112,10 @@ export function createStoreRemoteEntry(
     const key = packageName in entries ? packageName : (Object.keys(entries)[0] ?? packageName);
     ports.scopedExternalsRepo.addExternal(remoteEntry.name, key, {
       tag,
-      bundle: sharedInfo.bundle,
+      chunks: sharedInfo.chunks,
       entries,
       ...(sharedInfo.preload ? { preload: true as const } : {}),
-    } as ScopedVersion);
+    });
   }
 
   function resolveVersion(remoteEntry: RemoteEntry, external: DenseSharedInfo): string | null {
@@ -167,19 +138,18 @@ export function createStoreRemoteEntry(
 
   function sharedExternalContext(
     remoteEntry: RemoteEntry,
-    sharedInfo: RemoteSharedInfo,
+    sharedInfo: DenseSharedInfo,
     tag: string
   ): SharedExternalContext {
     const scopeType = ports.sharedExternalsRepo.scopeType(sharedInfo.shareScope);
 
     const remote: SharedVersionMeta = {
       name: remoteEntry.name,
-      bundle: sharedInfo.bundle,
+      chunks: sharedInfo.chunks,
       strictVersion: sharedInfo.strictVersion,
       cached: false,
       requiredVersion: scopeType === 'strict' ? tag : sharedInfo.requiredVersion || tag,
       ...(sharedInfo.pool?.trim() ? { pool: sharedInfo.pool } : {}),
-      ...(sharedInfo.dense ? { dense: true as const } : {}),
       entries: sharedInfo.entries,
       ...(sharedInfo.preload ? { preload: true as const } : {}),
       ...(sharedInfo.dev ? { dev: true as const } : {}),

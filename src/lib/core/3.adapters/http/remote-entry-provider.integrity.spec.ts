@@ -19,11 +19,7 @@ const sriOf = async (input: string): Promise<string> => {
   return 'sha384-' + btoa(bin);
 };
 
-// The fixture publishes every shared entry dense, so the provider marks each one.
-const provided = () => {
-  const entry = mockRemoteEntry_MFE1();
-  return { ...entry, shared: entry.shared.map(s => ({ ...s, dense: true })) };
-};
+const provided = () => mockRemoteEntry_MFE1();
 
 const mockBytesFetch = (body: string) => {
   global.fetch = vi.fn(async () => {
@@ -85,5 +81,17 @@ describe('createRemoteEntryProvider (integrity)', () => {
         integrity: 'md5-abcdef',
       })
     ).rejects.toThrow(/Unsupported integrity prefix/);
+  });
+
+  // The gate runs after verifyIntegrity, so an old entry with bad bytes fails on its bytes, with the prefix.
+  it('checks integrity before the $version gate', async () => {
+    const { $version: _, ...legacy } = mockFederationInfo_MFE1();
+    mockBytesFetch(JSON.stringify(legacy));
+
+    await expect(
+      provider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`, {
+        integrity: 'sha384-' + 'A'.repeat(64),
+      })
+    ).rejects.toThrow(/^Fetch of 'http:\/\/my\.service\/mfe1\/remoteEntry\.json' returned /);
   });
 });

@@ -12,11 +12,7 @@ export function createCommitChanges(
   config: LoggingConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'browser'
+    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'browser'
   >
 ): ForCommittingChanges {
   const preload = createPreloadHint(config.log, ports.browser, 5);
@@ -63,7 +59,6 @@ export function createCommitChanges(
     ports.remoteInfoRepo.commit();
     ports.scopedExternalsRepo.commit();
     ports.sharedExternalsRepo.commit();
-    ports.sharedChunksRepo.commit();
     return;
   }
 }

@@ -36,6 +36,8 @@ const committed = (
     // `store-remote-entry` persists a declared `pool` onto the copy, so the committed record is where
     // membership is read from — a label on somebody else's copy groups this family for the whole portfolio.
     pool?: string;
+    // The specifiers each copy lists; the external's own name when absent.
+    entries?: string[];
   }[]
 ): SharedExternal => ({
   dirty: false,
@@ -48,20 +50,26 @@ const committed = (
         requiredVersion: `^${v.tag.split('.')[0]}.0.0`,
         pool: v.pool,
         cached: true,
+        ...(v.entries && { entries: Object.fromEntries(v.entries.map(e => [e, `${e}.js`])) }),
       })
     ),
   })),
 });
 
-const shared = (name: string, opt: { pool?: string; shareScope?: string } = {}): DenseSharedInfo =>
+const shared = (
+  name: string,
+  opt: { pool?: string; shareScope?: string; entries?: string[] } = {}
+): DenseSharedInfo =>
   mockSharedInfo(name, {
     requiredVersion: '^17.0.0',
     singleton: true,
     pool: opt.pool,
     shareScope: opt.shareScope,
+    ...(opt.entries && { entries: Object.fromEntries(opt.entries.map(e => [e, `${e}.js`])) }),
   });
 
 const entryWith = (...externals: DenseSharedInfo[]): RemoteEntry => ({
+  $version: 'v5',
   name: 'mfe',
   url: 'http://mfe/remoteEntry.json',
   exposes: [],
@@ -239,30 +247,32 @@ describe('createPoolDynamicExternals', () => {
   it('does not let an entrypoint at another tag than its committed siblings agree', async () => {
     // Material ships entrypoints only, no root. The map serves `/sort` at 17.0.2; mfe introduces `/table` at
     // 17.0.0. Same package, so mfe disagrees: publishing its table would put two Material builds in the map.
+    const SORT = '@framework/material/sort';
+    const TABLE = '@framework/material/table';
     givenCommitted({
       '@framework/core': committed('@framework/core', {
         tag: '17.0.0',
         remotes: ['team/a', 'mfe'],
       }),
-      '@framework/material/sort': committed('@framework/material/sort', {
-        tag: '17.0.2',
-        remotes: ['team/a'],
-      }),
-      '@framework/material/table': committed('@framework/material/table', {
-        tag: '17.0.0',
-        remotes: ['mfe'],
-      }),
+      '@framework/material': committed(
+        '@framework/material',
+        { tag: '17.0.2', remotes: ['team/a'], entries: [SORT] },
+        { tag: '17.0.0', remotes: ['mfe'], entries: [TABLE], action: 'share' }
+      ),
     });
-    const entry = entryWith(shared('@framework/core'), shared('@framework/material/table'));
+    const entry = entryWith(
+      shared('@framework/core'),
+      shared('@framework/material', { entries: [TABLE] })
+    );
     const actions: LoadActions = {
       '@framework/core': { action: 'skip', covered: ['@framework/core'] },
-      '@framework/material/table': { action: 'share' },
+      '@framework/material': { action: 'share' },
     };
 
     const result = await poolDynamicExternals({ entry, actions });
 
     expect(result.actions['@framework/core']).toEqual({ action: 'scope' });
-    expect(result.actions['@framework/material/table']).toEqual({ action: 'scope' });
+    expect(result.actions['@framework/material']).toEqual({ action: 'scope' });
   });
 
   it('does not count its own new copies as served by the committed map', async () => {
@@ -361,15 +371,19 @@ describe('createPoolDynamicExternals', () => {
     // scope, at 17.0.1. The map lists no core/testing; its package core is at 17.0.0, and one package is one
     // version, so mfe would reach core's family at two tags.
     givenCommitted({
-      '@framework/core': committed('@framework/core', { tag: '17.0.0', remotes: ['team/a'] }),
+      '@framework/core': committed(
+        '@framework/core',
+        { tag: '17.0.0', remotes: ['team/a'] },
+        {
+          tag: '17.0.1',
+          remotes: ['team/b'],
+          action: 'scope',
+          entries: ['@framework/core/testing'],
+        }
+      ),
       '@framework/router': committed('@framework/router', {
         tag: '17.0.0',
         remotes: ['team/b', 'mfe'],
-      }),
-      '@framework/core/testing': committed('@framework/core/testing', {
-        tag: '17.0.1',
-        remotes: ['team/b'],
-        action: 'scope',
       }),
     });
     const entry = entryWith(shared('@framework/router'));
@@ -474,7 +488,12 @@ describe('createPoolDynamicExternals', () => {
   describe('a pool-mate the map does not serve, run off the map by a build serving the load', () => {
     // team/b serves router and runs its own cdk; the map serves no cdk.
     const cdkOf = (
-      ...versions: { tag: string; remotes: string[]; action: SharedVersion['action'] }[]
+      ...versions: {
+        tag: string;
+        remotes: string[];
+        action: SharedVersion['action'];
+        entries?: string[];
+      }[]
     ) => committed('@framework/cdk', ...versions);
     const routerFrom = (remote: string) =>
       committed('@framework/router', { tag: '17.0.0', remotes: [remote, 'mfe'] });
@@ -535,16 +554,10 @@ describe('createPoolDynamicExternals', () => {
           tag: '17.0.0',
           remotes: ['team/c', 'mfe'],
         }),
-        '@framework/cdk/a': committed('@framework/cdk/a', {
-          tag: '17.0.1',
-          remotes: ['team/b'],
-          action: 'scope',
-        }),
-        '@framework/cdk/b': committed('@framework/cdk/b', {
-          tag: '17.0.2',
-          remotes: ['team/c'],
-          action: 'scope',
-        }),
+        '@framework/cdk': cdkOf(
+          { tag: '17.0.2', remotes: ['team/c'], action: 'scope', entries: ['@framework/cdk/b'] },
+          { tag: '17.0.1', remotes: ['team/b'], action: 'scope', entries: ['@framework/cdk/a'] }
+        ),
       });
       const entry = entryWith(shared('@framework/router'), shared('@framework/forms'));
 
@@ -1139,16 +1152,10 @@ describe('createPoolDynamicExternals', () => {
         '@fw/http': external(
           row('17.0.0', 'share', {
             ...copy('mfe', ['@fw/http', '@fw/http/testing'], true),
-            bundle: 'browser-shared',
+            chunks: { '@mfe-chunk/a': { file: 'chunk-a.js', initial: true } },
           })
         ),
       });
-      adapters.sharedChunksRepo.tryGet = vi.fn((remote: string, bundle: string) =>
-        remote === 'mfe' && bundle === 'browser-shared'
-          ? Optional.of(['_nf-internal_chunk-a.js'])
-          : Optional.empty<string[]>()
-      );
-
       const { actions } = await poolDynamicExternals(load());
 
       expect(actions).toEqual({ '@fw/core': { action: 'scope' }, '@fw/http': { action: 'scope' } });
@@ -1159,7 +1166,7 @@ describe('createPoolDynamicExternals', () => {
     // entrypoint, from F's flat package. Sharing mfe's copy would restate that key from mfe's own build beside
     // F's, so mfe serves the package itself, from a chunked build as from a flat one.
     it('scopes a share the map serves only in part, with no pool-mate to bind it', async () => {
-      for (const bundle of [undefined, 'browser-shared']) {
+      for (const chunked of [false, true]) {
         vi.clearAllMocks();
         givenCommitted({
           '@fw/http/testing': external(
@@ -1168,16 +1175,10 @@ describe('createPoolDynamicExternals', () => {
           '@fw/http': external(
             row('17.0.0', 'share', {
               ...copy('mfe', ['@fw/http', '@fw/http/testing'], true),
-              ...(bundle && { bundle }),
+              ...(chunked && { chunks: { '@mfe-chunk/a': { file: 'chunk-a.js', initial: true } } }),
             })
           ),
         });
-        adapters.sharedChunksRepo.tryGet = vi.fn((remote: string, b: string) =>
-          remote === 'mfe' && b === bundle
-            ? Optional.of(['_nf-internal_chunk-a.js'])
-            : Optional.empty<string[]>()
-        );
-
         const { actions } = await poolDynamicExternals({
           entry: entryWith(shared('@fw/http')),
           actions: { '@fw/http': { action: 'share' } },

@@ -36,9 +36,6 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
   return {
     strict: strictnessConfig,
     profile: { ...defaultProfile, ...(override.profile ?? {}) },
-    feature: {
-      convertFlatSharedInfo: override.feature?.convertFlatSharedInfo ?? false,
-    },
     devtools: {
       enable: enableDevtools,
       // The deprecated profile.enableDebugging was the 4.10 switch for dev precedence and keeps working on its own.
@@ -47,5 +44,6 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
         (override.profile?.enableDebugging ?? false),
       transformRemoteEntryFn: override.devtools?.transformRemoteEntryFn,
     },
+    convertLegacyRemoteEntryFn: override.convertLegacyRemoteEntryFn,
   };
 };

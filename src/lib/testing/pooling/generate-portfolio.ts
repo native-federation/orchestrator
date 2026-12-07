@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import type { RemoteEntry, RemoteSharedInfo } from 'lib/core/1.domain';
+import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { ImportsOf } from './page-graph';
 
 /**
@@ -38,17 +38,14 @@ export type RemoteSpec = {
   // One per pool: `null` means the remote does not ship that pool at all.
   pools: (RemotePoolSpec | null)[];
   relabel?: Relabel | null;
-  // Ships each secondary entrypoint as a package of its own (flat), as a build without
-  // `feature.convertFlatSharedInfo` emits it, rather than as an entry of its package (dense).
-  flat?: boolean;
-  // Ships each member's root and secondary entrypoint as dense packages of their own, as a build that declares
-  // every mapping with `.package()` does; wins over `flat`.
+  // Ships each member's root and secondary entrypoint as packages of their own, as a build that declares
+  // every mapping with `.package()` does.
   dense?: boolean;
   // Names every member but the framework root under one npm name (`@p0/c/m1`, `@p0/c/m2`): independent
-  // libraries a dense build ships apart and a flat build bundles as one npm package. Set on every remote alike.
+  // libraries a build groups by npm name unless it declares them. Set on every remote alike.
   siblings?: boolean;
-  // Its build imports internal chunks: per bundle (`dense`, a `bundle` per shared info and `chunks`) or as
-  // `@nf-internal/` externals (`flat`, flat chunking).
+  // Its build imports internal chunks: owned by each shared info (`dense`, its `chunks`) or as `CHUNK_PREFIX`
+  // pseudo-externals (`flat`, flat chunking: a v4 build, published as `$version: 'v4'`).
   chunks?: 'dense' | 'flat';
   strictVersion: boolean;
   // An unpooled singleton beside the pools, at one of two minors.
@@ -133,10 +130,10 @@ const freshRemoteArbitrary = (poolSizes: number[]): fc.Arbitrary<RemoteSpec> =>
  * byte-identical (the subpool tie) and lets a remote join another's subpool. One pool in five is a
  * straggler's build of its own, which keeps ragged one-off families in the mix. `labelNoise` has one remote
  * in five mislabel a member (`Relabel`); off, the portfolios are the ones the seeds have always produced.
- * `flat` has each remote ship flat or dense at random, and `dense` has each remote declare its entrypoints as
- * packages (`RemoteSpec.dense`) or not; `shareScope` puts every shared external in that named scope, and
- * `mixedScope` puts each remote in that named scope or the global one at random. All of these draw
- * nothing when absent, so the default stream is unchanged. `latestSharedExternal` turns the
+ * `dense` has each remote declare its entrypoints as packages (`RemoteSpec.dense`) or not;
+ * `shareScope` puts every shared external in that named scope, and `mixedScope` puts each remote in
+ * that named scope or the global one at random. All of these draw nothing when absent, so the
+ * default stream is unchanged. `latestSharedExternal` turns the
  * profile flag on or off at random, drawn last, so the portfolio itself is the one the seed draws without it.
  */
 export const portfolioArbitrary = (
@@ -144,7 +141,6 @@ export const portfolioArbitrary = (
     minRemotes?: number;
     maxRemotes?: number;
     labelNoise?: boolean;
-    flat?: boolean;
     dense?: boolean;
     siblings?: boolean;
     chunks?: boolean;
@@ -202,7 +198,6 @@ export const portfolioArbitrary = (
                     ),
                   }
                 : {}),
-              ...(o.flat ? { flat: fc.boolean() } : {}),
               ...(o.dense ? { dense: fc.boolean() } : {}),
               ...(o.chunks
                 ? { chunks: fc.constantFrom<RemoteSpec['chunks']>(undefined, 'dense', 'flat') }
@@ -431,6 +426,11 @@ function rangeOf(p: RemotePoolSpec): string {
   }
 }
 
+// Not core's default prefix, so a page fails if the orchestrator ever assumes one instead of reading the key.
+export const CHUNK_PREFIX = '@pf-chunk';
+export const isChunkRecord = (packageName: string): boolean =>
+  packageName.startsWith(`${CHUNK_PREFIX}/`);
+
 export const memberName = (pool: number, member: number, siblings = false): string =>
   siblings && member > 0 ? `@p${pool}/c/m${member}` : `@p${pool}/m${member}`;
 
@@ -443,7 +443,7 @@ export function toRemoteEntry(
 ): RemoteEntry {
   const name = remoteName(index);
   const shareScope = spec.shareScope ?? portfolioScope;
-  const shared: RemoteSharedInfo[] = [];
+  const shared: DenseSharedInfo[] = [];
   const shipped = spec.pools.flatMap((pool, p) => (pool ? [p] : []));
   const relabelled =
     spec.relabel && shipped.length > 0 ? shipped[spec.relabel.pool % shipped.length] : -1;
@@ -461,13 +461,10 @@ export function toRemoteEntry(
       const to = spec.relabel!.to;
       return to === 'alias' ? `p${p}-alias` : `p${to % spec.pools.length}`;
     };
-    // A dense build that declares nothing groups siblings by npm name, as core's name rule does.
-    let npmGroup: RemoteSharedInfo | undefined;
-    members.forEach((drawn, m) => {
-      if (drawn === null) return;
-      // A flat secondary without its package's root is a broken build: a flat remote ships the root beside it.
-      // A declared secondary is a package of its own, so it needs none.
-      const shape = spec.flat && !spec.dense && drawn === 'sub' ? 'root+sub' : drawn;
+    // A build that declares nothing groups siblings by npm name, as core's name rule does.
+    let npmGroup: DenseSharedInfo | undefined;
+    members.forEach((shape, m) => {
+      if (shape === null) return;
       const pkg = memberName(p, m, spec.siblings);
       const entries: Record<string, string> = {};
       if (shape !== 'sub') entries[pkg] = `${pkg.slice(1).replace(/\//g, '_')}.js`;
@@ -482,15 +479,15 @@ export function toRemoteEntry(
           pool: labelOf(m),
           ...(shareScope === undefined ? {} : { shareScope }),
           entries,
-        } as RemoteSharedInfo);
+        });
       const sibling = spec.siblings && m > 0;
-      if (!spec.flat && !spec.dense && sibling) {
+      if (!spec.dense && sibling) {
         if (npmGroup) return void Object.assign(npmGroup.entries, entries);
         info(`@p${p}/c`, entries);
         return void (npmGroup = shared.at(-1));
       }
       // `.package()` declares a sibling with its secondary entrypoint, one package of its own.
-      if ((!spec.flat && !spec.dense) || (spec.dense && sibling)) return void info(pkg, entries);
+      if (!spec.dense || sibling) return void info(pkg, entries);
       for (const [specifier, file] of Object.entries(entries))
         info(specifier, { [specifier]: file });
     });
@@ -505,49 +502,41 @@ export function toRemoteEntry(
       strictVersion: spec.strictVersion,
       ...(shareScope === undefined ? {} : { shareScope }),
       entries: { extra: 'extra.js' },
-    } as RemoteSharedInfo);
+    });
   }
 
   // A chunk's name is its content's: one package at one tag builds the same chunk.
-  // A flat secondary entrypoint is bundled with its npm package, as a build bundles per package; a declared one
-  // is a package of its own.
-  const slug = (info: RemoteSharedInfo) =>
-    (spec.flat && !spec.dense
-      ? info.packageName.split('/').slice(0, 2).join('/')
-      : info.packageName
-    )
-      .replace(/^@/, '')
-      .replace(/\//g, '_');
-  const chunkOf = (info: RemoteSharedInfo) => `chunk-${slug(info)}-${info.version}`;
-  const chunks: Record<string, string[]> = {};
-  if (spec.chunks) for (const info of shared) info.bundle = `browser-${slug(info)}`;
+  const chunkOf = (info: DenseSharedInfo) =>
+    `chunk-${info.packageName.replace(/^@/, '').replace(/\//g, '_')}-${info.version}`;
+  const chunkKey = (info: DenseSharedInfo) => `${CHUNK_PREFIX}/${chunkOf(info)}`;
   if (spec.chunks === 'dense')
-    for (const info of shared) chunks[info.bundle!] = [`${chunkOf(info)}.js`];
-  if (spec.chunks === 'flat') {
-    const perPackage = new Map(shared.map(info => [slug(info), info]));
-    for (const info of perPackage.values())
+    for (const info of shared)
+      info.chunks = {
+        [chunkKey(info)]: { file: `${chunkOf(info)}.js`, initial: true },
+        // A lazy row, keyed by something its file name does not give.
+        [`${CHUNK_PREFIX}/route-${chunkOf(info)}`]: { file: `${chunkOf(info)}.lazy.js` },
+      };
+  if (spec.chunks === 'flat')
+    for (const info of [...shared])
       shared.push({
-        packageName: `@nf-internal/${chunkOf(info)}`,
-        bundle: info.bundle,
+        packageName: chunkKey(info),
         version: info.version,
-        requiredVersion: info.version,
+        requiredVersion: info.version!,
         singleton: false,
         strictVersion: false,
         ...(shareScope === undefined ? {} : { shareScope }),
-        entries: { [`@nf-internal/${chunkOf(info)}`]: `${chunkOf(info)}.js` },
-      } as RemoteSharedInfo);
-  }
+        entries: { [chunkKey(info)]: `${chunkOf(info)}.js` },
+      });
 
-  // Marked as intake marks a remoteEntry that publishes dense: the portfolio's provider skips intake.
-  if (spec.dense || !spec.flat) for (const info of shared) info.dense = true;
-
-  return {
+  const entry: RemoteEntry = {
+    $version: 'v5',
     name,
     url: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
     shared,
-    ...(spec.chunks === 'dense' ? { chunks } : {}),
-  } as unknown as RemoteEntry;
+  };
+  // Only a v4 build chunks flat, so it is published as one and the portfolio's provider converts it.
+  return spec.chunks === 'flat' ? ({ ...entry, $version: 'v4' } as unknown as RemoteEntry) : entry;
 }
 
 // What a generated file imports beyond its own package: its pool's first member (the framework root) and the

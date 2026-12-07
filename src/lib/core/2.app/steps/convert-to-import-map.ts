@@ -1,16 +1,14 @@
 import type { ImportMap } from 'lib/core/1.domain/import-map/import-map.contract';
-import { type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
+import { addChunks } from 'lib/core/1.domain/import-map/chunks';
+import { type DenseSharedInfo, type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
 import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from '../config/mode.contract';
 import * as _path from 'lib/utils/path';
 import type { ForConvertingToImportMap } from 'lib/core/2.app/driver-ports/init/for-converting-to-import-map';
-import type { DrivingContract } from 'lib/core/2.app/driving-ports/driving.contract';
 import { NFError } from 'lib/core/native-federation.error';
-import { toChunkImport } from '@softarc/native-federation/domain';
 
 export function createConvertToImportMap(
-  config: LoggingConfig & ModeConfig,
-  ports: Pick<DrivingContract, 'sharedChunksRepo'>
+  config: LoggingConfig & ModeConfig
 ): ForConvertingToImportMap {
   const { log } = config;
   return async ({ entry, actions }) => {
@@ -27,24 +25,23 @@ export function createConvertToImportMap(
     actions: SharedInfoActions,
     importMap: ImportMap
   ): void {
-    if (!remoteEntry.shared) {
-      return;
-    }
-
     const remoteEntryScope = _path.getScope(remoteEntry.url);
     const integrityMap = remoteEntry.integrity;
+    const owner = { scopeUrl: remoteEntryScope, integrity: integrityMap };
 
-    const chunkBundles = new Set<string>(['mapping-or-exposed']);
+    const serveFromOwnScope = (external: DenseSharedInfo): void => {
+      Object.entries(external.entries).forEach(([packageName, fileName]) => {
+        const url = _path.join(remoteEntryScope, fileName);
+        addToScopes(remoteEntryScope, packageName, url, importMap);
+        addIntegrity(importMap, url, integrityMap, fileName);
+      });
+      addChunks(importMap, owner, external.chunks);
+    };
+
     remoteEntry.shared.forEach(external => {
       // Scoped externals
       if (!external.singleton) {
-        Object.entries(external.entries).forEach(([packageName, fileName]) => {
-          const url = _path.join(remoteEntryScope, fileName);
-          addToScopes(remoteEntryScope, packageName, url, importMap);
-          addIntegrity(importMap, url, integrityMap, fileName);
-        });
-
-        if (external?.bundle) chunkBundles.add(external?.bundle);
+        serveFromOwnScope(external);
         return;
       }
 
@@ -76,34 +73,19 @@ export function createConvertToImportMap(
         );
         if (config.strict.strictImportMap) throw new NFError('Could not create ImportMap.');
         // Non-strict fallback: serve from the remote's own scope (matches init).
-        Object.entries(external.entries).forEach(([packageName, fileName]) => {
-          const url = _path.join(remoteEntryScope, fileName);
-          addToScopes(remoteEntryScope, packageName, url, importMap);
-          addIntegrity(importMap, url, integrityMap, fileName);
-        });
+        serveFromOwnScope(external);
         return;
       }
 
-      // Chunks for shared externals
-      if (external?.bundle) chunkBundles.add(external?.bundle);
-
       //  Scoped shared externals
       if (actions[external.packageName]!.action === 'scope') {
-        Object.entries(external.entries).forEach(([packageName, fileName]) => {
-          const url = _path.join(remoteEntryScope, fileName);
-          addToScopes(remoteEntryScope, packageName, url, importMap);
-          addIntegrity(importMap, url, integrityMap, fileName);
-        });
+        serveFromOwnScope(external);
         return;
       }
 
       // Shared externals with shareScope
       if (external.shareScope) {
-        Object.entries(external.entries).forEach(([packageName, fileName]) => {
-          const url = _path.join(remoteEntryScope, fileName);
-          addToScopes(remoteEntryScope, packageName, url, importMap);
-          addIntegrity(importMap, url, integrityMap, fileName);
-        });
+        serveFromOwnScope(external);
         return;
       }
 
@@ -114,9 +96,8 @@ export function createConvertToImportMap(
 
         addIntegrity(importMap, url, integrityMap, fileName);
       });
+      addChunks(importMap, owner, external.chunks);
     });
-
-    addChunkImports(importMap, remoteEntry, remoteEntryScope, chunkBundles);
   }
 
   function addToScopes(
@@ -131,7 +112,6 @@ export function createConvertToImportMap(
   }
 
   function addRemoteInfos(remoteEntry: RemoteEntry, importMap: ImportMap): void {
-    if (!remoteEntry.exposes) return;
     const scope = _path.getScope(remoteEntry.url);
 
     remoteEntry.exposes.forEach(exposed => {
@@ -139,25 +119,8 @@ export function createConvertToImportMap(
       const moduleUrl = _path.join(scope, exposed.outFileName);
       importMap.imports[moduleName] = moduleUrl;
       addIntegrity(importMap, moduleUrl, remoteEntry.integrity, exposed.outFileName);
+      addChunks(importMap, { scopeUrl: scope, integrity: remoteEntry.integrity }, exposed.chunks);
     });
-  }
-
-  function addChunkImports(
-    importMap: ImportMap,
-    remoteEntry: RemoteEntry,
-    remoteEntryScope: string,
-    chunkBundles: Set<string>
-  ) {
-    Array.from(chunkBundles).forEach(bundleName => {
-      ports.sharedChunksRepo.tryGet(remoteEntry.name, bundleName).ifPresent(files => {
-        files.forEach(file => {
-          const url = _path.join(remoteEntryScope, file);
-          addToScopes(remoteEntryScope, toChunkImport(file), url, importMap);
-          addIntegrity(importMap, url, remoteEntry.integrity, file);
-        });
-      });
-    });
-    return importMap;
   }
 
   function addIntegrity(

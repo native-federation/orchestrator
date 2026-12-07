@@ -28,7 +28,7 @@ import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
  * inits after runtime loads, are always compared. Between them: runtime loads (on the page, or on a reloaded page
  * with no init of its own), redeploys to a new URL (eviction, a dropped package), `touch`, `reelect`, and an
  * upgrade: a startup that finds `cache-state` missing or stamped by another version. Portfolios
- * draw strict or not, a host, flat and chunked builds, label noise, `latestSharedExternal`, and remotes in the
+ * draw strict or not, a host, declared and chunked builds, label noise, `latestSharedExternal`, and remotes in the
  * global and a named share scope side by side. `portfolio()` also checks after every commit that storage holds
  * the record the page holds, which a write the gate skipped would break.
  */
@@ -153,7 +153,7 @@ describe('decide gate: deciding only what changed', { timeout: TIMEOUT * 2 }, ()
       portfolioArbitrary({
         maxRemotes: 8,
         labelNoise: true,
-        flat: true,
+        dense: true,
         chunks: true,
         latestSharedExternal: true,
         mixedScope: 'team',

@@ -71,20 +71,12 @@ test.describe('capture: the captured seven', () => {
     // material/cdk consumers, which is legitimate patch drift on one minor line.
     expect(await angularTags(nf)).toEqual({
       '@angular/common': '22.0.8',
-      '@angular/common/http': '22.0.8',
       '@angular/core': '22.0.8',
-      '@angular/core/event-dispatch-contract.min.js': '22.0.8',
-      '@angular/core/primitives/di': '22.0.8',
-      '@angular/core/primitives/event-dispatch': '22.0.8',
-      '@angular/core/primitives/signals': '22.0.8',
-      '@angular/core/rxjs-interop': '22.0.8',
       '@angular/elements': '22.0.8',
       '@angular/forms': '22.0.8',
       '@angular/platform-browser': '22.0.8',
       '@angular/router': '22.0.8',
-      '@angular/cdk/dialog': '22.0.6',
-      '@angular/cdk/overlay': '22.0.6',
-      '@angular/cdk/portal': '22.0.6',
+      '@angular/cdk': '22.0.6',
       '@angular/material': '22.0.6',
     });
     expect(await nf.tears()).toEqual([]);
@@ -121,9 +113,12 @@ test.describe('capture: the captured seven', () => {
     ]);
 
     // And the island is scoped to the pool it was islanded from, not to the remote: mfe1
-    // serves its own Angular family but still dedups `rxjs` from the modern majority, because rxjs is
-    // unscoped and therefore in no pool with `@angular/*`.
-    expect(loaded['team/mfe1']!.seen['rxjs']).toBe('mfe3|rxjs@7.8.2');
+    // serves its own Angular family but still shares one `rxjs` with the modern majority, because rxjs
+    // is unscoped and therefore in no pool with `@angular/*`. Which of the identical 7.8.2 builds serves
+    // it is a tie-break.
+    const rxjs = new Set(Object.values(loaded).map(remote => remote.seen['rxjs']));
+    expect([...rxjs]).toHaveLength(1);
+    expect([...rxjs][0]).toMatch(/\|rxjs@7\.8\.2$/);
     expect(loaded['team/mfe1']!.seen['@angular/core']).toBe('mfe1|@angular/core@21.2.18');
   });
 });

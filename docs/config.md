@@ -135,19 +135,16 @@ requests. The orchestrator shortens it by handing `preloadModulesFn` the files t
   debug level.
 - **After the import map is committed**, at init and after `initRemoteEntry`, every shared external whose served
   copy was built with `preload: true` (a per-package option of the federation config): its entry files, and
-  every chunk of the bundle it was built in. Only the copy the import map serves counts: a flag on a copy that
+  the `initial` rows of its own `chunks`. Only the copy the import map serves counts: a flag on a copy that
   lost version resolution does nothing.
   A non-singleton package keeps a copy per remote, and each is served, so marking it fetches every remote's
   copy at init.
 
-The lists come from `remoteEntry.json`: the `initial` rows of `exposes[].chunks` (the module's lazy chunks are
-left to its own `import()`), `shared[].preload`, and the chunks per bundle in the top-level `chunks`. A remote
-built without those fields is simply not preloaded. The bundle rule has costs the build warns about: a marked
-package in the combined shared bundle brings the chunks of every package in it (give it `build: 'package'`), and
-without `features.denseChunking` there is no list per bundle, so only its entry files are preloaded. A bundle's
-list also holds the chunks the package loads lazily, so a library that splits languages, themes or diagrams into
-lazy chunks preloads all of them. Nothing is preloaded before the map that resolves it is in place, and a failed
-`initRemoteEntry` preloads nothing.
+The lists come from `remoteEntry.json`: `shared[].preload`, and the `initial` rows of the `chunks` each exposed
+module and shared package owns (`exposes[].chunks`, `shared[].chunks`). The other rows are the chunks the owner
+loads lazily, left to its own `import()`: a library that splits languages, themes or diagrams into lazy chunks
+preloads none of them. A remote built without those fields is simply not preloaded. Nothing is preloaded before
+the map that resolves it is in place, and a failed `initRemoteEntry` preloads nothing.
 
 Call `preloadRemoteModule` under the same rule as `loadRemoteModule`: once every remote the module imports is
 initialized. The browser fixes a preloaded file's imports at that moment, so a module that imports another
@@ -229,14 +226,12 @@ export type ModeOptions = {
     mergeManifests?: boolean;
     enableDebugging?: boolean; // deprecated: use devtools.preferDevBuilds
   };
-  feature?: {
-    convertFlatSharedInfo?: boolean;
-  };
   devtools?: {
     enable?: boolean;
     preferDevBuilds?: boolean;
     transformRemoteEntryFn?: (entry: RemoteEntry) => RemoteEntry | Promise<RemoteEntry>;
   };
+  convertLegacyRemoteEntryFn?: (legacy: { $version?: string }) => FederationInfo;
 };
 ```
 
@@ -267,12 +262,6 @@ The strictness part will define how the orchestrator behaves when an unexpected 
 | profile.mergeManifests                    | `true`      | `true`: every page's manifest adds to what storage keeps, so remotes from other pages (and ones loaded through `initRemoteEntry`) stay available. Set `false` only when every page passes the same complete manifest: an init then drops the stored remotes that manifest doesn't list, so a remote removed from the manifest stops being served on the next page. With per-page manifests, `false` makes each page drop the others' remotes and fetch them again. See [Remotes a manifest no longer lists](./version-resolver.md#remotes-a-manifest-no-longer-lists). |
 | profile.enableDebugging                   | `false`     | Deprecated: use `devtools.preferDevBuilds`. It still works as in 4.10: it turns on `devtools.preferDevBuilds` on its own, even with `devtools.enable: false`, and enables nothing else. `devtools.preferDevBuilds` itself needs `devtools.enable`.                                                                                                                                                                                                                                                                                                                     |
 
-#### Features
-
-| Option                        | Default | Description                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| ----------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| feature.convertFlatSharedInfo | `false` | Opts into runtime densification of remoteEntry shared externals. Core v4.3.0 emits `DenseSharedInfo` (a per-package `entries` map covering primary and secondary entrypoints) natively; those pass through unchanged. For older/flat remote builds that emit one flat `SharedInfo` per entrypoint, enabling this groups secondary entrypoints under their parent package (by npm scope) so they resolve as one shared external. |
-
 #### Devtools
 
 Everything in this group is for development and debugging. `devtools.enable` switches the whole group off: set it to `false` on a page that should expose no diagnostic surface.
@@ -283,13 +272,19 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging). |
 | devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                    |
 
+#### Older remotes
+
+| Option                     | Default     | Description                                                                                                                                                                                                                                                                                                                                     |
+| -------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| convertLegacyRemoteEntryFn | `undefined` | Converts a fetched remoteEntry whose `$version` is `'v4'` or missing into a v5 entry. Without it, such a remote fails like a remoteEntry that can't be fetched: it is skipped with a warning, or rejected with `strict.strictRemoteEntry`. Any other `$version` than `'v5'` and `'v4'` is always rejected. A converter for v4 remotes is not available yet. |
+
 #### Transforming remote entries
 
 `devtools.transformRemoteEntryFn` lets the host adjust each fetched remoteEntry before it is resolved, for example to stop sharing packages while debugging. With `devtools.enable: false` the transform is ignored and a warning is logged.
 
 - It is called each time a remoteEntry is fetched (`initFederation`, `initRemoteEntry`, and on node the host entry read for `hostInstances`), right after the fetch and before the orchestrator checks or resolves it. One entry may be transformed more than once, so keep the transform idempotent. Always return the entry: mutate it and return it, or return a spread of it; the returned entry is used. It also applies to a custom remote entry provider passed to `INIT_FLOW_FACTORY`.
 - Don't change `name` or `url`: the name is checked against the manifest afterwards. `host` and `override` are not set yet; recognize the host's own entry by its `url` or `name`. `url` is the fetched URL and may carry `?cacheTag=`.
-- `shared` holds one record per package (`packageName` and `entries`), but a flat (pre-4.3) remoteEntry may list one record per entry point, so match packages by prefix (`startsWith('@angular/')`). Mutate or spread the records; don't rebuild them.
+- It sees v5 entries only: an older remote reaches it after `convertLegacyRemoteEntryFn`. `shared` holds one record per package (`packageName` and `entries`). Mutate or spread the records; don't rebuild them.
 - A remote served from storage is not fetched, so it is not transformed again: a host that changes its transform between page loads should clear the storage (or use non-persistent storage).
 - On node, `hostInstances` bridges only the host packages that are still `singleton` after the transform, so the example below leaves it nothing to bridge.
 - A transform that throws or returns nothing rejects with an `NFError` naming the transform and the URL. The remote is then skipped with a warning (`initRemoteEntry` resolves), or, with `strict.strictRemoteEntry`, `initFederation` and `initRemoteEntry` reject with that error as `cause`. On node, the host entry read for `hostInstances` always rejects `initNodeFederation` with it.
@@ -390,7 +385,7 @@ globalThis.__NF_ORCHESTRATOR__ = {
       version: 'x.y.z', // the orchestrator that published this namespace
       type: 'localStorage', // 'globalThis' | 'localStorage' | 'sessionStorage' | 'custom'
       namespace: '__NATIVE_FEDERATION__',
-      keys: ['remotes', 'shared-externals', 'scoped-externals', 'shared-chunks', 'cache-state'],
+      keys: ['remotes', 'shared-externals', 'scoped-externals', 'cache-state'],
       get: key => {}, // a copy of the stored value; absent when exposeStorageGetter is false
     },
   },
@@ -409,6 +404,6 @@ There are two ways to read the state:
 | `sessionStorage` | `sessionStorage.getItem(\`${namespace}.${key}\`)` (JSON) |
 | `custom`         | Not directly readable; use `get(key)`                    |
 
-`cache-state` holds `{ version, undecidedScopes }`: the orchestrator version that wrote the cache, and the share scopes a runtime load wrote since their serving builds were last decided (see [One build per package](./version-resolver.md#one-build-per-package)). Each namespace carries its own `version`, because separate orchestrator bundles on one page can publish side by side. Publishing never fails `initFederation`: if the global can't be written, the descriptor is simply missing.
+`cache-state` holds `{ version, undecidedScopes }`: the orchestrator version that wrote the cache, and the share scopes a runtime load wrote since their serving builds were last decided (see [One build per package](./version-resolver.md#one-build-per-package)). Each namespace carries its own `version`, because separate orchestrator bundles on one page can publish side by side. A `shared-chunks` key that an earlier orchestrator left in the storage is an ignored orphan: it is never read, written or removed. Publishing never fails `initFederation`: if the global can't be written, the descriptor is simply missing.
 
 A custom `StorageEntryCreator` reports `'custom'` unless you tag it with a `type` property (e.g. `myStorage.type = 'localStorage'` when it wraps localStorage with the same key layout). The published object is typed as `NFOrchestratorGlobal` (exported from `@softarc/native-federation-orchestrator/options`).

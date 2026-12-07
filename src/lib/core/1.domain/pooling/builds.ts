@@ -13,7 +13,7 @@ import {
 } from 'lib/core/1.domain/externals/specifier';
 import type { PoolMember } from './membership';
 
-// Keyed by specifier so flat and dense builds of one package compare.
+// Keyed by specifier so builds that split one package into different records compare.
 
 export type Copy = {
   member: ExternalName;

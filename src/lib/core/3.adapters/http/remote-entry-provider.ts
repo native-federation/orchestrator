@@ -13,6 +13,7 @@ const createRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntrie
   };
 
   const formatError = (remoteEntryUrl: string) => (err: unknown) => {
+    if (err instanceof NFError) throw err;
     const msg = err instanceof Error ? err.message : String(err);
     throw new NFError(`Fetch of '${remoteEntryUrl}' returned ${msg}`);
   };

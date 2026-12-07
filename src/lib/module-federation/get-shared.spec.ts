@@ -447,13 +447,12 @@ describe('createGetShared', () => {
         }),
       ]);
 
-    it("offers no flat secondary the root row's basis lacks at its tag", async () => {
+    it("offers no secondary the root row's basis lacks at its tag", async () => {
       const ports = strictScope({
         'ui-lib': strictRow('ui-lib', {
           'team/a': { 'ui-lib': 'ui-lib.js' },
-          'team/b': { 'ui-lib': 'ui-lib.js' },
+          'team/b': { 'ui-lib': 'ui-lib.js', 'ui-lib/sub': 'ui-lib-sub.js' },
         }),
-        'ui-lib/sub': strictRow('ui-lib/sub', { 'team/b': { 'ui-lib/sub': 'ui-lib-sub.js' } }),
       });
       ports.browser.importModule.mockResolvedValue({});
 

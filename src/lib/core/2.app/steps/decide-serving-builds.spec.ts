@@ -88,7 +88,7 @@ describe('createDecideServingBuilds', () => {
 
   it('stores the serving build on every external of the package, skip- and scope-only ones included', async () => {
     seed({
-      fw: [row('fw', '2.0.0', 'share', [{ remote: 'a' }])],
+      fw: [row('fw', '2.0.0', 'share', [{ remote: 'a', ships: ['fw', 'fw/testing', 'fw/extra'] }])],
       'fw/testing': [row('fw/testing', '2.0.0', 'skip', [{ remote: 'b' }])],
       'fw/extra': [row('fw/extra', '1.0.0', 'scope', [{ remote: 'c', strict: true }])],
       other: [row('other', '1.0.0', 'share', [{ remote: 'c' }])],
@@ -169,7 +169,7 @@ describe('createDecideServingBuilds', () => {
   describe('a strict skip copy whose range rejects the serving tag', () => {
     const skipsOntoNewer = () =>
       seed({
-        fw: [row('fw', '1.0.0', 'share', [{ remote: 'a' }])],
+        fw: [row('fw', '1.0.0', 'share', [{ remote: 'a', ships: ['fw', 'fw/a', 'fw/b'] }])],
         'fw/a': [
           row('fw/a', '2.1.0', 'share', [{ remote: 'c' }]),
           row('fw/a', '2.0.0', 'skip', [{ remote: 'b', req: '^2.0.0', strict: true }]),
@@ -310,35 +310,20 @@ describe('createDecideServingBuilds', () => {
     // a and b each ship a specifier the other lacks and cost the same; a is the root's basis.
     const a = { remote: 'a', ships: ['fw', 'fw/other'] };
 
-    it('runs the whole package from its own build, every copy on a scope row at its own tag', async () => {
-      seed({
-        fw: [row('fw', '2.0.0', 'share', [a, { remote: 'b' }])],
-        'fw/testing': [row('fw/testing', '1.0.0', 'share', [{ remote: 'b' }])],
-      });
-
-      await decide();
-
-      expect(rowsOf('fw')).toEqual(['2.0.0:share:[a]', '2.0.0:scope:[b]']);
-      expect(rowsOf('fw/testing')).toEqual(['1.0.0:scope:[b]']);
-      expect(stored()['fw/testing']!.servingBuild).toBe('a');
-      expect(config.log.warn).not.toHaveBeenCalled();
-      expect(config.log.debug).not.toHaveBeenCalled();
-    });
-
     it('falls back before the package follows the serving build, so its strict range never fails init', async () => {
       config.strict.strictExternalCompatibility = true;
+      // b's testing is listed in its own `fw` record (v5 shape), not stored as a flat `fw/testing` external, so
+      // the fallback leaves the one record and no `fw/testing` rows.
       seed({
         fw: [
           row('fw', '2.0.0', 'share', [a]),
-          row('fw', '1.0.0', 'share', [{ remote: 'b', strict: true }]),
+          row('fw', '1.0.0', 'share', [{ remote: 'b', strict: true, ships: ['fw', 'fw/testing'] }]),
         ],
-        'fw/testing': [row('fw/testing', '1.0.0', 'skip', [{ remote: 'b', strict: true }])],
       });
 
       await decide();
 
       expect(rowsOf('fw')).toEqual(['2.0.0:share:[a]', '1.0.0:scope:[b]']);
-      expect(rowsOf('fw/testing')).toEqual(['1.0.0:scope:[b]']);
       expect(config.log.error).not.toHaveBeenCalled();
     });
 
@@ -368,18 +353,24 @@ describe('createDecideServingBuilds', () => {
     });
   });
 
-  // b serves fw at 2.0.0 and ships fw/x there too, but fw/x's own election took r's newer copy, so b's fw/x
-  // sits on a skip row. r ships nothing but fw/x, which b's copy covers.
-  describe("a secondary whose own election skipped the serving build's copy", () => {
-    const shared = (name: string, version: string, strictVersion: boolean): DenseSharedInfo =>
-      ({
-        packageName: name,
-        version,
-        requiredVersion: `^${version}`,
-        singleton: true,
-        strictVersion,
-        entries: { [name]: `${name.replace('/', '_')}.js` },
-      }) as DenseSharedInfo;
+  // b ships fw{fw, fw/x} at 2.0.0; r ships only fw/x, at 3.0.0. 4.x stored r's flat fw/x as an external of its
+  // own, whose election took r's newer copy while b served fw. In the v5 shape r's record is `fw` listing fw/x, so
+  // the package elects once: r's newer tag serves it, and b, whose `^2.0.0` rejects that tag, runs its whole
+  // package from its own build.
+  describe('a newer build that ships only a secondary of the package', () => {
+    const shared = (
+      name: string,
+      version: string,
+      strictVersion: boolean,
+      specifiers = [name]
+    ): DenseSharedInfo => ({
+      packageName: name,
+      version,
+      requiredVersion: `^${version}`,
+      singleton: true,
+      strictVersion,
+      entries: Object.fromEntries(specifiers.map(s => [s, `${s.replace('/', '_')}.js`])),
+    });
     const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
       ({
         name,
@@ -388,8 +379,8 @@ describe('createDecideServingBuilds', () => {
         shared: sharedInfo,
       }) as unknown as RemoteEntry;
     const page = (strict: boolean) => [
-      entry('b', shared('fw', '2.0.0', false), shared('fw/x', '2.0.0', false)),
-      entry('r', shared('fw/x', '3.0.0', strict)),
+      entry('b', shared('fw', '2.0.0', false, ['fw', 'fw/x'])),
+      entry('r', shared('fw', '3.0.0', strict, ['fw/x'])),
     ];
 
     let storage = 0;
@@ -415,24 +406,28 @@ describe('createDecideServingBuilds', () => {
       ['b first', (e: RemoteEntry[]) => e],
       ['r first', (e: RemoteEntry[]) => [...e].reverse()],
     ])('%s', (_, order) => {
-      it("publishes b's copy as the one share row, which r's covered copy follows", async () => {
+      // v5: r's copy, not b's, is the one share row (see above), and b runs from its own build.
+      it("publishes r's copy as the one share row, and runs b from its own build", async () => {
         const { p, map, rows, entries } = await init(false, order);
 
-        expect(rows()).toEqual({
-          fw: ['2.0.0:share:[b]'],
-          'fw/x': ['3.0.0:skip:[r]', '2.0.0:share:[b]'],
+        expect(rows()).toEqual({ fw: ['3.0.0:share:[r]', '2.0.0:scope:[b]'] });
+        expect(map.imports).toEqual({ 'fw/x': 'http://r/fw_x.js' });
+        expect(map.scopes?.['http://b/']).toEqual({
+          fw: 'http://b/fw.js',
+          'fw/x': 'http://b/fw_x.js',
         });
-        expect(map.imports).toEqual({ fw: 'http://b/fw.js', 'fw/x': 'http://b/fw_x.js' });
         expect(pageFaults({ importMap: map, entries })).toEqual({});
         // strictImportMap is on: two share rows of one external would have warned and thrown.
         expect(p.config.log.warn).not.toHaveBeenCalled();
       });
 
-      it('keeps a strict copy that rejects the serving tag on its own build', async () => {
+      // v5: r's strict copy serves the package, so no strict range rejects the serving tag; b still runs from its
+      // own build.
+      it("serves r's strict copy and keeps b on its own build", async () => {
         const { map, rows } = await init(true, order);
 
-        expect(rows()['fw/x']).toEqual(['3.0.0:scope:[r]', '2.0.0:share:[b]']);
-        expect(map.imports['fw/x']).toBe('http://b/fw_x.js');
+        expect(rows()).toEqual({ fw: ['3.0.0:share:[r]', '2.0.0:scope:[b]'] });
+        expect(map.imports).toEqual({ 'fw/x': 'http://r/fw_x.js' });
       });
 
       it('stores and maps the same on a warm init', async () => {
@@ -450,8 +445,11 @@ describe('createDecideServingBuilds', () => {
     });
   });
 
-  // The host ships fw/testing only, beside r's fw at another tag; r's build lacks fw/testing.
-  describe('a host copy the serving build does not cover', () => {
+  // The host ships fw/testing only, beside r's fw at another tag; r's build lacks fw/testing. In the v5 shape the
+  // host's record is `fw` listing only fw/testing, so the host leads the package's share row at its tag and r, whose
+  // build the host's copy does not cover, runs from its own scope. 4.x stored the host's flat fw/testing as an
+  // external of its own that r's fw served, so the host's copy fell back to a scope row instead.
+  describe('a host that ships only a secondary of a package', () => {
     const shared = (name: string, version: string): DenseSharedInfo =>
       ({
         packageName: name,
@@ -471,13 +469,16 @@ describe('createDecideServingBuilds', () => {
 
     let storage = 0;
     it.each([true, false])(
-      'runs from its own build with its host flag, again on a warm init (host first=%s)',
+      "leads the package's share row with its host flag and scopes r, again on a warm init (host first=%s)",
       async hostFirst => {
         const p = portfolio(
           {},
           { storage: `nf-dsb-host-${storage++}`, realRepositories: true, hosts: ['host'] }
         );
-        const host = entry('host', shared('fw/testing', '1.0.0'));
+        const host = entry('host', {
+          ...shared('fw', '1.0.0'),
+          entries: { 'fw/testing': 'fw_testing.js' },
+        });
         const r = entry('r', shared('fw', '2.0.0'));
         const entries = hostFirst ? [host, r] : [r, host];
         const rows = () =>
@@ -493,17 +494,16 @@ describe('createDecideServingBuilds', () => {
         p.reload();
         const warm = await p.runInit(entries);
 
-        expect(stored).toEqual({
-          fw: ['2.0.0:share:false:[r]'],
-          'fw/testing': ['1.0.0:scope:true:[host]'],
-        });
-        expect(cold.imports).toEqual({ fw: 'http://r/fw.js' });
+        // v5: the host's row shares and r's scopes (see above).
+        expect(stored).toEqual({ fw: ['2.0.0:scope:false:[r]', '1.0.0:share:true:[host]'] });
+        expect(cold.imports).toEqual({ 'fw/testing': 'http://host/fw_testing.js' });
+        expect(cold.scopes?.['http://r/']).toEqual({ fw: 'http://r/fw.js' });
         expect(rows()).toEqual(stored);
         expect(warm).toEqual(cold);
 
-        // Re-elected, the host's scope row turns back into its tag's lead row, and falls back again.
+        // Re-elected, the host's row leads its package again.
         p.reload();
-        const reelected = await p.touch('fw/testing');
+        const reelected = await p.touch('fw');
 
         expect(rows()).toEqual(stored);
         expect(reelected).toEqual(cold);

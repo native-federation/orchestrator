@@ -12,11 +12,6 @@ import type { NativeFederationResult } from 'lib/core/init-federation.contract';
  */
 
 export type BootOptions = {
-  /**
-   * `feature.convertFlatSharedInfo`: regroup a flat `shared` array back into one external per package
-   * (`densifyExternals`) instead of leaving one external per entrypoint. No effect on a dense entry.
-   */
-  flatSharedInfo?: boolean;
   namespace?: string;
   /** Serve this URL as the host remote entry (`hostRemoteEntry`). */
   host?: string;
@@ -54,9 +49,6 @@ const options = (o: BootOptions) => ({
     error: (_step: number, msg: string) => session.errors.push(msg),
   },
   logLevel: 'debug' as const,
-  feature: {
-    convertFlatSharedInfo: o.flatSharedInfo ?? false,
-  },
   ...(o.shim ? useShimImportMap({ shimMode: true }) : {}),
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
@@ -95,6 +87,15 @@ const api = {
       exposedModule
     );
     return { remote: module.remote, seen: module.seen };
+  },
+
+  /** Load a remote's exposed module and run its `lazy()`, which imports its lazy chunks by map key. */
+  lazy: async (remoteName: string, exposedModule: string) => {
+    const module = await app!.loadRemoteModule<{ lazy: () => Promise<string[]> }>(
+      remoteName,
+      exposedModule
+    );
+    return module.lazy();
   },
 
   /**

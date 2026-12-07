@@ -7,6 +7,8 @@ import { mockAdapters } from 'lib/testing/adapters.mock';
 import { NFError } from 'lib/core/native-federation.error';
 import { mockRemoteEntry_MFE1 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
+import { mockFederationInfo_MFE1 } from 'lib/testing/domain/remote-entry/federation-info.mock';
+import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { RemoteInfo } from 'lib/core/1.domain';
 
 describe('createGetRemoteEntry', () => {
@@ -50,6 +52,27 @@ describe('createGetRemoteEntry', () => {
       await expect(
         getRemoteEntry(mockScopeUrl_MFE1({ file: 'remoteEntry.json' }), 'team/mfe1')
       ).rejects.toEqual(new NFError('[team/mfe1] Could not fetch remoteEntry.', fetchError));
+    });
+
+    // An old remote with no converter set: the provider's gate throws and the dynamic path rejects.
+    it('should reject an unconverted old remote', async () => {
+      const url = mockScopeUrl_MFE1({ file: 'remoteEntry.json' });
+      const { $version: _, ...v4 } = mockFederationInfo_MFE1();
+      const legacy = v4 as { $version?: string };
+      let gateError: unknown;
+      adapters.remoteEntryProvider.provide = vi.fn(async (u: string) => {
+        try {
+          return normalizeRemoteEntry(legacy, u, config);
+        } catch (e) {
+          gateError = e;
+          throw e;
+        }
+      });
+
+      await expect(getRemoteEntry(url, 'team/mfe1')).rejects.toEqual(
+        new NFError('[team/mfe1] Could not fetch remoteEntry.', gateError as NFError)
+      );
+      expect(gateError).toBeInstanceOf(NFError);
     });
 
     it('should log a warning if fetched remote name does not match requested name', async () => {

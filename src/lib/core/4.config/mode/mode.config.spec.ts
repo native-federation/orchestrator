@@ -93,6 +93,20 @@ describe('config.mode', () => {
     );
   });
 
+  // Not under devtools: devtools.enable: false must not switch off reading old remotes.
+  it('should copy convertLegacyRemoteEntryFn through', () => {
+    const convert = vi.fn();
+
+    expect(
+      createModeConfig({ convertLegacyRemoteEntryFn: convert }).convertLegacyRemoteEntryFn
+    ).toBe(convert);
+    expect(
+      createModeConfig({ convertLegacyRemoteEntryFn: convert, devtools: { enable: false } })
+        .convertLegacyRemoteEntryFn
+    ).toBe(convert);
+    expect(createModeConfig({}).convertLegacyRemoteEntryFn).toBeUndefined();
+  });
+
   it('should not warn when devtools are enabled or no devtools option is set', () => {
     const log = createMockLogHandler();
     createModeConfig({ devtools: { transformRemoteEntryFn: entry => entry } }, log);

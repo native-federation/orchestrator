@@ -18,14 +18,13 @@ describe('createRollbackChanges', () => {
     rollbackChanges = createRollbackChanges(config, adapters);
   });
 
-  // Mirrors commit-changes.spec: a fifth repository should fail both.
+  // Mirrors commit-changes.spec: a fourth repository should fail both.
   it('should roll back all repositories', async () => {
     await rollbackChanges('[label]');
 
     expect(adapters.remoteInfoRepo.rollback).toHaveBeenCalled();
     expect(adapters.scopedExternalsRepo.rollback).toHaveBeenCalled();
     expect(adapters.sharedExternalsRepo.rollback).toHaveBeenCalled();
-    expect(adapters.sharedChunksRepo.rollback).toHaveBeenCalled();
   });
 
   // The dump has to show what the failed load wrote, so it must come before the rollback wipes it.
@@ -53,6 +52,5 @@ describe('createRollbackChanges', () => {
     expect(adapters.remoteInfoRepo.rollback).toHaveBeenCalled();
     expect(adapters.scopedExternalsRepo.rollback).toHaveBeenCalled();
     expect(adapters.sharedExternalsRepo.rollback).toHaveBeenCalled();
-    expect(adapters.sharedChunksRepo.rollback).toHaveBeenCalled();
   });
 });
