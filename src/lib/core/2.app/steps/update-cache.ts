@@ -247,8 +247,8 @@ export function createUpdateCache(
     const tags = [ctx.tag, ...versions.map(v => v.tag)];
     if (!tags.some(tag => strict.every(s => accepts(tag, s.tag, s.copy.requiredVersion))))
       return true;
-    const host = versions.find(v => v.host);
-    if (host) return host.tag === claim.tag;
+    // The host's row wins its external's election, so a claim of that external sits at the host's tag.
+    if (versions.some(v => v.host)) return true;
     if (!config.profile.latestSharedExternal) return false;
     return tags.every(tag => ports.versionCheck.compare(claim.tag, tag) >= 0);
   }
@@ -292,7 +292,7 @@ export function createUpdateCache(
   // redirect it to the basis.
   function storeCopy(ctx: SharedExternalContext, action: SharedVersionAction): void {
     const { tag, remote } = ctx;
-    const cached = ctx.readRecord();
+    const cached = ctx.record;
     const shared = cached.versions.find(v => v.tag === tag && v.action === 'share');
     if (shared && action !== 'scope') ctx.assertSameVersionCompatibility(shared);
 

@@ -46,8 +46,7 @@ type MapCover = {
 
 type MappedFiles = { covered: Set<Specifier>; override: Record<Specifier, string> };
 
-// One member the remote ships, with its action and what the map would serve of it. A build split across
-// bundles ships the member in several records at one tag, so `entries` joins them (#133).
+// One member the remote ships, with its action and what the map would serve of it.
 type Coverable = MappedFiles & {
   member: PoolMember;
   action: LoadActions[string];
@@ -206,14 +205,11 @@ export function coverFromMap(
   const files: Coverable[] = [];
   for (const member of mine) {
     const action = actions[member.name]!;
-    const copies = recordsByRemote(member).get(remote);
-    if (!copies) continue;
+    const record = recordsByRemote(member).get(remote);
+    if (!record) continue;
 
-    // First record wins, as in the import map.
-    const entries: Record<Specifier, string> = {};
-    for (const { meta } of copies)
-      for (const [specifier, file] of Object.entries(meta.entries)) entries[specifier] ??= file;
-    const inShareRow = copies.some(({ version }) => version.action === 'share');
+    const entries = record.meta.entries;
+    const inShareRow = record.version.action === 'share';
     const mapped = mapFiles(entries, view, policy, action);
     if ('unmapped' in mapped) return mapped;
     files.push({ member, action, entries, inShareRow, ...mapped });

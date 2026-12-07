@@ -50,7 +50,7 @@ export function servingBuildOf(
   if (isPooled(externals)) return pooledBuild(externals, rows);
 
   const consumers = consumersOf(externals);
-  const builds = buildsOf(rows, rootRows, consumers);
+  const builds = buildsOf(rows, rootRows);
   // A host build outranks every other at any cost: only two or more of the builds left need pricing.
   const hosts = builds.filter(b => b.host);
   const field = hosts.length > 0 ? hosts : builds;
@@ -84,13 +84,12 @@ function cheapestBuild(
 export function shareServingCopies(external: SharedExternal, serving: ServingBuild): void {
   for (const row of external.versions) {
     if (row.action !== 'skip' || rowAt(external.versions, row.tag, 'share')) continue;
-    const own = row.remotes.filter(c => c.name === serving.remote);
-    if (own.length === 0) continue;
+    const own = row.remotes.find(c => c.name === serving.remote);
+    if (!own) continue;
     row.action = 'share';
     // A host leading the row stops being its basis.
-    if (row.remotes[0] !== own[0]) row.host = false;
-    // Every record of a split build leads, or another copy publishes what the second one ships (#133).
-    row.remotes = [...own, ...row.remotes.filter(c => c.name !== serving.remote)];
+    if (row.remotes[0] !== own) row.host = false;
+    row.remotes = [own, ...row.remotes.filter(c => c !== own)];
   }
 }
 
@@ -105,12 +104,7 @@ export function followServingBuild(
 ): { external: SharedExternal; objector?: ServingObjector } {
   let objector: ServingObjector | undefined;
   const rebuilt = external.versions.flatMap(version => {
-    if (
-      version.action !== 'share' ||
-      version.tag === serving.tag ||
-      version.remotes[0]!.name === serving.remote
-    )
-      return [version];
+    if (version.action !== 'share' || version.tag === serving.tag) return [version];
     const rows = redirectRow(version, serving.tag, accepts);
     // A share row redirects into a `scope` row only of copies that reject the tag strictly.
     const scoped = rows.find(row => row.action === 'scope');
@@ -163,16 +157,12 @@ function shareRows(external: DeepReadonly<SharedExternal> | undefined): Row[] {
 }
 
 // Keyed by tag and remote rather than the first row per remote, so record order never decides.
-function buildsOf(
-  rows: Row[],
-  rootRows: Row[],
-  consumers: Map<RemoteName, Placed[]>
-): UnpricedBuild[] {
+function buildsOf(rows: Row[], rootRows: Row[]): UnpricedBuild[] {
   const builds = new Map<string, UnpricedBuild>();
   for (const row of rows)
     for (const copy of row.remotes) {
       const key = `${row.tag}|${copy.name}`;
-      if (copy.servedBy || builds.has(key) || shipsTwoTags(consumers.get(copy.name)!)) continue;
+      if (copy.servedBy || builds.has(key)) continue;
       const basis = copy === row.remotes[0];
       builds.set(key, {
         remote: copy.name,
@@ -273,9 +263,8 @@ function tollOf(
 
 const allCached = (placed: Placed[]): boolean => placed.every(({ copy }) => copy.cached);
 
-// The remotes that run part of the package off the map and part on it, ship a specifier outside the copies the
-// serving build publishes, or ship the package at two tags; without a serving build, every remote with a copy on
-// the map. Each serves the whole package from its own build instead, so none of its files imports another build's.
+// The remotes that run part of the package off the map and part on it, or ship a specifier outside the copies the
+// serving build publishes; without a serving build, every remote with a copy on the map. Each serves the whole package from its own build instead, so none of its files imports another build's.
 export function fallbacksOf(
   externals: PackageExternals,
   serving: ServingBuild | undefined,
@@ -337,14 +326,10 @@ function sameSurface(a: Surface, b: Surface): boolean {
 function surfaceOf(consumers: Map<RemoteName, Placed[]>, serving: ServingBuild): Surface {
   const surface: Surface = new Map();
   for (const p of consumers.get(serving.remote) ?? [])
-    if ((p.row.tag === serving.tag && onMap(p)) || leadsShareRow(p))
+    if (p.row.tag === serving.tag && onMap(p))
       for (const s in p.copy.entries) if (!surface.has(s)) surface.set(s, p.row.tag);
   return surface;
 }
-
-// followServingBuild leaves these rows shared, so a host's copies at its other tags publish too.
-const leadsShareRow = ({ row, copy }: Placed): boolean =>
-  row.action === 'share' && row.remotes[0] === copy;
 
 const onMap = ({ row }: Placed): boolean => row.action !== 'scope';
 
@@ -358,13 +343,11 @@ function splitsPackage(
   const uncovered = (p: Placed) =>
     Object.keys(p.copy.entries).some(s => {
       const servedAt = surface.get(s);
-      // A strict copy takes a host's file at another tag only where its range accepts it; the serving tag is
-      // `rejectsServingTag`'s to judge.
+      // A runtime load can merge packages the map serves at two tags; the serving tag is `rejectsServingTag`'s
+      // to judge.
       return servedAt === undefined || (servedAt !== tag && rejectsTag(p, servedAt, accepts));
     });
-  return (
-    placed.some(onMap) && (shipsTwoTags(placed) || placed.some(p => !onMap(p) || uncovered(p)))
-  );
+  return placed.some(onMap) && placed.some(p => !onMap(p) || uncovered(p));
 }
 
 // Whether a runtime load's copies split the package over the claims the committed map serves of it, as
@@ -376,8 +359,7 @@ export function loadSplitsPackage(
   accepts: AcceptsTag
 ): boolean {
   const root = claims.find(([specifier]) => specifier === pkg)?.[1];
-  // Without a root claim the serving tag is unknown: every claim counts as at it, so only a gap or two tags
-  // split.
+  // Without a root claim the serving tag is unknown: every claim counts as at it, so only a gap splits.
   const servingTag = root?.tag ?? claims[0]![1].tag;
   const surface: Surface = new Map(
     claims.map(([specifier, { tag }]) => [specifier, root ? tag : servingTag])
@@ -419,11 +401,6 @@ function rejectsServingTag(
 
 const rejectsTag = ({ row, copy }: Placed, tag: VersionName, accepts: AcceptsTag): boolean =>
   copy.strictVersion && !accepts(tag, row.tag, copy.requiredVersion);
-
-// The host serves every tag it ships; any other remote shipping two tags has no one build to serve or follow.
-const shipsTwoTags = (placed: Placed[]): boolean =>
-  !placed.some(p => p.row.host && p.row.remotes[0] === p.copy) &&
-  placed.some(p => p.row.tag !== placed[0]!.row.tag);
 
 function runsOffMap(placed: Placed[], tag: VersionName, accepts: AcceptsTag): boolean {
   return placed.some(p => !onMap(p) || rejectsTag(p, tag, accepts));

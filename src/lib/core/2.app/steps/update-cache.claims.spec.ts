@@ -3,9 +3,9 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
  * A runtime load decides each package from the committed claims of that package alone. These fixtures reach
- * the paths the generated portfolios barely do: a root-less package claimed at two tags, the branches of the
- * cold-election check behind a strict rejection, a pool label only the loader carries, alone or joining the
- * record, and a package whose claims all come from another external's entries.
+ * the paths the generated portfolios barely do: the branches of the cold-election check behind a strict
+ * rejection, a pool label only the loader carries, alone or joining the record, and a package whose claims all
+ * come from another external's entries.
  */
 
 let storage = 0;
@@ -85,46 +85,8 @@ async function load(c: Shape, strict: boolean) {
 const REFUSED = "NFError: Could not process remote 'r1'";
 
 describe('update-cache: decisions read per package', () => {
-  // The host claims @x/a/s1 at 1.0.0 and @x/a/s2 at 2.0.0, with no root: the load's serving tag is the first
-  // claim's. r1's strict ~2.0.0 rejects s1's 1.0.0, and r1 ships nothing the map lacks, so it would not split
-  // the package: the rejection stands.
-  const rootless: Shape = {
-    init: [entry('h', flat('@x/a/s1', '1.0.0', '^1.0.0'), flat('@x/a/s2', '2.0.0', '^2.0.0'))],
-    load: entry(
-      'r1',
-      flat('@x/a/s1', '2.0.0', '~2.0.0', { strict: true }),
-      flat('@x/a/s2', '2.0.0', '~2.0.0')
-    ),
-    hosts: ['h'],
-  };
-  const rootlessWarning =
-    "[__GLOBAL__][r1] @x/a/s1@2.0.0 Is not compatible with existing @x/a/s1@1.0.0 requiredRange '~2.0.0'";
-
-  it('refuses a strict rejection in a root-less package the host claims at two tags', async () => {
-    expect(await load(rootless, true)).toEqual({ threw: REFUSED, logged: [rootlessWarning] });
-  });
-
-  // The same host, loaded by a remote whose strict copy accepts the tag claimed for it: it runs both files from
-  // the host, at the two tags the host ships.
-  it('skips a root-less package claimed at two tags where no range rejects its claim', async () => {
-    const c: Shape = {
-      ...rootless,
-      load: entry(
-        'r1',
-        flat('@x/a/s2', '2.0.0', '~2.0.0', { strict: true }),
-        flat('@x/a/s1', '2.0.0', '~2.0.0')
-      ),
-    };
-    expect(await load(c, true)).toEqual({
-      actions: { '@x/a/s2': 'skip', '@x/a/s1': 'skip' },
-      logged: [],
-    });
-  });
-
   // The branches of the cold-election check, for an unpooled package that the load would split (r1 ships a
-  // specifier the map lacks): it refuses only where a cold init keeping the committed builds would. A host row at
-  // another tag than the claimed one needs a host whose records for the claimed package sit at two tags (as
-  // `rootless` above still does, until legacy/02); none of these branches reaches it.
+  // specifier the map lacks): it refuses only where a cold init keeping the committed builds would.
   const branches: Record<string, Shape & { refuses: boolean }> = {
     // a strict at ~2.2.0 and r1 strict at ~2.1.0 reject each other's tag.
     'no tag pleases every strict copy': {

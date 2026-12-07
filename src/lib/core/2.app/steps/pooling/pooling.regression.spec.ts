@@ -984,45 +984,6 @@ describe('pooling regressions', () => {
   });
 
   /**
-   * A record the orchestrator never writes itself: a remote lists `@fw/core` twice, at 1.0.1 and at
-   * 1.0.0 with another file. A build ships one copy per member, so the election, the dynamic gate and the
-   * no-tear oracle all read its first row, whole: the build is core 1.0.1 beside common 1.0.0. The gate's own
-   * first-row read is pinned in pool-dynamic-externals.spec.ts.
-   */
-  describe('a duplicated row is read as the first one', () => {
-    let p: ReturnType<typeof portfolio>;
-    beforeEach(() => {
-      p = portfolio({}, { storage: 'nf-regression-duplicated-row', realRepositories: true });
-    });
-
-    // mfe-d disagrees with the map's core 1.0.1, so it takes the map's files only because a build shipped
-    // core 1.0.1 beside common 1.0.0: mfe-s's first row. Its second row shipped no such pair.
-    it("witnesses a load by a committed build's first row", async () => {
-      await p.runInit([
-        entry(
-          'team/mfe-s',
-          shared('@fw/core', '1.0.1', '~1.0.0'),
-          { ...shared('@fw/core', '1.0.0', '~1.0.0'), entries: { '@fw/core': 'core-100.js' } },
-          shared('@fw/common', '1.0.0', '~1.0.0')
-        ),
-      ]);
-      expect(rows(p, '@fw/core')).toEqual(['1.0.1:share:[team/mfe-s]', '1.0.0:skip:[team/mfe-s]']);
-
-      p.reload();
-      const { merged } = await p.runDynamic(
-        entry(
-          'team/mfe-d',
-          shared('@fw/core', '1.0.0', '~1.0.0', false),
-          shared('@fw/common', '1.0.0', '~1.0.0', false)
-        )
-      );
-      expect(p.islands()).toEqual({});
-      expect(resolves(merged, 'team/mfe-d', '@fw/core')).toBe(file('team/mfe-s', '@fw/core'));
-      expect(resolves(merged, 'team/mfe-d', '@fw/common')).toBe(file('team/mfe-s', '@fw/common'));
-    });
-  });
-
-  /**
    * The global map publishes a package the winner does not ship only while a remote on it ships that package
    * whole at its tag. A build that serves some members itself is off the map, so it publishes nothing: import-map
    * scopes are keyed by URL, so its file's own imports resolve in its owner's scope, and every remote taking it
@@ -1770,146 +1731,6 @@ describe('pooling regressions', () => {
   });
 
   /**
-   * Issue #133. Core's `densifyExternals` writes one dense record per bundle, so mfe's `@fw/common` reaches the
-   * orchestrator as two records at one tag: its locale planned into the default bundle, the root and `http`
-   * into a bundle of their own. Pooling read only the first record, so the locale was invisible: mfe stayed on
-   * the host's map, which lacks it, and failed with `Unable to resolve specifier '@fw/common/locales/nl'`. The
-   * election now reads both, finds the gap and lets mfe serve its own family.
-   */
-  describe('#133: a build split across bundles is read whole', () => {
-    const file = (s: string) => `${s.slice(1).replace(/\//g, '_')}.js`;
-    const shared = (packageName: string, bundle: string, specifiers: string[]): DenseSharedInfo =>
-      ({
-        packageName,
-        version: '22.2.3',
-        requiredVersion: '^22.2.0',
-        singleton: true,
-        strictVersion: true,
-        pool: 'fw',
-        // Each record owns the chunk of the bundle it was planned into.
-        chunks: { [`@fw-chunk/${bundle}`]: { file: `chunk-${bundle}.js`, initial: true } },
-        entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
-      }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
-      ({
-        name,
-        url: `http://${name}/remoteEntry.json`,
-        exposes: [],
-        shared: sharedInfo,
-      }) as unknown as RemoteEntry;
-
-    const COMMON = ['@fw/common', '@fw/common/http'];
-    const LOCALE = '@fw/common/locales/nl';
-    // `@fw/core` too, or the pool has one member and nothing is elected.
-    const host = entry(
-      'host',
-      shared('@fw/core', 'browser-fw_core', ['@fw/core']),
-      shared('@fw/common', 'browser-fw_common', COMMON)
-    );
-    const mfe = entry(
-      'mfe',
-      shared('@fw/core', 'browser-fw_core', ['@fw/core']),
-      shared('@fw/common', 'browser-shared', [LOCALE]),
-      shared('@fw/common', 'browser-fw_common', COMMON)
-    );
-
-    it('serves its own family when the second record holds an entrypoint the winner lacks', async () => {
-      const p = portfolio(
-        {},
-        { storage: 'nf-regression-133', realRepositories: true, hosts: ['host'] }
-      );
-
-      const importMap = await p.runInit([mfe, host]);
-
-      expect(p.islands()).toEqual({ mfe: 'uncovered' });
-      for (const s of ['@fw/core', ...COMMON])
-        expect(importMap.imports[s]).toBe(`http://host/${file(s)}`);
-      for (const s of ['@fw/core', ...COMMON, LOCALE])
-        expect(importMap.scopes?.['http://mfe/']?.[s]).toBe(`http://mfe/${file(s)}`);
-
-      p.reload();
-      expect(await p.runInit([mfe, host])).toEqual(importMap);
-    });
-  });
-
-  /**
-   * Densify writes one package as two records of one remote when their metadata differ: here r1's `fw/sub`
-   * asks `~1.0.0` beside `fw` at `^1.0.0`. Before #134 pooling read only the first record, so the second range
-   * was never checked: `fw/sub` resolved globally to r2's 1.1.0 and r1 got no scope entry. The no-tear oracle
-   * did not flag it, since it does not check ranges.
-   */
-  describe('#134: the range of a second record of a package is honoured', () => {
-    const file = (s: string) => `${s.replace(/\//g, '_')}.js`;
-    const shared = (
-      packageName: string,
-      version: string,
-      requiredVersion: string,
-      specifiers: string[],
-      strictVersion = false
-    ): DenseSharedInfo =>
-      ({
-        packageName,
-        version,
-        requiredVersion,
-        singleton: true,
-        strictVersion,
-        pool: 'fw',
-        entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
-      }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
-      ({
-        name,
-        url: `http://${name}/remoteEntry.json`,
-        exposes: [],
-        shared: sharedInfo,
-      }) as unknown as RemoteEntry;
-
-    // `fw2` too, or the pool has one member and nothing is elected.
-    const r2 = entry(
-      'r2',
-      shared('fw', '1.1.0', '^1.1.0', ['fw', 'fw/sub']),
-      shared('fw2', '1.0.0', '^1.0.0', ['fw2'])
-    );
-    const r1 = (narrow: boolean) =>
-      entry(
-        'r1',
-        shared('fw', '1.0.0', '^1.0.0', ['fw']),
-        narrow
-          ? shared('fw', '1.0.0', '~1.0.0', ['fw/sub'], true)
-          : shared('fw', '1.0.0', '^1.0.0', ['fw/sub']),
-        shared('fw2', '1.0.0', '^1.0.0', ['fw2'])
-      );
-    const SPECIFIERS = ['fw', 'fw/sub', 'fw2'];
-    const servedBy = (remote: string) =>
-      Object.fromEntries(SPECIFIERS.map(s => [s, `http://${remote}/${file(s)}`]));
-
-    for (const order of ['r2 first', 'r1 first'] as const)
-      it(`islands the remote whose second record's range rejects the winner (${order})`, async () => {
-        const p = portfolio({}, { storage: 'nf-regression-134', realRepositories: true });
-        const entries = order === 'r2 first' ? [r2, r1(true)] : [r1(true), r2];
-
-        const importMap = await p.runInit(entries);
-
-        expect(p.islands()).toEqual({ r1: 'incompatible' });
-        expect(importMap.imports).toEqual(servedBy('r2'));
-        expect(importMap.scopes?.['http://r1/']).toEqual(servedBy('r1'));
-
-        p.reload();
-        expect(await p.runInit(entries)).toEqual(importMap);
-      });
-
-    it("lets the remote follow the winner when its second record's range accepts it", async () => {
-      const p = portfolio({}, { storage: 'nf-regression-134', realRepositories: true });
-
-      const importMap = await p.runInit([r2, r1(false)]);
-
-      expect(p.islands()).toEqual({});
-      expect(importMap.imports).toEqual(servedBy('r2'));
-      expect(importMap.scopes?.['http://r1/']).toBeUndefined();
-    });
-  });
-
-  /**
    * A root-less record is filed under its package: core publishes a build that shares only `@p0/m0/sub` as
    * `{ packageName: '@p0/m0', entries: { '@p0/m0/sub' } }` (`denseExternals`, every v5 build). So the host's sub
    * and r1's root land in one external at two majors, and the version rules treat them as one package.
@@ -1968,28 +1789,16 @@ describe('pooling regressions', () => {
     });
   });
 
-  /**
-   * Densify splits a `singleton: false` package into several records of one name when their version or bundle
-   * differ (core's `densify-externals.spec.ts`). Each record is stored as its own scoped external: one holding
-   * the root under the package name, a root-less one under its first entrypoint, which no other record of the
-   * split ships.
-   */
-  describe('a remote keeps every scoped record of one package', () => {
-    let storage = 0;
-    const MFE = 'http://mfe/';
-    const scoped = (
-      packageName: string,
-      version: string,
-      entries: Record<string, string>,
-      chunks?: ChunkMap
-    ): DenseSharedInfo => ({
+  // Each scoped record is stored under its package name, a root-less one too: a v5 build ships one record per
+  // package, so no second record of it needs a key of its own.
+  it('stores a scoped record under its package name', async () => {
+    const scoped = (packageName: string, entries: Record<string, string>): DenseSharedInfo => ({
       packageName,
-      version,
-      requiredVersion: `^${version}`,
+      version: '1.0.0',
+      requiredVersion: '^1.0.0',
       singleton: false,
       strictVersion: false,
       entries,
-      ...(chunks ? { chunks } : {}),
     });
     const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
       $version: 'v5',
@@ -1998,110 +1807,25 @@ describe('pooling regressions', () => {
       exposes: [],
       shared,
     });
-    const shell = () => entry('shell', []);
-    const fresh = () =>
-      portfolio(
-        {},
-        { storage: `nf-regression-scoped-${storage++}`, realRepositories: true, hosts: ['shell'] }
-      );
+    const p = portfolio(
+      {},
+      { storage: 'nf-regression-scoped', realRepositories: true, hosts: ['shell'] }
+    );
 
-    // densify-externals.spec.ts "still splits a name-rule package by version".
-    const versionSplit = () =>
+    await p.runInit([
+      entry('shell', []),
       entry('mfe', [
-        scoped('@org/ui', '1.2.3', { '@org/ui/table': 'table.js' }),
-        scoped('@org/ui', '2.0.0', { '@org/ui/button': 'button.js' }),
-      ]);
-    const versionSplitScope = {
-      '@org/ui/table': `${MFE}table.js`,
-      '@org/ui/button': `${MFE}button.js`,
-    };
+        scoped('rxjs', { 'rxjs/ajax': 'rxjs-ajax.js', rxjs: 'rxjs.js' }),
+        scoped('@angular/material', { '@angular/material/button': 'button.js' }),
+      ]),
+    ]);
 
-    it('maps both records of a version split on init', async () => {
-      const importMap = await fresh().runInit([shell(), versionSplit()]);
-
-      expect(importMap.scopes?.[MFE]).toEqual(versionSplitScope);
-    });
-
-    // A dynamic load reads the remote entry, not the stored scoped externals.
-    it('maps both records of a version split on a dynamic load', async () => {
-      const p = fresh();
-      await p.runInit([shell()]);
-
-      const { importMap } = await p.runDynamic(versionSplit());
-
-      expect(importMap.scopes?.[MFE]).toEqual(versionSplitScope);
-    });
-
-    // The root's record comes second, so its key must not be one the first record already holds.
-    it('maps both records when the root comes last', async () => {
-      const importMap = await fresh().runInit([
-        shell(),
-        entry('mfe', [
-          scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }),
-          scoped('rxjs', '7.8.1', { rxjs: 'rxjs.js' }),
-        ]),
-      ]);
-
-      expect(importMap.scopes?.[MFE]).toEqual({
-        'rxjs/operators': `${MFE}rxjs-operators.js`,
-        rxjs: `${MFE}rxjs.js`,
-      });
-    });
-
-    // densify-externals.spec.ts "splits external secondaries planned into different bundles".
-    it('maps both records of a bundle split with the chunks each record owns', async () => {
-      const chunk = (name: string): ChunkMap => ({
-        [`@mfe-chunk/${name}`]: { file: `${name}.js`, initial: true },
-      });
-      const importMap = await fresh().runInit([
-        shell(),
-        entry('mfe', [
-          scoped(
-            'rxjs',
-            '7.8.1',
-            { rxjs: 'rxjs.js', 'rxjs/ajax': 'rxjs-ajax.js' },
-            chunk('chunk-a')
-          ),
-          scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }, chunk('chunk-b')),
-        ]),
-      ]);
-
-      expect(importMap.scopes?.[MFE]).toEqual({
-        rxjs: `${MFE}rxjs.js`,
-        'rxjs/ajax': `${MFE}rxjs-ajax.js`,
-        'rxjs/operators': `${MFE}rxjs-operators.js`,
-        '@mfe-chunk/chunk-a': `${MFE}chunk-a.js`,
-        '@mfe-chunk/chunk-b': `${MFE}chunk-b.js`,
-      });
-    });
-
-    it('stores a record under its package when it holds the root, else under its first entrypoint', async () => {
-      const p = fresh();
-
-      await p.runInit([
-        shell(),
-        entry('mfe', [
-          scoped('rxjs', '7.8.1', { 'rxjs/ajax': 'rxjs-ajax.js', rxjs: 'rxjs.js' }),
-          scoped('@angular/material', '20.0.0', {
-            '@angular/material/button': 'button.js',
-            '@angular/material/card': 'card.js',
-          }),
-          ...versionSplit().shared,
-        ]),
-      ]);
-
-      expect(p.adapters.scopedExternalsRepo.getAll()['mfe']).toEqual({
-        rxjs: { tag: '7.8.1', entries: { 'rxjs/ajax': 'rxjs-ajax.js', rxjs: 'rxjs.js' } },
-        '@angular/material/button': {
-          tag: '20.0.0',
-          entries: {
-            '@angular/material/button': 'button.js',
-            '@angular/material/card': 'card.js',
-          },
-        },
-        '@org/ui/table': { tag: '1.2.3', entries: { '@org/ui/table': 'table.js' } },
-        '@org/ui/button': { tag: '2.0.0', entries: { '@org/ui/button': 'button.js' } },
-      });
+    expect(p.adapters.scopedExternalsRepo.getAll()['mfe']).toEqual({
+      rxjs: { tag: '1.0.0', entries: { 'rxjs/ajax': 'rxjs-ajax.js', rxjs: 'rxjs.js' } },
+      '@angular/material': {
+        tag: '1.0.0',
+        entries: { '@angular/material/button': 'button.js' },
+      },
     });
   });
 });
