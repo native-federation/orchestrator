@@ -13,6 +13,7 @@ import mfe8 from '../fixtures/mfe8.remoteEntry.json';
 import mfe9 from '../fixtures/mfe9.remoteEntry.json';
 import mfe10 from '../fixtures/mfe10.remoteEntry.json';
 import mfe11 from '../fixtures/mfe11.remoteEntry.json';
+import v410 from '../fixtures/legacy/v410.remoteEntry.json';
 
 /**
  * The declaration layer: everything a test says about the *input* — which remotes exist, and what
@@ -139,6 +140,7 @@ const FIXTURES = {
   mfe9,
   mfe10,
   mfe11,
+  v410,
 } as const;
 
 export type FixtureName = keyof typeof FIXTURES;
@@ -196,6 +198,19 @@ export const fixture = (name: FixtureName): RemoteEntry => {
     shared: converted.shared.map(s => (isV4ChunkRecord(s) ? { ...s, [CHUNK_RECORD]: true } : s)),
   };
 };
+
+/** The document the server sends for an entry instead of the entry itself, kept under a symbol like `PEERS`. */
+const RECORDED = Symbol('recorded');
+
+/**
+ * `fixture`, but served in the core 4.x shape it was recorded in, so the page's `convertLegacyRemoteEntryFn`
+ * converts it. Its files are still generated from what `convertV4RemoteEntry` makes of it.
+ */
+export const recorded = (name: FixtureName): RemoteEntry =>
+  Object.assign(fixture(name), { [RECORDED]: FIXTURES[name] as object });
+
+export const recordedDocumentOf = (entry: RemoteEntry): Record<string, unknown> | undefined =>
+  (entry as RemoteEntry & { [RECORDED]?: Record<string, unknown> })[RECORDED];
 
 export const isChunkRecord = (shared: DenseSharedInfo): boolean =>
   (shared as DenseSharedInfo & { [CHUNK_RECORD]?: true })[CHUNK_RECORD] === true;

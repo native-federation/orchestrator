@@ -3,6 +3,7 @@ import { sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
+import { convertV4RemoteEntry } from 'lib/v4.index';
 
 /**
  * Runs in the page. Nothing here substitutes for a part of the library: the import map is applied by
@@ -20,6 +21,8 @@ export type BootOptions = {
   /** Route the import map through es-module-shims in shim mode instead of a native import map. */
   shim?: boolean;
   manifestUrl?: string;
+  /** Convert remotes built with Native Federation 4 (`convertLegacyRemoteEntryFn`). */
+  v4?: boolean;
 };
 
 export type Session = {
@@ -53,6 +56,7 @@ const options = (o: BootOptions) => ({
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
   ...(o.host ? { hostRemoteEntry: o.host } : {}),
+  ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 
 const api = {
