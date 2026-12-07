@@ -1,6 +1,7 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
 import type { ChunkMap, DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
 import mfe2 from '../fixtures/mfe2.remoteEntry.json';
 import mfe3 from '../fixtures/mfe3.remoteEntry.json';
@@ -154,21 +155,54 @@ export const CAPTURED_SEVEN: FixtureName[] = [
 ];
 
 /**
- * A recorded `remoteEntry.json` from `e2e/fixtures`, served from `http://<name>/`. Handed over raw, in
- * the core 4.x shape it was recorded in, including the older sparse `outFileName` shape two of the
- * captured entries still use.
+ * Flat-chunking pseudo-externals of a converted fixture, kept under a symbol like `PEERS`: after conversion
+ * they are `singleton: false` records like any scoped external, but their files are chunks a build
+ * imports, not packages an exposed module imports.
  */
-export const fixture = (name: FixtureName): RemoteEntry =>
-  ({ ...FIXTURES[name], url: `http://${name}/remoteEntry.json` }) as unknown as RemoteEntry;
+const CHUNK_RECORD = Symbol('chunk record');
+
+// Parsed JSON, of which the converter's signature names only `$version`.
+type Legacy = Parameters<typeof convertV4RemoteEntry>[0];
+
+// The converter's own name for a v4 chunk file, read off a probe so the harness assumes no prefix.
+const v4ChunkKey = (file: string): string | undefined => {
+  const probe = {
+    name: 'probe',
+    shared: [],
+    exposes: [{ key: './probe', outFileName: 'probe.js' }],
+    chunks: { 'mapping-or-exposed': [file] },
+  };
+  return Object.keys(convertV4RemoteEntry(probe as Legacy).exposes[0]?.chunks ?? {})[0];
+};
+
+const isV4ChunkRecord = (shared: DenseSharedInfo): boolean => {
+  const entries = Object.entries(shared.entries);
+  return (
+    entries.length === 1 &&
+    entries[0]![0] === shared.packageName &&
+    v4ChunkKey(entries[0]![1]) === shared.packageName
+  );
+};
+
+/**
+ * A recorded `remoteEntry.json` from `e2e/fixtures`, served from `http://<name>/`. The fixtures keep the
+ * core 4.x shape they were recorded in; the page is served what `convertV4RemoteEntry` makes of it.
+ */
+export const fixture = (name: FixtureName): RemoteEntry => {
+  const converted = convertV4RemoteEntry(FIXTURES[name] as Legacy);
+  return {
+    ...converted,
+    url: `http://${name}/remoteEntry.json`,
+    shared: converted.shared.map(s => (isV4ChunkRecord(s) ? { ...s, [CHUNK_RECORD]: true } : s)),
+  };
+};
+
+export const isChunkRecord = (shared: DenseSharedInfo): boolean =>
+  (shared as DenseSharedInfo & { [CHUNK_RECORD]?: true })[CHUNK_RECORD] === true;
 
 /** Specifiers a shared external's compiled code imports; empty unless `dep` declared `peers`. */
 export const peersOf = (shared: DenseSharedInfo): string[] =>
   (shared as DenseSharedInfo & { [PEERS]?: string[] })[PEERS] ?? [];
 
-/** Every entrypoint a shared external declares, across both the dense and the sparse shape. */
-export const entrypointsOf = (shared: DenseSharedInfo): Record<string, string> => {
-  const sparse = shared as DenseSharedInfo & { outFileName?: string };
-  return (
-    shared.entries ?? { [shared.packageName]: sparse.outFileName ?? `${shared.packageName}.js` }
-  );
-};
+/** Every entrypoint a shared external declares. */
+export const entrypointsOf = (shared: DenseSharedInfo): Record<string, string> => shared.entries;

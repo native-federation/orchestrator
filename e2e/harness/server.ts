@@ -2,7 +2,8 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ChunkMap, RemoteEntry } from 'lib/core/1.domain';
-import { entrypointsOf, peersOf } from './portfolio';
+import { checkV5Entry } from 'lib/testing/v5-entry';
+import { entrypointsOf, isChunkRecord, peersOf } from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -90,7 +91,9 @@ const externalModule = (
  * chunks are static imports; its lazy ones are imported only when `lazy()` is called, as a route would.
  */
 const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
-  const specifiers = entry.shared.flatMap(shared => Object.keys(entrypointsOf(shared)));
+  const specifiers = entry.shared
+    .filter(shared => !isChunkRecord(shared))
+    .flatMap(shared => Object.keys(entrypointsOf(shared)));
   const alias = (i: number) => `_${i}`;
   return js(
     initialKeys(chunks)
@@ -122,12 +125,18 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     const files = site(host);
     // The served entry is the recorded document: no `url`, since the provider adds that on fetch.
     const { url: _url, ...document } = entry as RemoteEntry & Record<string, unknown>;
+    const body = JSON.stringify(document);
+    const problems = checkV5Entry(JSON.parse(body));
+    if (problems.length > 0)
+      throw new Error(`${entry.url} is not a v5 remoteEntry:\n${problems.join('\n')}`);
     files.set(pathOf(entry.url), {
       kind: 'entry',
-      file: { type: 'application/json', body: JSON.stringify(document) },
+      file: { type: 'application/json', body },
     });
 
     for (const shared of entry.shared) {
+      // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
+      if (isChunkRecord(shared)) continue;
       for (const [pkg, file] of Object.entries(entrypointsOf(shared)))
         files.set(`/${file}`, {
           kind: 'external',
@@ -150,11 +159,12 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
 
     // A chunk carries `__id` like an external does, so `nf.resolve` can report which origin a chunk
     // specifier resolved to — the question the per-origin chunk mapping exists to answer.
-    const chunkFiles = new Set(
-      [...entry.shared, ...entry.exposes].flatMap(owner =>
+    const chunkFiles = new Set([
+      ...[...entry.shared, ...entry.exposes].flatMap(owner =>
         Object.values(owner.chunks ?? {}).map(chunk => chunk.file)
-      )
-    );
+      ),
+      ...entry.shared.filter(isChunkRecord).flatMap(shared => Object.values(shared.entries)),
+    ]);
     for (const chunk of chunkFiles)
       files.set(`/${chunk}`, {
         kind: 'chunk',

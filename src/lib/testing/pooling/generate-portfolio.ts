@@ -45,7 +45,7 @@ export type RemoteSpec = {
   // libraries a build groups by npm name unless it declares them. Set on every remote alike.
   siblings?: boolean;
   // Its build imports internal chunks: owned by each shared info (`dense`, its `chunks`) or as `CHUNK_PREFIX`
-  // pseudo-externals (`flat`, flat chunking).
+  // pseudo-externals (`flat`, flat chunking: a v4 build, published as `$version: 'v4'`).
   chunks?: 'dense' | 'flat';
   strictVersion: boolean;
   // An unpooled singleton beside the pools, at one of two minors.
@@ -528,13 +528,15 @@ export function toRemoteEntry(
         entries: { [chunkKey(info)]: `${chunkOf(info)}.js` },
       });
 
-  return {
+  const entry: RemoteEntry = {
     $version: 'v5',
     name,
     url: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
     shared,
   };
+  // Only a v4 build chunks flat, so it is published as one and the portfolio's provider converts it.
+  return spec.chunks === 'flat' ? ({ ...entry, $version: 'v4' } as unknown as RemoteEntry) : entry;
 }
 
 // What a generated file imports beyond its own package: its pool's first member (the framework root) and the

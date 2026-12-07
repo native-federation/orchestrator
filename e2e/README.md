@@ -35,7 +35,7 @@ declared, the static import throws and the test fails.
 
 - **`portfolio.ts`** — the declaration layer. `dep()` / `remote()` build v5 `remoteEntry` documents,
   each owner carrying its own `chunks` keyed under the harness's `CHUNK_PREFIX`, which is deliberately not
-  core's default; `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md). `SCOPE` holds the origins the
+  core's default; `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md), converted from its v4 shape. `SCOPE` holds the origins the
   specs use, `mfe1`–`mfe5`, numbered in the order a portfolio declares them and carrying no meaning of
   their own.
 - **`server.ts`** — one HTTP server that dispatches on the `Host` header, and compiles a portfolio into

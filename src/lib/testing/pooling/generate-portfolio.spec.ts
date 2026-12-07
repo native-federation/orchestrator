@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import type { RemoteSpec } from './generate-portfolio';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import {
   CHUNK_PREFIX,
   extraRemoteArbitrary,
@@ -56,6 +57,15 @@ describe('toRemoteEntry with chunks', () => {
       [c('chunk-extra-1.0.0'), undefined, [c('chunk-extra-1.0.0')]],
     ]);
     expect(CHUNK_PREFIX).not.toBe('@nf-internal');
+  });
+
+  // Flat chunking is v4 only. Its pseudo-externals are already dense records, so converting changes the version
+  // alone and the oracles can keep reading the published entry.
+  it('publishes a flat-chunking build as v4, which converts to itself at v5', () => {
+    const entry = toRemoteEntry(remote({ chunks: 'flat' }), 0);
+
+    expect(entry.$version).toBe('v4');
+    expect(convertV4RemoteEntry(entry)).toEqual({ ...entry, $version: 'v5' });
   });
 });
 

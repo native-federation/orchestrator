@@ -29,6 +29,8 @@ import { auditDecideWrites } from 'lib/testing/decide-write-audit';
 import { emittedUrls, tearsByPool, withLabelledPools } from './no-tear';
 import { type CopySpec, storedRecord, version } from './portfolio-fixtures';
 import { isChunkRecord } from './generate-portfolio';
+import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 export type { CopySpec };
 
@@ -148,12 +150,18 @@ export const portfolio = (
     adapters.manifestProvider = {
       provide: manifest => Promise.resolve(manifest as FederationManifest),
     };
+    config.convertLegacyRemoteEntryFn = convertV4RemoteEntry;
     adapters.remoteEntryProvider = {
       provide: url => {
         const entry = published.get(url.split('?')[0]!);
-        return entry
-          ? Promise.resolve(structuredClone(entry))
-          : Promise.reject(new Error(`404 - ${url}`));
+        if (!entry) return Promise.reject(new Error(`404 - ${url}`));
+        const fetched = structuredClone(entry);
+        // Only a declared v4 entry is converted: hand-written entries without `$version` keep every record.
+        return Promise.resolve(
+          (fetched.$version as string) === 'v4'
+            ? normalizeRemoteEntry(fetched, entry.url, config)
+            : fetched
+        );
       },
     };
     // The flows end by installing their map: that is the map a test reads.
