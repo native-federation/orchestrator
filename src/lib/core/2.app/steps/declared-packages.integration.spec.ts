@@ -441,6 +441,62 @@ describe('dense records that share a specifier', () => {
     expect(load.merged.scopes ?? {}).toEqual({});
   });
 
+  // mfe declares `t` at 2.0.0 and `t/sort` at 1.0.0 apart, both in pool `ui`; other's record merges them, so mfe
+  // ships one pooled package at two tags. The shell wins the pool without shipping it, so the extension decides
+  // it from the offers, where mfe's build counts as one copy at the tag of its first record, 2.0.0. These rows pin
+  // what that gives; `pages` checks every file against tears. The tag oracle is off: it reads mfe's own two tags
+  // as a split.
+  describe('a pooled package that a merge places at two tags in one build', () => {
+    const run = (other: DenseSharedInfo) => {
+      const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
+        entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
+      return pages(
+        [
+          pooled('shell'),
+          pooled('mfe', lib(T, { pool: 'ui', version: '2.0.0' }), lib(SORT, { pool: 'ui' })),
+          pooled('other', other),
+        ],
+        { assertNoTear: false }
+      );
+    };
+    const own = (remote: string, ...specifiers: string[]) =>
+      Object.fromEntries(specifiers.map(s => [s, at(remote, s)]));
+
+    it("publishes a covering offer at mfe's first tag, and mfe runs its own build", async () => {
+      const { p, init, load } = await run(lib(T, { pool: 'ui', version: '2.0.0', with: [SORT] }));
+
+      expect(init.imports).toEqual({ '@s/fw': at('shell', '@s/fw'), ...own('other', T, SORT) });
+      expect(scopeOf(init, 'mfe')).toEqual(own('mfe', '@s/fw', T, SORT));
+      expect(p.islands('ui')).toEqual({ mfe: 'incompatible' });
+      expect(load.actions[T]!.action).toBe('skip');
+    });
+
+    it('publishes nothing for offers at two tags, and the offerers share a subpool', async () => {
+      // other's covering offer is at 1.0.0, mfe's copy at 2.0.0.
+      const { p, init, load } = await run(lib(T, { pool: 'ui', with: [SORT] }));
+
+      expect(init.imports).toEqual({ '@s/fw': at('shell', '@s/fw') });
+      expect(scopeOf(init, 'mfe')).toEqual(own('other', '@s/fw', T, SORT));
+      expect(scopeOf(init, 'other')).toEqual(own('other', '@s/fw', T, SORT));
+      expect(p.islands('ui')).toEqual({ mfe: 'subpool other', other: 'subpool other' });
+      expect(load.actions[T]!.action).toBe('scope');
+    });
+
+    it("runs a subpool on mfe's build when no other offer covers it, `t/sort` at its own 1.0.0", async () => {
+      // other's record is named `t` but lists only `t/sort`: mfe's copy covers it.
+      const { p, init, load } = await run({
+        ...lib(T, { pool: 'ui', version: '2.0.0' }),
+        entries: { [SORT]: file(SORT) },
+      });
+
+      expect(init.imports).toEqual({ '@s/fw': at('shell', '@s/fw') });
+      expect(scopeOf(init, 'mfe')).toEqual(own('mfe', '@s/fw', T, SORT));
+      expect(scopeOf(init, 'other')).toEqual(own('mfe', '@s/fw', SORT));
+      expect(p.islands('ui')).toEqual({ mfe: 'subpool mfe', other: 'subpool mfe' });
+      expect(load.actions[T]!.action).toBe('skip');
+    });
+  });
+
   it('keeps a record that lists only entrypoints under its name with them', async () => {
     // `material/table` publishes `material/table/x` and no root of that name.
     const table = (version?: string) => ({
