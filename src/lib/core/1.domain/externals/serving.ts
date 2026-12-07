@@ -408,9 +408,9 @@ function rejectsServingTag(
 const rejectsTag = ({ row, copy }: Placed, tag: VersionName, accepts: AcceptsTag): boolean =>
   copy.strictVersion && !accepts(tag, row.tag, copy.requiredVersion);
 
-// A declared-package merge across builds can still place one build at two tags; only a host serves both.
+// A declared-package merge across builds can still place one build at two tags, host included; no row could
+// serve both, so it runs the package from its own build.
 const shipsTwoTags = (placed: Placed[]): boolean =>
-  !placed.some(p => p.row.host && p.row.remotes[0] === p.copy) &&
   placed.some(p => p.row.tag !== placed[0]!.row.tag);
 
 function runsOffMap(placed: Placed[], tag: VersionName, accepts: AcceptsTag): boolean {

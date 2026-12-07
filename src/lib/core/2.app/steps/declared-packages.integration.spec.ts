@@ -350,6 +350,22 @@ describe('dense records that share a specifier', () => {
     expect(load.merged.scopes ?? {}).toEqual({});
   });
 
+  it('keeps a host that a merge places at two tags out of the serving candidates too', async () => {
+    // The shell keys `t` and `t/sort` apart at two versions and mfe's one record merges them: the host ships the
+    // package at 2.0.0 and 1.0.0. As a candidate it shared one tag and left its `t/sort` at the other mapped
+    // nowhere; excluded, it runs the package from its own build and mfe serves it.
+    // The portfolio's tag-based oracle reads the shell's own two tags as a split; `pages` still asserts no tear.
+    const { init } = await pages(
+      [
+        entry('shell', lib(T, { version: '2.0.0' }), lib(SORT)),
+        entry('mfe', lib(T, { with: [SORT] })),
+      ],
+      { assertNoTear: false }
+    );
+
+    expect(scopeOf(init, 'shell')).toEqual({ [T]: at('shell', T), [SORT]: at('shell', SORT) });
+  });
+
   it('keeps a build that a merge places at two tags out of the serving candidates', async () => {
     // As above, but no host: mfe's two packages merge through other's record into one that mfe ships at 2.0.0 and
     // 1.0.0. The election shares 2.0.0, which only mfe ships, and mfe has no one tag to serve: no build serves the

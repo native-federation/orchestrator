@@ -342,7 +342,7 @@ the serving tag, once the remotes the serving build does not cover have moved to
 Core 5 writes one record per package, at one tag, and
 [`convertV4RemoteEntry`](./config.md#remotes-built-with-native-federation-4) normalises older entries to that
 shape. A declared-package merge across builds can still place one build at two tags: two packages it declares apart
-that another build's record joins. Unless it is the host, such a build is no serving candidate: it follows the
+that another build's record joins. Such a build, the host included, is no serving candidate: it follows the
 build that serves the package, or runs the package from its own build when none does.
 
 Deciding the serving build is the second election stage, after the version election: `dirty` marks an external
