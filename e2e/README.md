@@ -81,7 +81,7 @@ which shape the build emitted them in.
 | `lifecycle`     | warm reload, incremental portfolios, the manifest-as-URL form, the dynamic path with both gates mirrored (including that the dynamic verdicts are persisted, so a reload reproduces the delta), and how the browser treats a second import map |
 | `incremental`   | an incremental init re-elects a pool as a unit when any member is dirty, so a joiner that ships only some members never leaves the rest on last run's pooling verdict; a label-formed pool on a warm cache; the stored tag order surviving pooling |
 | `provenance`    | the provenance promise: portfolios in which a remote used to run a coupled family assembled from builds that never shipped it together, on the init and dynamic path, including the second hop and manifest-order dependence — each ending with one build, or every member at its own declared tag |
-| `dynamic-keys`  | a runtime load never re-declares a key the committed map already has: a flat remote follows the page's build for every entrypoint or runs every entrypoint from its own build. Runs on native import maps and in es-module-shims with `mapOverrides` off |
+| `dynamic-keys`  | a runtime load never re-declares a key the committed map already has: a remote follows the page's build for every entrypoint of a package or runs every entrypoint from its own build. Runs on native import maps and in es-module-shims with `mapOverrides` off |
 | `capture`       | the recorded portfolios in `fixtures/` — real entries, 6–37 externals each, a non-global share scope, two in the older flat format — as the check that the rules compose on input nobody designed for them |
 
 ## `preload/` — preloading against real requests
