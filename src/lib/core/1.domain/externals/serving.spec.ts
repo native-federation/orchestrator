@@ -12,7 +12,7 @@ import {
   followServingBuild,
   loadSplitsPackage,
   packagesOf,
-  SCANNED_SURFACES_PER_TAG,
+  SCANNED_SURFACES,
   servingBuildOf,
   shareServingCopies,
   strictObjectorOf,
@@ -690,14 +690,14 @@ describe('costTable', () => {
     return Array.from({ length: count }, (_, i) => secondaries.filter((_, bit) => i & (1 << bit)));
   };
 
-  // Every subset of the secondaries gives twice as many distinct surfaces at one tag as the scanned list holds,
+  // Every subset of the secondaries gives twice as many distinct surfaces as the scanned list holds,
   // so pricing runs the sorted-key path past it as well; sized from the cap so raising it keeps that coverage.
   // The second-to-last build repeats a surface tolled past the list, the last one on it. Strict consumers at an
   // older tag make the tolls differ by surface.
   it('prices every build as a fresh table would, past the scanned surfaces too', () => {
-    const subsets = subsetsOf(2 * SCANNED_SURFACES_PER_TAG);
-    const candidates = [...subsets, subsets[SCANNED_SURFACES_PER_TAG + 4]!, subsets[3]!].map(
-      (ships, i) => copy(`r${String(i).padStart(2, '0')}`, ['fw', ...ships])
+    const subsets = subsetsOf(2 * SCANNED_SURFACES);
+    const candidates = [...subsets, subsets[SCANNED_SURFACES + 4]!, subsets[3]!].map((ships, i) =>
+      copy(`r${String(i).padStart(2, '0')}`, ['fw', ...ships])
     );
     const strict = { strictVersion: true, requiredVersion: '~0.9.0' };
     const record: [ExternalName, SharedExternal][] = [

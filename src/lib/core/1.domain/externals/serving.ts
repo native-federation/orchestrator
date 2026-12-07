@@ -214,25 +214,26 @@ type UnpricedBuild = Omit<ServingCandidate, keyof Cost>;
 // The remotes that fall back and those that download their own build; a cached copy costs nothing.
 type Toll = { fallbacks: Set<RemoteName>; downloads: Set<RemoteName> };
 
-// Builds at one tag that ship the same specifiers there cost the same but for their own remote, so each such
-// surface is tolled once.
+// A surface holds only its build's tag, so builds with the same surface cost the same but for their own remote:
+// each surface is tolled once.
 export function costTable(
   consumers: Map<RemoteName, Placed[]>,
   accepts: AcceptsTag
 ): (build: ServingBuild) => Cost {
-  const scanned = new Map<VersionName, { surface: Surface; toll: Toll }[]>();
+  const scanned: { surface: Surface; toll: Toll }[] = [];
   const keyed = new Map<string, Toll>();
   const tollFor = (build: ServingBuild, surface: Surface): Toll => {
-    let atTag = scanned.get(build.tag);
-    if (!atTag) scanned.set(build.tag, (atTag = []));
-    const known = atTag.find(t => sameSurface(t.surface, surface));
+    const known = scanned.find(t => sameSurface(t.surface, surface));
     if (known) return known.toll;
-    if (atTag.length < SCANNED_SURFACES_PER_TAG) {
+    if (scanned.length < SCANNED_SURFACES) {
       const toll = tollOf(consumers, surface, build.tag, accepts);
-      atTag.push({ surface, toll });
+      scanned.push({ surface, toll });
       return toll;
     }
-    const key = [build.tag, ...[...surface].map(([s, tag]) => `${s}@${tag}`).sort()].join('\n');
+    const key = [...surface]
+      .map(([s, tag]) => `${s}@${tag}`)
+      .sort()
+      .join('\n');
     let toll = keyed.get(key);
     if (!toll) keyed.set(key, (toll = tollOf(consumers, surface, build.tag, accepts)));
     return toll;
@@ -319,7 +320,7 @@ export function strictObjectorOf(
 type Surface = Map<Specifier, VersionName>;
 
 // Up to here a scan beats building the sorted key; a surface past it is looked up by that key after the scan.
-export const SCANNED_SURFACES_PER_TAG = 8;
+export const SCANNED_SURFACES = 8;
 
 function sameSurface(a: Surface, b: Surface): boolean {
   if (a.size !== b.size) return false;
