@@ -40,6 +40,8 @@ const js = (body: string): File => ({ type: 'text/javascript', body });
 // v5 builds import every chunk by its map key, never relatively.
 const initialKeys = (chunks: ChunkMap | undefined) =>
   Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [key] : []));
+const lazyKeys = (chunks: ChunkMap | undefined) =>
+  Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [] : [key]));
 
 /**
  * An external's file. Every copy records itself in `__nfCopies` on evaluation, which is how a spec
@@ -85,7 +87,7 @@ const externalModule = (
  * A remote's exposed module. It *statically imports every entrypoint its own remoteEntry declares*,
  * so loading it asserts the contract that a remote can resolve everything it shares, and reports
  * which build each specifier landed on — global for a dedup, its own for an island. Its `initial`
- * chunks are static imports.
+ * chunks are static imports; its lazy ones are imported only when `lazy()` is called, as a route would.
  */
 const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
   const specifiers = entry.shared.flatMap(shared => Object.keys(entrypointsOf(shared)));
@@ -96,6 +98,9 @@ const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
       .join('') +
       specifiers.map((s, i) => `import * as ${alias(i)} from ${JSON.stringify(s)};`).join('\n') +
       `\nexport const remote = ${JSON.stringify(entry.name)};\n` +
+      `export const lazy = () => Promise.all([${lazyKeys(chunks)
+        .map(key => `import(${JSON.stringify(key)})`)
+        .join(', ')}]).then(chunks => chunks.map(chunk => chunk.__id));\n` +
       `export const seen = {\n` +
       specifiers.map((s, i) => `  ${JSON.stringify(s)}: ${alias(i)}.__id,`).join('\n') +
       `\n};\n`

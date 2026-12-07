@@ -89,6 +89,15 @@ const api = {
     return { remote: module.remote, seen: module.seen };
   },
 
+  /** Load a remote's exposed module and run its `lazy()`, which imports its lazy chunks by map key. */
+  lazy: async (remoteName: string, exposedModule: string) => {
+    const module = await app!.loadRemoteModule<{ lazy: () => Promise<string[]> }>(
+      remoteName,
+      exposedModule
+    );
+    return module.lazy();
+  },
+
   /**
    * Resolve one bare specifier from inside a given origin — the raw import-map question, for
    * specifiers no remote statically imports. Served by the harness as a module at `<scope>__probe/…`,

@@ -166,10 +166,14 @@ describe('createRemoteInfoRepository', () => {
       exposes: [{ moduleName: './wc-comp-a', file: 'component-a.js', ...(chunks && { chunks }) }],
     });
 
-    // Joined like tryGetModule, so each URL is exactly what the module's import requests.
-    it('returns the chunk URLs under the remote scope', () => {
+    // Joined like tryGetModule, so each URL is exactly what the module's import requests. The lazy row is the
+    // module's own import()'s to fetch, so it is not listed.
+    it('returns the initial chunk URLs under the remote scope', () => {
       const { remoteInfoRepo } = setupWithCache({
-        'team/mfe1': withChunks({ '@mfe1-chunk/a': { file: 'chunk-A.js', initial: true } }),
+        'team/mfe1': withChunks({
+          '@mfe1-chunk/shell': { file: 'chunk-A.js', initial: true },
+          '@mfe1-chunk/route': { file: 'chunk-L.js' },
+        }),
       });
 
       expect(remoteInfoRepo.getModuleInitialChunkUrls('team/mfe1', './wc-comp-a')).toEqual([

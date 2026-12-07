@@ -86,6 +86,14 @@ export type DynamicLoad = {
   merged: ImportMap;
 };
 
+// A record with chunks marks its own specifiers; chunk pseudo-externals (flat chunking) mark the whole remote.
+export const publishesChunks = (entry: RemoteEntry | undefined, specifier: string): boolean =>
+  !!entry?.shared.some(
+    s =>
+      isChunkRecord(s.packageName) ||
+      (specifier in s.entries && Object.keys(s.chunks ?? {}).length > 0)
+  );
+
 export const portfolio = (
   scopeUrls: Record<RemoteName, string>,
   {
@@ -240,16 +248,9 @@ export const portfolio = (
       : withLabelledPools(stored());
 
   // Read off what the test published, never through the repositories pooling reads, so the oracle cannot share
-  // its blind spot: a record with chunks, or a remote with chunk pseudo-externals (flat chunking).
-  const isChunked = (remote: RemoteName, specifier: string): boolean => {
-    const entry = latest.get(remote);
-    if (!entry) return false;
-    return entry.shared.some(
-      s =>
-        isChunkRecord(s.packageName) ||
-        (specifier in s.entries && Object.keys(s.chunks ?? {}).length > 0)
-    );
-  };
+  // its blind spot.
+  const isChunked = (remote: RemoteName, specifier: string): boolean =>
+    publishesChunks(latest.get(remote), specifier);
 
   const assertNoTear = (importMap: ImportMap) => {
     if (!checkTear) return;

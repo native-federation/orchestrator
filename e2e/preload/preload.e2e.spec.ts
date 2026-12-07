@@ -144,6 +144,27 @@ for (const shim of [false, true]) {
   });
 }
 
+// Native only: shim mode maps the same rows, and no difference between the modes is known for an import().
+test.describe('lazy chunks (native)', () => {
+  test("a lazy chunk resolves through the owner's map when the module imports it", async ({
+    nf,
+  }) => {
+    await nf.init([
+      withExposedChunks(
+        remote('team/mfe1', SCOPE.mfe1, [dep('rxjs', '7.8.0')]),
+        ['comp-a.js'],
+        ['comp-lazy.js']
+      ),
+    ]);
+
+    await nf.load('team/mfe1', EXPOSED);
+    expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(0);
+
+    expect(await nf.lazy('team/mfe1', EXPOSED)).toEqual(['mfe1|comp-lazy.js']);
+    expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(1);
+  });
+});
+
 /**
  * Chromium fixes a file's import resolutions when it preloads the file, so a later map can no longer change
  * them (it can for a file nothing has fetched yet). An eager preload is still safe on the dynamic path,

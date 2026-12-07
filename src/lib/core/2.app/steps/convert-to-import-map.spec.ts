@@ -582,5 +582,75 @@ describe('createConvertToImportMap', () => {
         },
       });
     });
+
+    // One initial and one lazy row whose keys the file names do not give, hashed in the remote's own integrity.
+    const owned: ChunkMap = {
+      '@mfe2-chunk/shell': { file: 'chunk-Q7.js', initial: true },
+      '@mfe2-chunk/route': { file: 'chunk-ZK.js' },
+    };
+    const ownedIntegrity = { 'chunk-Q7.js': 'sha384-Q7', 'chunk-ZK.js': 'sha384-ZK' };
+
+    it.each<[string, string | undefined, SharedInfoActions]>([
+      ['a shareScope share', 'custom-scope', { 'dep-a': { action: 'share' } }],
+      ['a scope action', undefined, { 'dep-a': { action: 'scope' } }],
+      [
+        'a shareScope skip without an override (non-strict)',
+        'custom-scope',
+        { 'dep-a': { action: 'skip' } },
+      ],
+    ])(
+      "should map the remote's own chunks with its own files for %s",
+      async (_name, shareScope, actions) => {
+        const importMap = await convert(
+          mockRemoteEntry_MFE2({
+            exposes: [],
+            integrity: ownedIntegrity,
+            shared: [mockSharedInfoA.v2_1_2({ chunks: owned, ...(shareScope && { shareScope }) })],
+          }),
+          actions
+        );
+
+        expect(scope()).toEqual({
+          'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
+          '@mfe2-chunk/shell': mockScopeUrl_MFE2({ file: 'chunk-Q7.js' }),
+          '@mfe2-chunk/route': mockScopeUrl_MFE2({ file: 'chunk-ZK.js' }),
+        });
+        expect(importMap.integrity).toEqual({
+          [mockScopeUrl_MFE2({ file: 'chunk-Q7.js' })]: 'sha384-Q7',
+          [mockScopeUrl_MFE2({ file: 'chunk-ZK.js' })]: 'sha384-ZK',
+        });
+      }
+    );
+
+    // The remote's own files never run for a skip, so neither do the chunks they import.
+    it.each<[string, string | undefined, SharedInfoActions]>([
+      [
+        'a skip with an override',
+        'custom-scope',
+        {
+          'dep-a': {
+            action: 'skip',
+            override: { 'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }) },
+          },
+        },
+      ],
+      ['a global skip', undefined, { 'dep-a': { action: 'skip' } }],
+    ])('should map no chunks for %s', async (_name, shareScope, actions) => {
+      const importMap = await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          integrity: ownedIntegrity,
+          shared: [mockSharedInfoA.v2_1_2({ chunks: owned, ...(shareScope && { shareScope }) })],
+        }),
+        actions
+      );
+
+      const keys = [
+        ...Object.keys(importMap.imports),
+        ...Object.values(importMap.scopes ?? {}).flatMap(rows => Object.keys(rows)),
+      ];
+      expect(keys.filter(key => key.startsWith('@mfe2-chunk/'))).toEqual([]);
+      expect(importMap.integrity).toBeUndefined();
+    });
   });
 });

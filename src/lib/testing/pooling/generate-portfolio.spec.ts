@@ -20,8 +20,10 @@ const remote = (spec: Partial<RemoteSpec> = {}): RemoteSpec => ({
 const shape = (spec: Partial<RemoteSpec>) =>
   toRemoteEntry(remote(spec), 0).shared.map(s => [s.packageName, s.chunks, Object.keys(s.entries)]);
 
+// An initial row and a lazy one whose key is not the file's name, as the orchestrator must map both verbatim.
 const chunk = (name: string) => ({
   [`${CHUNK_PREFIX}/${name}`]: { file: `${name}.js`, initial: true },
+  [`${CHUNK_PREFIX}/route-${name}`]: { file: `${name}.lazy.js` },
 });
 
 describe('toRemoteEntry with chunks', () => {
@@ -93,11 +95,11 @@ describe('toRemoteEntry with declared packages', () => {
 
   it('gives a declared secondary a chunk of its own', () => {
     const { shared } = toRemoteEntry(remote({ dense: true, chunks: 'dense' }), 0);
-    expect(shared.flatMap(s => Object.keys(s.chunks!))).toEqual([
-      `${CHUNK_PREFIX}/chunk-p0_m0-17.0.0`,
-      `${CHUNK_PREFIX}/chunk-p0_m0_sub-17.0.0`,
-      `${CHUNK_PREFIX}/chunk-p0_m1-17.0.0`,
-      `${CHUNK_PREFIX}/chunk-extra-1.0.0`,
+    expect(shared.map(s => s.chunks)).toEqual([
+      chunk('chunk-p0_m0-17.0.0'),
+      chunk('chunk-p0_m0_sub-17.0.0'),
+      chunk('chunk-p0_m1-17.0.0'),
+      chunk('chunk-extra-1.0.0'),
     ]);
   });
 

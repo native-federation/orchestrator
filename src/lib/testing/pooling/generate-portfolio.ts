@@ -513,6 +513,8 @@ export function toRemoteEntry(
     for (const info of shared)
       info.chunks = {
         [chunkKey(info)]: { file: `${chunkOf(info)}.js`, initial: true },
+        // A lazy row, keyed by something its file name does not give.
+        [`${CHUNK_PREFIX}/route-${chunkOf(info)}`]: { file: `${chunkOf(info)}.lazy.js` },
       };
   if (spec.chunks === 'flat')
     for (const info of [...shared])
