@@ -133,4 +133,16 @@ describe('a v5 entry that lists one package at two tags', () => {
     expect(p.config.log.warn).not.toHaveBeenCalled();
     expect(p.config.log.error).not.toHaveBeenCalled();
   });
+
+  // A host at two tags is no serving candidate either: it runs the package from its own build, so `http` is
+  // mapped. As a candidate it shared 17.1.1, whose copy lists only the root, and dropped `http` silently.
+  it('runs the package from its own build when the build is the host', async () => {
+    const p = fresh(['mfe']);
+    const map: ImportMap = await p.runInit([twoTags('mfe')]);
+
+    expect(map.scopes?.['http://mfe/']).toEqual({
+      [COMMON]: `http://mfe/${file(COMMON)}`,
+      [HTTP]: `http://mfe/${file(HTTP)}`,
+    });
+  });
 });
