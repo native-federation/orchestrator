@@ -26,7 +26,7 @@ describe('createFsRemoteEntryProvider (integrity)', () => {
   });
 
   it('verifies integrity when supplied', async () => {
-    const bytes = new TextEncoder().encode('{"name":"r"}').buffer;
+    const bytes = new TextEncoder().encode('{"$version":"v5","name":"r"}').buffer;
     readBytes.mockResolvedValue(bytes);
     verify.mockResolvedValue(undefined);
 
@@ -36,7 +36,7 @@ describe('createFsRemoteEntryProvider (integrity)', () => {
   });
 
   it('skips integrity when not supplied', async () => {
-    readBytes.mockResolvedValue(new TextEncoder().encode('{"name":"r"}').buffer);
+    readBytes.mockResolvedValue(new TextEncoder().encode('{"$version":"v5","name":"r"}').buffer);
 
     await createFsRemoteEntryProvider(mockConfig()).provide('/r.json');
 
@@ -44,6 +44,16 @@ describe('createFsRemoteEntryProvider (integrity)', () => {
   });
 
   it('rejects with NFError when integrity fails', async () => {
+    readBytes.mockResolvedValue(new TextEncoder().encode('{"$version":"v5","name":"r"}').buffer);
+    verify.mockRejectedValue(new Error('Integrity mismatch'));
+
+    await expect(
+      createFsRemoteEntryProvider(mockConfig()).provide('/r.json', { integrity: 'sha256-x' })
+    ).rejects.toEqual(new NFError("Read of '/r.json' returned Integrity mismatch"));
+  });
+
+  // The gate runs after verifyIntegrity, so an old entry with bad bytes fails on its bytes, with the prefix.
+  it('checks integrity before the $version gate', async () => {
     readBytes.mockResolvedValue(new TextEncoder().encode('{"name":"r"}').buffer);
     verify.mockRejectedValue(new Error('Integrity mismatch'));
 

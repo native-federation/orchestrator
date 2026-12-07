@@ -82,4 +82,16 @@ describe('createRemoteEntryProvider (integrity)', () => {
       })
     ).rejects.toThrow(/Unsupported integrity prefix/);
   });
+
+  // The gate runs after verifyIntegrity, so an old entry with bad bytes fails on its bytes, with the prefix.
+  it('checks integrity before the $version gate', async () => {
+    const { $version: _, ...legacy } = mockFederationInfo_MFE1();
+    mockBytesFetch(JSON.stringify(legacy));
+
+    await expect(
+      provider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`, {
+        integrity: 'sha384-' + 'A'.repeat(64),
+      })
+    ).rejects.toThrow(/^Fetch of 'http:\/\/my\.service\/mfe1\/remoteEntry\.json' returned /);
+  });
 });

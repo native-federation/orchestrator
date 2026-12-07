@@ -118,6 +118,7 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
         );
 
   return {
+    $version: 'v5',
     name,
     url: `${scopeUrl}remoteEntry.json`,
     exposes: [mockExposedModule(EXPOSED, 'comp.js')],

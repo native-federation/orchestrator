@@ -46,6 +46,7 @@ describe('stored shape', () => {
     extra: Partial<RemoteEntry>,
     ...sharedInfo: DenseSharedInfo[]
   ): RemoteEntry => ({
+    $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
     exposes: [],

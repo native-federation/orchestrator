@@ -99,6 +99,7 @@ const asPublished = (sharedInfo: DenseSharedInfo[]): DenseSharedInfo[] => {
 
 // Names stay lower case: they become URL hosts, which a browser lowercases.
 const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+  $version: 'v5',
   name,
   url: `http://${name}/remoteEntry.json`,
   exposes: [],

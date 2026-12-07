@@ -11,6 +11,7 @@ describe('store-remote-entry: dev mark', () => {
 
   const entry = (name: string, dev: boolean): RemoteEntry =>
     ({
+      $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
       exposes: [],

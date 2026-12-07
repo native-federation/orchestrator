@@ -62,6 +62,7 @@ describe('a pooling error', () => {
     const p = portfolio({}, { storage: 'nf-pool-failure-dynamic', realRepositories: true });
     const NAMES = ['@ok/core', '@ok/common', '@broken/core', '@broken/common'];
     const entry = (name: string, range: (pkg: string) => string): RemoteEntry => ({
+      $version: 'v5',
       name,
       url: `http://${name.split('/')[1]}/remoteEntry.json`,
       exposes: [],

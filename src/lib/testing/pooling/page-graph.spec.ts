@@ -41,6 +41,7 @@ const info = (
 });
 
 const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+  $version: 'v5',
   name,
   url: `http://${name}/remoteEntry.json`,
   exposes: [],

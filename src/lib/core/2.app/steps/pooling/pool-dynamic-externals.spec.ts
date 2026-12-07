@@ -69,6 +69,7 @@ const shared = (
   });
 
 const entryWith = (...externals: DenseSharedInfo[]): RemoteEntry => ({
+  $version: 'v5',
   name: 'mfe',
   url: 'http://mfe/remoteEntry.json',
   exposes: [],

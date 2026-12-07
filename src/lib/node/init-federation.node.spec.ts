@@ -11,6 +11,7 @@ import type { ImportMap, RemoteEntry } from 'lib/core/1.domain';
 const mockNodeLoader = vi.hoisted(() => ({
   setMap: vi.fn<(map: ImportMap) => Promise<void>>(),
   ready: vi.fn<() => Promise<void>>(),
+  setHostInstances: vi.fn<(keys: Record<string, string[]>) => Promise<void>>(),
 }));
 
 vi.mock('lib/node/adapters/node-loader.client', () => ({
@@ -43,12 +44,14 @@ describe('initNodeFederation', () => {
 
     await mkdir(join(dir, 'host'));
     await writeJson(hostEntryPath, {
+      $version: 'v5',
       name: '__NF-HOST__',
       exposes: [],
       shared: [],
       shared_externals: [],
     });
     await writeJson(remoteEntryPath, {
+      $version: 'v5',
       name: 'team/remote-a',
       exposes: [{ key: './Hello', outFileName: 'hello.mjs' }],
       shared: [],
@@ -78,6 +81,7 @@ describe('initNodeFederation', () => {
   // Runs without a DOM: the browser preset would fail on `document` at every load.
   it('preloads nothing, and loads a module that lists chunks', async () => {
     await writeJson(remoteEntryPath, {
+      $version: 'v5',
       name: 'team/remote-a',
       exposes: [
         {
@@ -212,11 +216,13 @@ describe('initNodeFederation', () => {
       version: '17.0.0',
     });
     await writeJson(hostEntryPath, {
+      $version: 'v5',
       name: '__NF-HOST__',
       exposes: [],
       shared: [record('_fw_core.host.js')],
     });
     await writeJson(remoteEntryPath, {
+      $version: 'v5',
       name: 'team/remote-a',
       exposes: [{ key: './Hello', outFileName: 'hello.mjs' }],
       shared: [record('_fw_core.remote.js')],
@@ -229,6 +235,41 @@ describe('initNodeFederation', () => {
 
     const map = mockNodeLoader.setMap.mock.calls.at(-1)![0];
     expect(map.imports['@fw/core']).toMatch(/\/host\/_fw_core\.host\.js$/);
+  });
+
+  // hostInstances reads the host entry through the provider, so it sees the converter's v5 output, not the old
+  // entry on disk. The converter here is a test-local stub, not the v4 converter.
+  it('resolves host instances from a converted host entry', async () => {
+    const legacyHost = { name: '__NF-HOST__', exposes: [], shared: [] };
+    await writeJson(hostEntryPath, legacyHost);
+    const convertLegacyRemoteEntryFn = vi.fn(() => ({
+      $version: 'v5' as const,
+      name: '__NF-HOST__',
+      exposes: [],
+      shared: [
+        {
+          packageName: 'rxjs',
+          entries: { rxjs: 'rxjs.js' },
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^7.0.0',
+          version: '7.8.0',
+        },
+      ],
+    }));
+    const load = vi.fn(async (s: string) => ({ loaded: s }));
+    mockNodeLoader.setHostInstances.mockResolvedValue(undefined);
+
+    await initNodeFederation(manifestPath, {
+      hostRemoteEntry: pathToFileURL(hostEntryPath).href,
+      hostInstances: { load },
+      loadModuleFn: vi.fn(),
+      convertLegacyRemoteEntryFn,
+    });
+
+    expect(convertLegacyRemoteEntryFn).toHaveBeenCalledWith(legacyHost);
+    expect(load.mock.calls.map(([s]) => s)).toEqual(['rxjs']);
+    expect(mockNodeLoader.setHostInstances).toHaveBeenCalledWith({ rxjs: ['loaded'] });
   });
 
   // The host entry read for hostInstances has no catch and must use the same (transformed) provider as init:

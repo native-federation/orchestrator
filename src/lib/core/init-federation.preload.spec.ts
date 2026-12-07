@@ -21,6 +21,7 @@ describe('initFederation (preloading)', () => {
     shared: Record<string, Shared>,
     exposes: { key: string; chunks?: ChunkMap }[] = [{ key: './x' }]
   ) => ({
+    $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
     exposes: exposes.map(({ key, chunks }) => ({

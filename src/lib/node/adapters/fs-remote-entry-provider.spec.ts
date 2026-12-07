@@ -22,7 +22,7 @@ describe('createFsRemoteEntryProvider', () => {
   it('reads and parses the remote entry JSON', async () => {
     readBytes.mockResolvedValue(
       new TextEncoder().encode(
-        JSON.stringify({ name: 'r', exposes: [], shared: [], url: 'http://r/remoteEntry.json' })
+        JSON.stringify({ $version: 'v5', name: 'r', exposes: [], shared: [] })
       ).buffer
     );
 
@@ -34,28 +34,23 @@ describe('createFsRemoteEntryProvider', () => {
     expect(result.url).toBe('http://r/remoteEntry.json');
   });
 
-  it('fills missing exposes/shared/url with defaults', async () => {
-    readBytes.mockResolvedValue(new TextEncoder().encode(JSON.stringify({ name: 'r' })).buffer);
-
-    const result =
-      await createFsRemoteEntryProvider(mockConfig()).provide('/local/remoteEntry.json');
-
-    expect(result.exposes).toEqual([]);
-    expect(result.shared).toEqual([]);
-    expect(result.url).toBe('/local/remoteEntry.json');
-  });
-
-  it('keeps a url present in the payload over the source URL', async () => {
+  it('sets url to the source URL, over a url in the payload', async () => {
     readBytes.mockResolvedValue(
       new TextEncoder().encode(
-        JSON.stringify({ name: 'r', url: 'http://canonical/remoteEntry.json' })
+        JSON.stringify({
+          $version: 'v5',
+          name: 'r',
+          exposes: [],
+          shared: [],
+          url: 'http://canonical/remoteEntry.json',
+        })
       ).buffer
     );
 
     const result =
       await createFsRemoteEntryProvider(mockConfig()).provide('/local/remoteEntry.json');
 
-    expect(result.url).toBe('http://canonical/remoteEntry.json');
+    expect(result.url).toBe('/local/remoteEntry.json');
   });
 
   it('wraps fs/fetch errors in NFError', async () => {
@@ -84,7 +79,9 @@ describe('createFsRemoteEntryProvider', () => {
       version: '17.0.0',
     };
     const entry = {
+      $version: 'v5',
       name: 'r',
+      exposes: [],
       shared: [
         {
           ...meta,
@@ -107,6 +104,29 @@ describe('createFsRemoteEntryProvider', () => {
 
       expect(viaFs).toEqual(viaHttp);
       expect(viaFs.shared).toEqual(entry.shared);
+    } finally {
+      fetchMock.mockRestore();
+    }
+  });
+
+  // Each provider wraps only its own I/O errors; the gate's NFError reaches the caller as thrown.
+  it('passes the $version gate NFError through unwrapped, as the browser provider does', async () => {
+    const url = 'http://r/remoteEntry.json';
+    const body = JSON.stringify({ $version: 'v4', name: 'r', exposes: [], shared: [] });
+    readBytes.mockResolvedValue(new TextEncoder().encode(body).buffer);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(body));
+
+    try {
+      const viaFs = await createFsRemoteEntryProvider(mockConfig())
+        .provide(url)
+        .catch((e: unknown) => e);
+      const viaHttp = await createRemoteEntryProvider(mockConfig())
+        .provide(url)
+        .catch((e: unknown) => e);
+
+      expect(viaFs).toBeInstanceOf(NFError);
+      expect((viaFs as NFError).message).not.toMatch(/^Read of /);
+      expect((viaFs as NFError).message).toEqual((viaHttp as NFError).message);
     } finally {
       fetchMock.mockRestore();
     }

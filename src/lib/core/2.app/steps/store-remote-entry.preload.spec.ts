@@ -26,6 +26,7 @@ describe('store-remote-entry: preload fields', () => {
   const Z_CHUNKS = { '@x-chunk/chunk-Z': { file: 'chunk-Z.js' } };
 
   const entry = (name: string, lib: Partial<DenseSharedInfo>): RemoteEntry => ({
+    $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
     exposes: [

@@ -1351,6 +1351,7 @@ describe('pooling regressions', () => {
       }) as DenseSharedInfo;
 
     const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+      $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
       exposes: [],
@@ -1707,6 +1708,7 @@ describe('pooling regressions', () => {
         ),
       }) as DenseSharedInfo;
     const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+      $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
       exposes: [],
@@ -1921,6 +1923,7 @@ describe('pooling regressions', () => {
       specifier: string
     ): RawRemoteEntry =>
       ({
+        $version: 'v5',
         name,
         exposes: [],
         shared: [
@@ -1989,6 +1992,7 @@ describe('pooling regressions', () => {
       ...(chunks ? { chunks } : {}),
     });
     const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+      $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
       exposes: [],

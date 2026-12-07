@@ -49,6 +49,7 @@ describe('island warnings (contract)', () => {
 
   const entry = (name: string, shared: [string, string, string][], strict = true): RemoteEntry =>
     ({
+      $version: 'v5',
       name,
       url: `${SCOPE[name]}remoteEntry.json`,
       exposes: [],
@@ -604,6 +605,7 @@ describe('island warnings (contract)', () => {
         }) as RemoteEntry['shared'][number];
       const whole = (name: string, ...sharedInfo: RemoteEntry['shared']): RemoteEntry =>
         ({
+          $version: 'v5',
           name,
           url: `http://${name}/remoteEntry.json`,
           exposes: [],

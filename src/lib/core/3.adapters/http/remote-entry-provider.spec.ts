@@ -7,6 +7,17 @@ import { mockRemoteEntry_MFE1 } from 'lib/testing/domain/remote-entry/remote-ent
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
 import { mockConfig } from 'lib/testing/config.mock';
 import { NFError } from 'lib/core/native-federation.error';
+import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
+
+// What the gate itself throws for this input, so the row pins pass-through and not the wording.
+const normalizeError = (raw: object, url: string) => {
+  try {
+    normalizeRemoteEntry(raw, url, mockConfig());
+  } catch (e) {
+    return e;
+  }
+  throw new Error('expected the gate to throw');
+};
 
 describe('createRemoteEntryProvider', () => {
   let remoteEntryProvider: ForProvidingRemoteEntries;
@@ -43,17 +54,15 @@ describe('createRemoteEntryProvider', () => {
       expect(result).toEqual(mockRemoteEntry_MFE1());
     });
 
-    it('should fill empty fields with defaults', async () => {
-      mockFetchAPI({ name: 'test-remote' }, { success: true });
+    it('passes the $version gate NFError through unwrapped', async () => {
+      const { $version: _, ...legacy } = mockFederationInfo_MFE1();
+      mockFetchAPI(legacy as Partial<RemoteEntry>, { success: true });
+      const url = `${mockScopeUrl_MFE1()}remoteEntry.json`;
 
-      const result = await remoteEntryProvider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`);
+      const error = await remoteEntryProvider.provide(url).catch((e: unknown) => e);
 
-      expect(result).toEqual({
-        name: 'test-remote',
-        url: `${mockScopeUrl_MFE1()}remoteEntry.json`,
-        exposes: [],
-        shared: [],
-      });
+      expect(error).toBeInstanceOf(NFError);
+      expect(error).toEqual(normalizeError(legacy, url));
     });
 
     it('should reject with NFError when fetch fails', async () => {

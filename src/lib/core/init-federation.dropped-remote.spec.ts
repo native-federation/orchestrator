@@ -22,6 +22,7 @@ describe('initFederation (a remote the manifest does not list)', () => {
   };
 
   const entry = (name: string, shared: Record<string, Shared>) => ({
+    $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
     exposes: [{ key: './x', outFileName: 'x.js' }],

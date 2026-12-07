@@ -529,6 +529,7 @@ export function toRemoteEntry(
       });
 
   return {
+    $version: 'v5',
     name,
     url: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
