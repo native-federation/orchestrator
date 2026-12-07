@@ -123,10 +123,27 @@ async function generateBundles() {
       sourcemap: true
     },
 
+    '@softarc/native-federation-orchestrator/v4': {
+      ...baseConfig,
+      entryPoints: ['src/lib/v4.index.ts'],
+      outfile: path.join(OUTPUT_PATHS.fesm2022, 'v4.mjs'),
+      bundle: true,
+      sourcemap: true
+    },
+
     '@softarc/native-federation-orchestrator/quickstart': {
       ...baseConfig,
       entryPoints: [path.join(PATHS.scripts, "quickstart.ts")],
       outfile: path.join(OUTPUT_PATHS.quickstart, `quickstart.mjs`),
+      bundle: true,
+      sourcemap: false,
+      minify: true
+    },
+
+    '@softarc/native-federation-orchestrator/quickstart-v4': {
+      ...baseConfig,
+      entryPoints: [path.join(PATHS.scripts, "quickstart-v4.ts")],
+      outfile: path.join(OUTPUT_PATHS.quickstart, `quickstart-v4.mjs`),
       bundle: true,
       sourcemap: false,
       minify: true
@@ -173,6 +190,10 @@ function generatePackageExports() {
         "default": "./quickstart.mjs"
       },
 
+      "./quickstart-v4.mjs": {
+        "default": "./quickstart-v4.mjs"
+      },
+
       "./init-registry.mjs": {
         "default": "./init-registry.mjs"
       },
@@ -205,6 +226,11 @@ function generatePackageExports() {
       "./module-federation": {
         "types": "./types/lib/module-federation.index.d.ts",
         "default": "./fesm2022/module-federation.mjs"
+      },
+
+      "./v4": {
+        "types": "./types/lib/v4.index.d.ts",
+        "default": "./fesm2022/v4.mjs"
       },
 
       "./node": {
@@ -346,10 +372,31 @@ async function setupDistDirectory() {
   return dirResults.every(Boolean);
 }
 
+const V4_DIR = 'src/lib/v4/';
+const V4_ENTRY = `${PACKAGE_NAME}/v4`;
+const MAY_BUNDLE_V4 = [V4_ENTRY, `${PACKAGE_NAME}/quickstart-v4`];
+
+function checkV4Boundary(metafiles) {
+  const errors = [];
+  for (const [name, { metafile, entryPoints }] of Object.entries(metafiles)) {
+    // The outputs' inputs, not metafile.inputs: a file tree-shaken away is in the graph but not the bundle.
+    const inputs = Object.values(metafile.outputs).flatMap(output => Object.keys(output.inputs));
+    for (const input of inputs) {
+      if (input.startsWith(V4_DIR) && !MAY_BUNDLE_V4.includes(name))
+        errors.push(`${name} bundles ${input}`);
+      if (name === V4_ENTRY && !input.startsWith(V4_DIR) && !entryPoints.includes(input))
+        errors.push(`${name} bundles ${input}, outside ${V4_DIR}`);
+    }
+  }
+  if (errors.length > 0) throw new Error(`v4 boundary:\n${errors.join('\n')}`);
+}
+
 async function runBuilds(configs) {
+  const metafiles = {};
   const buildPromises = Object.entries(configs).map(async ([name, config]) => {
     try {
       const result = await esbuild.build(config);
+      metafiles[name] = { metafile: result.metafile, entryPoints: config.entryPoints };
       
       if (result.metafile && config.outfile) {
         const { outputs } = result.metafile;
@@ -368,6 +415,7 @@ async function runBuilds(configs) {
   });
   
   const results = await Promise.all(buildPromises);
+  checkV4Boundary(metafiles);
   return results.every(Boolean);
 }
 
