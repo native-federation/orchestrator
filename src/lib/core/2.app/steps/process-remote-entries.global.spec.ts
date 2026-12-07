@@ -502,18 +502,6 @@ describe('createProcessRemoteEntries - global', () => {
   });
 
   describe('Storing build chunks', () => {
-    it('should not call sharedChunksRepo when remoteEntry has no chunks', async () => {
-      const remoteEntries = [
-        mockRemoteEntry_MFE1({
-          shared: [mockSharedInfo('dep-a', { version: undefined, requiredVersion: '~1.2.1' })],
-        }),
-      ];
-
-      await processRemoteEntries(remoteEntries);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).not.toHaveBeenCalled();
-    });
-
     it("should store a shared copy's chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
       const chunks = {

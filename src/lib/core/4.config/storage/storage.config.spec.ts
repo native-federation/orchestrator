@@ -206,26 +206,26 @@ describe('createStorageConfig: write failures', () => {
 
   it('keeps every later write in memory, so nothing re-stamps the cache', () => {
     const config = createFailing();
-    const chunks = config.storage<Record<string, unknown>>('shared-chunks', {});
+    const scoped = config.storage<Record<string, unknown>>('scoped-externals', {});
     failing.add('remotes');
     createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit();
     failing.clear();
 
-    chunks.set({ team: ['chunk.js'] });
+    scoped.set({ team: ['dep.js'] });
     createCacheState(config.storage).update({ version: ORCHESTRATOR_VERSION });
 
-    expect(raw()['shared-chunks']).toBeUndefined();
+    expect(raw()['scoped-externals']).toBeUndefined();
     expect(raw()['cache-state']).toBeNull();
-    expect(chunks.get()).toEqual({ team: ['chunk.js'] });
+    expect(scoped.get()).toEqual({ team: ['dep.js'] });
     expect(createCacheState(config.storage).read().version).toBe(ORCHESTRATOR_VERSION);
     coldInit(create());
   });
 
   it('warns once, at the commit step, with the key and the error', () => {
     const config = createFailing();
-    failing.add('remotes').add('shared-chunks');
+    failing.add('remotes').add('scoped-externals');
     createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit();
-    config.storage('shared-chunks', {}).set({});
+    config.storage('scoped-externals', {}).set({});
 
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn).toHaveBeenCalledWith(

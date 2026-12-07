@@ -303,7 +303,6 @@ describe('createGetRemoteEntries', () => {
       expect(vi.mocked(adapters.scopedExternalsRepo.remove).mock.calls.map(([n]) => n)).toEqual(
         names
       );
-      expect(vi.mocked(adapters.sharedChunksRepo.remove).mock.calls.map(([n]) => n)).toEqual(names);
       if (names.length === 0)
         expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
       else
@@ -385,7 +384,6 @@ describe('createGetRemoteEntries', () => {
       expect(adapters.remoteInfoRepo.commit).not.toHaveBeenCalled();
       expect(adapters.scopedExternalsRepo.commit).not.toHaveBeenCalled();
       expect(adapters.sharedExternalsRepo.commit).not.toHaveBeenCalled();
-      expect(adapters.sharedChunksRepo.commit).not.toHaveBeenCalled();
     });
   });
 

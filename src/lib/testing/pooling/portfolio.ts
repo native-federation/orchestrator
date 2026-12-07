@@ -20,7 +20,6 @@ import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/sha
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
@@ -136,11 +135,9 @@ export const portfolio = (
     if (realRepositories) {
       adapters.remoteInfoRepo = createRemoteInfoRepository(storageConfig);
       adapters.scopedExternalsRepo = createScopedExternalsRepository(storageConfig);
-      adapters.sharedChunksRepo = createChunkRepository(storageConfig);
     } else {
       adapters.remoteInfoRepo.getAll = vi.fn(() => ({}));
       adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
-      adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
       adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
         name in scopeUrls
           ? Optional.of({ scopeUrl: scopeUrls[name]!, exposes: [] } as RemoteInfo)
@@ -368,7 +365,6 @@ export const portfolio = (
     adapters.remoteInfoRepo.commit();
     adapters.scopedExternalsRepo.commit();
     adapters.sharedExternalsRepo.commit();
-    adapters.sharedChunksRepo.commit();
     ({ config, adapters, drivers } = wire(clearStorage));
     writes = 0;
     page = undefined;

@@ -620,16 +620,6 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
   });
 
   describe('Storing bundles chunks', () => {
-    it('should not call sharedChunksRepo when remoteEntry has no chunks', async () => {
-      const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [],
-      });
-
-      await updateCache(remoteEntry);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).not.toHaveBeenCalled();
-    });
-
     it("should store a shared copy's chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
       const chunks = {

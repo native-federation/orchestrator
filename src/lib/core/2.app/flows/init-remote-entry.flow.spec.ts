@@ -1,7 +1,6 @@
 import { createInitRemoteEntryFlow } from './init-remote-entry.flow';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createFederationResult } from 'lib/core/5.di/federation-result.factory';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
 import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
@@ -109,7 +108,6 @@ describe('init-remote-entry flow: a failed load', () => {
       remoteInfoRepo: createRemoteInfoRepository(storage),
       scopedExternalsRepo: createScopedExternalsRepository(storage),
       sharedExternalsRepo: createSharedExternalsRepository(storage),
-      sharedChunksRepo: createChunkRepository(storage),
       versionCheck: createVersionCheck(),
     };
     served = {};
@@ -142,7 +140,6 @@ describe('init-remote-entry flow: a failed load', () => {
       shared: adapters.sharedExternalsRepo.getFromScope(undefined),
       remotes: adapters.remoteInfoRepo.getAll(),
       scoped: adapters.scopedExternalsRepo.getAll(),
-      chunks: ['r0', 'r1'].map(r => adapters.sharedChunksRepo.tryGet(r, 'browser-shared').get()),
     });
   const stored = () => structuredClone(storageRef);
 
@@ -359,7 +356,6 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
       remoteInfoRepo: createRemoteInfoRepository(storage),
       scopedExternalsRepo: createScopedExternalsRepository(storage),
       sharedExternalsRepo: createSharedExternalsRepository(storage),
-      sharedChunksRepo: createChunkRepository(storage),
       versionCheck: createVersionCheck(),
     };
     served = {};

@@ -22,10 +22,7 @@ export type RemoveCachedRemoteEntries = (remoteNames: ReadonlySet<RemoteName>) =
 // Kept out of `storeRemoteEntry`: `removeFromAllScopes` traverses the whole shared-externals graph, so each
 // caller evicts its whole set at once.
 export function createRemoveCachedRemoteEntries(
-  ports: Pick<
-    DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'sharedChunksRepo'
-  >
+  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): RemoveCachedRemoteEntries {
   return remoteNames => {
     if (remoteNames.size === 0) return;
@@ -33,7 +30,6 @@ export function createRemoveCachedRemoteEntries(
     for (const remoteName of remoteNames) {
       ports.remoteInfoRepo.remove(remoteName);
       ports.scopedExternalsRepo.remove(remoteName);
-      ports.sharedChunksRepo.remove(remoteName);
     }
     ports.sharedExternalsRepo.removeFromAllScopes(remoteNames);
   };
@@ -61,11 +57,7 @@ export function createStoreRemoteEntry(
   config: LoggingConfig & ModeConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'versionCheck'
+    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'versionCheck'
   >,
   logStep: number
 ): StoreRemoteEntry {

@@ -3,7 +3,6 @@ import { createDetermineSharedExternals } from './determine-shared-externals';
 import { createGenerateImportMap } from './generate-import-map';
 import { createUpdateCache } from './update-cache';
 import { createConvertToImportMap } from './convert-to-import-map';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
 import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
@@ -59,7 +58,6 @@ function setup() {
     remoteInfoRepo: createRemoteInfoRepository(storage),
     scopedExternalsRepo: createScopedExternalsRepository(storage),
     sharedExternalsRepo: createSharedExternalsRepository(storage),
-    sharedChunksRepo: createChunkRepository(storage),
     versionCheck: createVersionCheck(),
   } as unknown as DrivingContract;
   const config = mockConfig();

@@ -54,11 +54,7 @@ export function createUpdateCache(
   config: LoggingConfig & ModeConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'sharedExternalsRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'versionCheck'
+    'remoteInfoRepo' | 'sharedExternalsRepo' | 'scopedExternalsRepo' | 'versionCheck'
   >
 ): ForUpdatingCache {
   const storeRemoteEntry = createStoreRemoteEntry(config, ports, 8);

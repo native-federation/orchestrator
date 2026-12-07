@@ -23,10 +23,7 @@ import { NFError } from 'lib/core/native-federation.error';
 
 export function createGenerateImportMap(
   config: LoggingConfig & ModeConfig,
-  ports: Pick<
-    DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedChunksRepo' | 'sharedExternalsRepo'
-  >
+  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): ForGeneratingImportMap {
   /**
    * Step 4: Generate an importMap from the cached remoteEntries

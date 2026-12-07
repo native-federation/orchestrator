@@ -23,7 +23,6 @@ export function createGetRemoteEntries(
     | 'remoteInfoRepo'
     | 'scopedExternalsRepo'
     | 'sharedExternalsRepo'
-    | 'sharedChunksRepo'
     | 'sse'
   >
 ): ForGettingRemoteEntries {

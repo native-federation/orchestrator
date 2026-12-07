@@ -41,7 +41,7 @@ describe('publishStorageInfo', () => {
           version,
           type: 'localStorage',
           namespace: '__custom__',
-          keys: ['remotes', 'shared-externals', 'scoped-externals', 'shared-chunks', 'cache-state'],
+          keys: ['remotes', 'shared-externals', 'scoped-externals', 'cache-state'],
           get: expect.any(Function),
         },
       },
@@ -106,13 +106,7 @@ describe('publishStorageInfo', () => {
 
     const info = globalThis.__NF_ORCHESTRATOR__!.storage['ns']!;
     expect(info).not.toHaveProperty('get');
-    expect(info.keys).toEqual([
-      'remotes',
-      'shared-externals',
-      'scoped-externals',
-      'shared-chunks',
-      'cache-state',
-    ]);
+    expect(info.keys).toEqual(['remotes', 'shared-externals', 'scoped-externals', 'cache-state']);
   });
 
   it('is frozen all the way down', () => {

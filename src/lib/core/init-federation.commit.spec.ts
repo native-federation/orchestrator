@@ -60,11 +60,23 @@ describe('initFederation (storage commits)', () => {
     ]);
   });
 
-  it('should not write a storage key for a repository that stayed empty', async () => {
-    await init('empty');
+  // 4.x stored shared chunks under their own key; v5 keeps them on their owners and leaves that key alone, an
+  // orphan the page neither purges nor touches (docs/config.md, storage keys).
+  it('should never read, write or remove a pre-seeded `shared-chunks` value', async () => {
+    const orphan = JSON.stringify({ 'team/mfe1': { 'browser-shared': ['chunk-A.js'] } });
+    sessionStorage.setItem('orphan.shared-chunks', orphan);
+    setItem.mockClear();
+    const getItem = vi.spyOn(Storage.prototype, 'getItem');
+    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
 
-    expect(setItem).not.toHaveBeenCalledWith('empty.shared-chunks', expect.anything());
-    expect(sessionStorage.getItem('empty.shared-chunks')).toBeNull();
+    await init('orphan');
+
+    const touched = [...getItem.mock.calls, ...setItem.mock.calls, ...removeItem.mock.calls].map(
+      ([key]) => key
+    );
+    expect(touched).toContain('orphan.remotes');
+    expect(touched).not.toContain('orphan.shared-chunks');
+    expect(sessionStorage.getItem('orphan.shared-chunks')).toBe(orphan);
   });
 
   it('should not write to storage on a warm init', async () => {

@@ -11,10 +11,7 @@ export type CollectEagerPreloads = (importMap: ImportMap) => string[];
 type Copy = Pick<ScopedVersion, 'preload' | 'chunks' | 'entries'>;
 
 export function createCollectEagerPreloads(
-  ports: Pick<
-    DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'sharedChunksRepo'
-  >
+  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): CollectEagerPreloads {
   return importMap => eagerPreloadUrls(importMap, candidates());
 

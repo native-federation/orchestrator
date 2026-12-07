@@ -122,7 +122,7 @@ describe('stored shape', () => {
       scopedVersion: keysOf(scoped),
       cacheState: keysOf([storage['cache-state'] as object]),
     }).toEqual({
-      storage: ['cache-state', 'remotes', 'scoped-externals', 'shared-chunks', 'shared-externals'],
+      storage: ['cache-state', 'remotes', 'scoped-externals', 'shared-externals'],
       sharedExternal: ['dirty', 'poolName', 'poolWinner', 'servingBuild', 'versions'],
       sharedVersion: ['action', 'host', 'remotes', 'tag'],
       sharedVersionMeta: [

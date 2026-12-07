@@ -32,7 +32,7 @@ describe('createGenerateImportMap (integrity)', () => {
   let generateImportMap: ForGeneratingImportMap;
   let adapters: Pick<
     DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'sharedChunksRepo'
+    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'
   >;
   let config: LoggingConfig & ModeConfig;
 
@@ -52,7 +52,6 @@ describe('createGenerateImportMap (integrity)', () => {
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => []);
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
     adapters.remoteInfoRepo.tryGet = vi.fn(() => Optional.empty<RemoteInfo>());
 
     generateImportMap = createGenerateImportMap(config, adapters);

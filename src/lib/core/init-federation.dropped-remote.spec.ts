@@ -74,7 +74,7 @@ describe('initFederation (a remote the manifest does not list)', () => {
   // Every storage key but `cache-state`, whose marks record what this page decided, not what it holds.
   const records = (namespace: string) =>
     Object.fromEntries(
-      ['remotes', 'shared-externals', 'scoped-externals', 'shared-chunks'].map(key => [
+      ['remotes', 'shared-externals', 'scoped-externals'].map(key => [
         key,
         JSON.parse(sessionStorage.getItem(`${namespace}.${key}`) ?? 'null'),
       ])

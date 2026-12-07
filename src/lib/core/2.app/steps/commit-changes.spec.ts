@@ -26,7 +26,6 @@ describe('createCommitChanges', () => {
     expect(adapters.remoteInfoRepo.commit).toHaveBeenCalled();
     expect(adapters.scopedExternalsRepo.commit).toHaveBeenCalled();
     expect(adapters.sharedExternalsRepo.commit).toHaveBeenCalled();
-    expect(adapters.sharedChunksRepo.commit).toHaveBeenCalled();
   });
 
   it('should append the importmap to the browser by default', async () => {
