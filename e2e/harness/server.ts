@@ -1,9 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { ChunkMap, RemoteEntry } from 'lib/core/1.domain';
 import { checkV5Entry } from 'lib/testing/v5-entry';
-import { entrypointsOf, isChunkRecord, peersOf } from './portfolio';
+import { entrypointsOf, isChunkRecord, peersOf, recordedDocumentOf } from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -110,6 +111,21 @@ const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
   );
 };
 
+// A recorded entry's hashes are of placeholder content, so the browser would refuse the generated files.
+const withServedIntegrity = (document: Record<string, unknown>, files: Site) => {
+  const integrity = document['integrity'] as Record<string, string> | undefined;
+  if (!integrity) return document;
+  const hashOf = (file: string) => {
+    const served = files.get(`/${file}`);
+    if (!served) throw new Error(`integrity lists ${file}, which the entry never serves`);
+    return `sha384-${createHash('sha384').update(served.file.body).digest('base64')}`;
+  };
+  return {
+    ...document,
+    integrity: Object.fromEntries(Object.keys(integrity).map(file => [file, hashOf(file)])),
+  };
+};
+
 const pathOf = (url: string) => new URL(url).pathname;
 const hostOf = (url: string) => new URL(url).host;
 
@@ -129,10 +145,6 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     const problems = checkV5Entry(JSON.parse(body));
     if (problems.length > 0)
       throw new Error(`${entry.url} is not a v5 remoteEntry:\n${problems.join('\n')}`);
-    files.set(pathOf(entry.url), {
-      kind: 'entry',
-      file: { type: 'application/json', body },
-    });
 
     for (const shared of entry.shared) {
       // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
@@ -172,6 +184,14 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
           `export const __chunk = true;\nexport const __id = ${JSON.stringify(`${host}|${chunk}`)};\n`
         ),
       });
+
+    files.set(pathOf(entry.url), {
+      kind: 'entry',
+      file: {
+        type: 'application/json',
+        body: JSON.stringify(withServedIntegrity(recordedDocumentOf(entry) ?? document, files)),
+      },
+    });
   }
 
   return {
@@ -192,7 +212,7 @@ export type Harness = {
   close: () => Promise<void>;
 };
 
-export const startServer = async (boot: string): Promise<Harness> => {
+export const startServer = async (boot: string, quickstartV4: string): Promise<Harness> => {
   const shims = readFileSync(SHIMS, 'utf8');
   let portfolio = EMPTY;
   const requests: Request[] = [];
@@ -210,6 +230,16 @@ export const startServer = async (boot: string): Promise<Harness> => {
       `<script src="/nfo-e2e.js"></script></head><body></body></html>`,
   });
 
+  // The page a quickstart-v4.mjs user writes, plus a registry stub that records what is registered.
+  const quickstartPage = () => ({
+    type: 'text/html',
+    body:
+      `<!doctype html><html><head><meta charset="utf-8"><title>nfo e2e quickstart-v4</title>` +
+      `<script type="application/json" id="mfe-manifest">${JSON.stringify(portfolio.manifest)}</script>` +
+      `<script>globalThis.__NF_REGISTRY__ = { register: name => (globalThis.__registered ??= []).push(name) };</script>` +
+      `<script type="module" src="/quickstart-v4.mjs"></script></head><body></body></html>`,
+  });
+
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? PAGE_HOST}`);
     const host = url.host;
@@ -222,6 +252,9 @@ export const startServer = async (boot: string): Promise<Harness> => {
     };
 
     if (host === PAGE_HOST) {
+      if (url.pathname === '/' && url.searchParams.get('quickstart') === 'v4')
+        return send(quickstartPage(), 'page');
+      if (url.pathname === '/quickstart-v4.mjs') return send(js(quickstartV4), 'page');
       if (url.pathname === '/')
         return send(
           page(url.searchParams.get('shim') === '1', url.searchParams.get('overrides') !== '0'),

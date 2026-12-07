@@ -91,6 +91,15 @@ each preloaded file is downloaded once, never twice, and a file of a copy the ma
 downloaded. Runs on native import maps and in es-module-shims shim mode, plus, on native import maps only, a
 module's lazy chunk imported at runtime and the case of an eager preload followed by a later import map.
 
+## `legacy/` — remotes built with Native Federation 4
+
+Uses the harness. A fleet of `mfe1`, `mfe2` and `legacy/v410` from [`fixtures/`](fixtures/README.md), served in
+the core 4.x shape they were recorded in, plus a harness-emitted v5 remote, booted with
+`convertLegacyRemoteEntryFn`, so `convertV4RemoteEntry` runs in the page. Every exposed module loads, the v5
+remote's lazy chunk is imported, and each chunk and preloaded file is downloaded once. Runs on native import
+maps and in es-module-shims shim mode, and once through `src/scripts/quickstart-v4.ts`, which must register
+`orch.init-ready`.
+
 ## `sse/` — the build-notification stream
 
 A second, self-contained group. It exercises `createSSEHandler` rather than `initFederation`, so it
