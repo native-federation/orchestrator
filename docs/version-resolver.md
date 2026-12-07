@@ -24,6 +24,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
 
 ```json
 {
+  "$version": "v5",
   "name": "team/mfe1",
   "exposes": [
     {
@@ -34,7 +35,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
   "shared": [
     {
       "packageName": "dep-a",
-      "outFileName": "dependency-a.js",
+      "entries": { "dep-a": "dependency-a.js" },
       "requiredVersion": "~2.1.0",
       "singleton": false,
       "strictVersion": true,
@@ -42,18 +43,16 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
     },
     {
       "packageName": "dep-b",
-      "outFileName": "dependency-b.js",
+      "entries": { "dep-b": "dependency-b.js" },
       "requiredVersion": "~2.1.0",
       "singleton": true,
       "strictVersion": true,
       "version": "2.1.2",
-      "bundle": "browser-dep-b"
+      "chunks": {
+        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
+      }
     }
-  ],
-  "chunks": {
-    "browser-dep-b": ["chunk-ABCD1234.js"],
-    "mapping-or-exposed": []
-  }
+  ]
 }
 ```
 
@@ -63,7 +62,7 @@ These properties are very important for the orchestrator, here is what they mean
 - **singleton:** Should the orchestrator share this external with other remotes or use it only for this remote?
 - **strictVersion:** Does the remote accept versions of this external that are outside of the accepted range (requiredVersion).
 - **version:** The version of the external.
-- **bundle:** (Optional) name of the internal chunk bundle this external belongs to, resolved via the `chunks` map on the same remoteEntry. See [Shared Chunks](./architecture.md#shared-chunks) for details.
+- **chunks:** (Optional) the internal chunks this external's files import, mapped in the scope of the remote that built them. See [Owner chunks](./architecture.md#owner-chunks) for details.
 
 ## Understanding Import Maps
 
@@ -232,9 +231,7 @@ The resolver treats the whole `entries` map as one shared external: version nego
 package, and every specifier in `entries` follows the winning version's placement — scoped, shareScope,
 global, or the skip/override redirect. When a shared version wins, its serving build's `entries` publish, so
 every secondary entrypoint that build ships resolves to the same build as its primary (see
-[Copies of one version](#copies-of-one-version) for the version's other copies). (Older/flat remote
-builds emit one `SharedInfo` per specifier; set [`feature.convertFlatSharedInfo`](./config.md#modeConfig) to
-group them at runtime.)
+[Copies of one version](#copies-of-one-version) for the version's other copies).
 
 #### The basis of a version
 
@@ -1791,8 +1788,7 @@ When a remote is marked for override by the orchestrator (`override: true`), the
 ```mermaid
 flowchart TD
     A[Remote marked as override] --> B[Remove from RemoteInfo cache]
-    B --> B2[Remove from SharedChunks cache]
-    B2 --> C[Remove from ScopedExternals cache]
+    B --> C[Remove from ScopedExternals cache]
     C --> D[Remove from SharedExternals cache (all scopes)]
     D --> E[Add new RemoteInfo to cache]
     E --> F[Process new externals normally]
@@ -1802,9 +1798,9 @@ flowchart TD
     G -->|singleton: false| I[Add to ScopedExternals]
 ```
 
-Each of those is a whole-remote removal, never a merge with what the replacement declares — a build that
-stops chunking a bundle omits the key rather than sending an empty list, so a per-bundle replace would
-leave the old chunk files mapped.
+Each of those is a whole-remote removal, never a merge with what the replacement declares. An owner's chunks are
+stored on its copy or module, so they go with it, and the replacement's maps are stored as received: no chunk file
+of the old build stays mapped.
 
 Removing the host's copy also clears `SharedVersion.host`. On a flagged version `remotes[0]` is the host's
 copy, which is both what the import map publishes and what gives the version precedence; leaving the flag

@@ -45,7 +45,7 @@ declared, the static import throws and the test fails.
   import-map scope matching. The generated externals record themselves in `globalThis.__nfCopies` on
   evaluation, which is how copy counts are measured rather than inferred.
 - **`boot.ts`** — runs in the page, bundled by esbuild straight from `src/lib`. Exposes `init` and
-  `initRemoteEntry`, plus readers and actions (`maps`, `load`, `resolve`, `preload`, `links`, `copies`,
+  `initRemoteEntry`, plus readers and actions (`maps`, `load`, `lazy`, `resolve`, `preload`, `links`, `copies`,
   `storage`, `session`) on `window.__nfe2e`. Loaded as a
   **classic** script on purpose: a `type="module"` boot would itself be a module load, and a native
   import map has to be installed before the first one.
@@ -88,8 +88,8 @@ which shape the build emitted them in.
 
 Uses the harness. It checks what the library hands `preloadInDOM` against what the browser then requests:
 each preloaded file is downloaded once, never twice, and a file of a copy the map does not serve is never
-downloaded. Runs on native import maps and in es-module-shims shim mode, plus the case of an eager preload
-followed by a later import map.
+downloaded. Runs on native import maps and in es-module-shims shim mode, plus, on native import maps only, a
+module's lazy chunk imported at runtime and the case of an eager preload followed by a later import map.
 
 ## `sse/` — the build-notification stream
 
