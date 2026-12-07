@@ -72,6 +72,26 @@ describe('convertV4RemoteEntry', () => {
     ]);
   });
 
+  it("keeps the first flat record's `dev` on its group, outside the grouping key", () => {
+    // As densifyExternals: `dev` differs per entrypoint, so it neither splits the group nor is merged.
+    const out = convert({
+      name: 'r',
+      exposes: [],
+      shared: [
+        flat('@a/core', 'a_core.js', { dev: { entryPoint: 'src/a/core.ts' } }),
+        flat('@a/core/http', 'a_core_http.js', { dev: { entryPoint: 'src/a/http.ts' } }),
+      ],
+    });
+
+    expect(out.shared).toEqual([
+      dense(
+        '@a/core',
+        { '@a/core': 'a_core.js', '@a/core/http': 'a_core_http.js' },
+        { dev: { entryPoint: 'src/a/core.ts' } }
+      ),
+    ]);
+  });
+
   it('passes <=4.9 dense shared records through', () => {
     const records = [
       dense('@a/core', { '@a/core': 'a_core.js' }, { pool: 'a', shareScope: 'team' }),
