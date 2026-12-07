@@ -17,22 +17,20 @@ import {
   mockExposedModuleA,
   mockExposedModuleB,
 } from 'lib/testing/domain/remote-entry/exposes-info.mock';
-import { mockChunkRepository } from 'lib/testing/adapters/chunk.repository.mock';
-import { Optional } from 'lib/utils/optional';
-import { DrivingContract } from 'lib/core/2.app/driving-ports/driving.contract';
+import type { ChunkMap } from 'lib/core/1.domain';
+
+// Not core's default prefix: chunk keys are read verbatim from the owner's map.
+const chunk = (name: string, initial = true): ChunkMap => ({
+  [`@mfe2-chunk/${name}`]: { file: `${name}.js`, ...(initial && { initial: true as const }) },
+});
 
 describe('createConvertToImportMap', () => {
   let convertToImportMap: ForConvertingToImportMap;
   let config: ConfigContract;
-  let ports: Pick<DrivingContract, 'sharedChunksRepo'>;
 
   beforeEach(() => {
     config = mockConfig();
-    ports = {
-      sharedChunksRepo: mockChunkRepository(),
-    };
-
-    convertToImportMap = createConvertToImportMap(config, ports);
+    convertToImportMap = createConvertToImportMap(config);
   });
 
   describe('Remote Entry Exposes', () => {
@@ -49,32 +47,8 @@ describe('createConvertToImportMap', () => {
       });
     });
 
-    it('should handle a missing shared property', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({ shared: undefined });
-      const actions: SharedInfoActions = {};
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-      expect(importMap).toEqual({
-        imports: {
-          'team/mfe2/./wc-comp-b': mockScopeUrl_MFE2({ file: 'component-b.js' }),
-          'team/mfe2/./wc-comp-c': mockScopeUrl_MFE2({ file: 'component-c.js' }),
-        },
-      });
-    });
-
     it('should handle empty exposes array', async () => {
       const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({ shared: [], exposes: [] });
-
-      const actions: SharedInfoActions = {};
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-      expect(importMap).toEqual({
-        imports: {},
-      });
-    });
-
-    it('should handle missing exposes property', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({ shared: [], exposes: undefined });
 
       const actions: SharedInfoActions = {};
 
@@ -479,165 +453,121 @@ describe('createConvertToImportMap', () => {
   });
 
   describe('Chunk Imports', () => {
-    it('should not add chunk imports when no bundles are present', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoA.v2_1_2()],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-
+    const scope = () => importMapScope;
+    let importMapScope: Record<string, string> | undefined;
+    const convert = async (remoteEntry: RemoteEntry, actions: SharedInfoActions) => {
       const importMap = await convertToImportMap({ entry: remoteEntry, actions });
+      importMapScope = importMap.scopes?.[mockScopeUrl_MFE2()];
+      return importMap;
+    };
 
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/utils-chunk']).toBeUndefined();
+    it('should not add chunk imports when no record owns chunks', async () => {
+      const importMap = await convert(
+        mockRemoteEntry_MFE2({ exposes: [], shared: [mockSharedInfoA.v2_1_2()] }),
+        { 'dep-a': { action: 'share' } }
+      );
+
+      expect(importMap.scopes).toBeUndefined();
     });
 
-    it('should add chunk imports for shared externals with bundle', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-        if (remote === 'team/mfe2' && bundle === 'shared') {
-          return Optional.of(['shared-chunk.js', 'utils-chunk.js']);
-        }
-        return Optional.empty<string[]>();
-      });
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'shared');
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/shared-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'shared-chunk.js' })
+    it("should map a shared external's own chunks under the remote's scope", async () => {
+      const importMap = await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [mockSharedInfoA.v2_1_2({ chunks: { ...chunk('shared'), ...chunk('utils') } })],
+        }),
+        { 'dep-a': { action: 'share' } }
       );
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/utils-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'utils-chunk.js' })
-      );
+
+      expect(scope()).toEqual({
+        '@mfe2-chunk/shared': mockScopeUrl_MFE2({ file: 'shared.js' }),
+        '@mfe2-chunk/utils': mockScopeUrl_MFE2({ file: 'utils.js' }),
+      });
+      expect(Object.keys(importMap.imports)).toEqual(['dep-a']);
     });
 
-    it('should add chunk imports for multiple bundles from same remote', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [
-          mockSharedInfoA.v2_1_2({ bundle: 'shared' }),
-          mockSharedInfoB.v2_1_2({ bundle: 'vendor' }),
-        ],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-        'dep-b': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-        if (remote === 'team/mfe2' && bundle === 'shared') {
-          return Optional.of(['shared-chunk.js']);
-        }
-        if (remote === 'team/mfe2' && bundle === 'vendor') {
-          return Optional.of(['vendor-chunk.js']);
-        }
-        return Optional.empty<string[]>();
-      });
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'shared');
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'vendor');
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/shared-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'shared-chunk.js' })
+    it('should map the chunks of every record, each under its owner scope', async () => {
+      await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [
+            mockSharedInfoA.v2_1_2({ chunks: chunk('shared') }),
+            mockSharedInfoB.v2_1_2({ chunks: chunk('vendor') }),
+          ],
+        }),
+        { 'dep-a': { action: 'share' }, 'dep-b': { action: 'share' } }
       );
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/vendor-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'vendor-chunk.js' })
-      );
+
+      expect(scope()).toEqual({
+        '@mfe2-chunk/shared': mockScopeUrl_MFE2({ file: 'shared.js' }),
+        '@mfe2-chunk/vendor': mockScopeUrl_MFE2({ file: 'vendor.js' }),
+      });
     });
 
-    it('should add chunk imports for non-singleton externals with bundle', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoE.v1_2_3({ bundle: 'scoped' })],
-      });
-      const actions: SharedInfoActions = {};
-      ports.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-        if (remote === 'team/mfe2' && bundle === 'scoped') {
-          return Optional.of(['scoped-chunk.js']);
-        }
-        return Optional.empty<string[]>();
-      });
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'scoped');
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/scoped-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'scoped-chunk.js' })
+    it('should map the chunks of a non-singleton external', async () => {
+      await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [mockSharedInfoE.v1_2_3({ chunks: chunk('scoped') })],
+        }),
+        {}
       );
+
+      expect(scope()).toMatchObject({
+        '@mfe2-chunk/scoped': mockScopeUrl_MFE2({ file: 'scoped.js' }),
+      });
     });
 
-    it('should handle chunks with .mjs extension', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.of(['shared-chunk.mjs']));
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(importMap.scopes?.[mockScopeUrl_MFE2()]?.['@nf-internal/shared-chunk']).toBe(
-        mockScopeUrl_MFE2({ file: 'shared-chunk.mjs' })
+    // The import prefix is per build, so the key is the map's own, never derived from the file.
+    it('should read the chunk key verbatim, whatever the file is called', async () => {
+      await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [
+            mockSharedInfoA.v2_1_2({ chunks: { '@custom/any-name': { file: 'other.mjs' } } }),
+          ],
+        }),
+        { 'dep-a': { action: 'share' } }
       );
+
+      expect(scope()).toEqual({ '@custom/any-name': mockScopeUrl_MFE2({ file: 'other.mjs' }) });
     });
 
-    it('should handle empty chunk array from repository', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.of([]));
+    it('should create no scope for an empty chunk map', async () => {
+      const importMap = await convert(
+        mockRemoteEntry_MFE2({ exposes: [], shared: [mockSharedInfoA.v2_1_2({ chunks: {} })] }),
+        { 'dep-a': { action: 'share' } }
+      );
 
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'shared');
-      expect(
-        Object.keys(importMap.imports).filter(k => k.startsWith('@nf-internal/'))
-      ).toHaveLength(0);
+      expect(importMap.scopes).toBeUndefined();
     });
 
-    it('should handle when repository returns empty Optional', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [],
-        shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
+    // A lazy row is imported by the owner's own code at runtime, so the map needs it as much as an initial one.
+    it('should map lazy rows as well as initial ones', async () => {
+      await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [
+            mockSharedInfoA.v2_1_2({ chunks: { ...chunk('eager'), ...chunk('lazy', false) } }),
+          ],
+        }),
+        { 'dep-a': { action: 'share' } }
+      );
+
+      expect(scope()).toEqual({
+        '@mfe2-chunk/eager': mockScopeUrl_MFE2({ file: 'eager.js' }),
+        '@mfe2-chunk/lazy': mockScopeUrl_MFE2({ file: 'lazy.js' }),
       });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
-
-      expect(ports.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe2', 'shared');
-      expect(
-        Object.keys(importMap.imports).filter(k => k.startsWith('@nf-internal/'))
-      ).toHaveLength(0);
     });
 
     it('should add chunk imports alongside exposes and shared externals', async () => {
-      const remoteEntry: RemoteEntry = mockRemoteEntry_MFE2({
-        exposes: [mockExposedModuleA()],
-        shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
-      });
-      const actions: SharedInfoActions = {
-        'dep-a': { action: 'share' },
-      };
-      ports.sharedChunksRepo.tryGet = vi.fn(() => Optional.of(['shared-chunk.js']));
-
-      const importMap = await convertToImportMap({ entry: remoteEntry, actions });
+      const importMap = await convert(
+        mockRemoteEntry_MFE2({
+          exposes: [{ ...mockExposedModuleA(), chunks: chunk('exposed') }],
+          shared: [mockSharedInfoA.v2_1_2({ chunks: chunk('shared') })],
+        }),
+        { 'dep-a': { action: 'share' } }
+      );
 
       expect(importMap).toEqual({
         imports: {
@@ -646,7 +576,8 @@ describe('createConvertToImportMap', () => {
         },
         scopes: {
           [mockScopeUrl_MFE2()]: {
-            '@nf-internal/shared-chunk': mockScopeUrl_MFE2({ file: 'shared-chunk.js' }),
+            '@mfe2-chunk/shared': mockScopeUrl_MFE2({ file: 'shared.js' }),
+            '@mfe2-chunk/exposed': mockScopeUrl_MFE2({ file: 'exposed.js' }),
           },
         },
       });

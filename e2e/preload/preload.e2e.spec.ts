@@ -1,7 +1,6 @@
 import { test, expect, type Federation } from '../harness/federation';
-import { dep, remote, withChunks, SCOPE, EXPOSED } from '../harness/portfolio';
+import { chunkImport, dep, remote, SCOPE, EXPOSED } from '../harness/portfolio';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
-import { toChunkImport } from '@softarc/native-federation/domain';
 
 /**
  * Preloading in a real browser: what the library hands `preloadInDOM`, checked against what the browser then
@@ -10,7 +9,7 @@ import { toChunkImport } from '@softarc/native-federation/domain';
  * of a copy the map does not serve is never downloaded at all.
  */
 
-// An exposed module importing chunks of its own, as core 4.10 lists them in `exposes[].chunks`: the static
+// An exposed module importing chunks of its own, as its build lists them in `exposes[].chunks`: the static
 // ones as `initial` rows, the `lazy` ones without, which the module never imports here.
 const withExposedChunks = (
   entry: RemoteEntry,
@@ -18,13 +17,13 @@ const withExposedChunks = (
   lazy: string[] = []
 ): RemoteEntry => {
   const map = Object.fromEntries([
-    ...lazy.map(file => [toChunkImport(file), { file }]),
-    ...chunks.map(file => [toChunkImport(file), { file, initial: true as const }]),
+    ...lazy.map(file => [chunkImport(file), { file }]),
+    ...chunks.map(file => [chunkImport(file), { file, initial: true as const }]),
   ]);
   return { ...entry, exposes: entry.exposes.map(exposed => ({ ...exposed, chunks: map })) };
 };
 
-// A shared copy that opted into preloading; it brings every chunk of its bundle (see `withChunks`).
+// A shared copy that opted into preloading; it brings the `initial` rows of its own `chunks`.
 const preloaded = (shared: DenseSharedInfo): DenseSharedInfo =>
   Object.assign(shared, { preload: true as const });
 
@@ -107,11 +106,11 @@ for (const shim of [false, true]) {
 
     // mfe2 ships the newer copy, so its files serve both remotes and mfe1's never reach the map.
     test('preloads the served copy that opted in, after its map', async ({ nf }) => {
-      const lib = preloaded(dep('lib', '1.1.0', { bundle: 'lib' }));
+      const lib = preloaded(dep('lib', '1.1.0', { chunks: ['lib-chunk.js'] }));
       await nf.init(
         [
           remote('team/mfe1', SCOPE.mfe1, [dep('lib', '1.0.0', { req: '^1.0.0' })]),
-          withChunks(remote('team/mfe2', SCOPE.mfe2, [lib]), { lib: ['lib-chunk.js'] }),
+          remote('team/mfe2', SCOPE.mfe2, [lib]),
         ],
         { shim }
       );
@@ -127,10 +126,10 @@ for (const shim of [false, true]) {
     });
 
     test('ignores the flag on a copy that lost version resolution', async ({ nf }) => {
-      const lost = preloaded(dep('lib', '1.0.0', { req: '^1.0.0', bundle: 'lib' }));
+      const lost = preloaded(dep('lib', '1.0.0', { req: '^1.0.0', chunks: ['lib-chunk.js'] }));
       await nf.init(
         [
-          withChunks(remote('team/mfe1', SCOPE.mfe1, [lost]), { lib: ['lib-chunk.js'] }),
+          remote('team/mfe1', SCOPE.mfe1, [lost]),
           remote('team/mfe2', SCOPE.mfe2, [dep('lib', '1.1.0')]),
         ],
         { shim }

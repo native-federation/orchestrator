@@ -140,7 +140,7 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
       ));
 
   // Scenario F, which the drawn portfolios reach only at a deeper scale: two builds declare one sibling each of
-  // a pool, so the map serves them from two builds, and a flat build of both loads at one tag.
+  // a pool, so the map serves them from two builds, and a build of both under their npm name loads at one tag.
   const siblingsSplitByALoad = (shareScope?: string): [PortfolioSpec, RemoteSpec[]] => {
     const pool = (members: RemotePoolSpec['members']): RemotePoolSpec => ({
       major: 0,
@@ -164,11 +164,11 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
         ...(shareScope && { shareScope }),
         remotes: [declared(['root', 'root', null]), declared(['root', null, 'root'])],
       },
-      [{ ...declared(['root', 'root', 'root']), dense: false, flat: true }],
+      [{ ...declared(['root', 'root', 'root']), dense: false }],
     ];
   };
 
-  // 101 with flat and dense builds in one pool: a specifier can be an entry of the loaded remote's package
+  // 101 with declared and undeclared builds in one pool: a specifier can be an entry of the loaded remote's package
   // and a package of its own in the committed map, so what serves the load is read per specifier, not per
   // external. In a named share scope the load maps in its own scope, with no `imports` to inherit.
   // Builds that declare their entrypoints packages (`.package()`) are in the mix too, and sibling libraries
@@ -179,13 +179,12 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
     [112, undefined, pageModes[1]],
     [113, 'team', pageModes[1]],
   ] as const)
-    it(`dynamic additivity with flat and dense builds in one pool, ${shareScope ?? 'global'} share scope (${mode})`, () =>
+    it(`dynamic additivity with declared and undeclared builds in one pool, ${shareScope ?? 'global'} share scope (${mode})`, () =>
       run(
         offset,
         portfolioArbitrary({
           maxRemotes: 12,
           labelNoise: true,
-          flat: true,
           dense: true,
           siblings: true,
           ...(shareScope && { shareScope }),
@@ -236,8 +235,8 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
         [siblingsSplitByALoad(shareScope)]
       ));
 
-  // 107 without pool labels: no gate places the load, so a flat external whose specifier the committed map
-  // already serves through a dense copy is update-cache's alone to resolve.
+  // 107 without pool labels: no gate places the load, so an external whose specifier the committed map
+  // already serves through a declared package is update-cache's alone to resolve.
   const unlabelled = (entry: RemoteEntry): RemoteEntry => ({
     ...entry,
     shared: entry.shared.map(({ pool: _pool, ...info }) => info),
@@ -246,10 +245,10 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
     [115, pageModes[0]],
     [116, pageModes[1]],
   ] as const)
-    it(`dynamic additivity with flat and dense builds, unpooled (${mode})`, () =>
+    it(`dynamic additivity with declared and undeclared builds, unpooled (${mode})`, () =>
       run(
         offset,
-        portfolioArbitrary({ maxRemotes: 12, flat: true }).chain(spec =>
+        portfolioArbitrary({ maxRemotes: 12, dense: true }).chain(spec =>
           fc.tuple(fc.constant(lenient(spec)), loads(spec))
         ),
         runs,
@@ -316,19 +315,19 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
       }
     ));
 
-  // 102 with flat and dense builds in one pool: the record a load leaves must not let a copy that ran the
+  // 102 with declared and undeclared builds in one pool: the record a load leaves must not let a copy that ran the
   // map's files claim a specifier on the next page.
   for (const [offset, shareScope] of [
     [109, undefined],
     [110, 'team'],
   ] as const)
-    it(`dynamic reload with flat and dense builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
+    it(`dynamic reload with declared and undeclared builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
       run(
         offset,
         portfolioArbitrary({
           maxRemotes: 12,
           labelNoise: true,
-          flat: true,
+          dense: true,
           ...(shareScope && { shareScope }),
         }).chain(spec => fc.tuple(fc.constant(lenient(spec)), extraRemoteArbitrary(spec))),
         150,

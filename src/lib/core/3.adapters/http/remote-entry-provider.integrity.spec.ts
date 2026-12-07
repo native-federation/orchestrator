@@ -19,11 +19,7 @@ const sriOf = async (input: string): Promise<string> => {
   return 'sha384-' + btoa(bin);
 };
 
-// The fixture publishes every shared entry dense, so the provider marks each one.
-const provided = () => {
-  const entry = mockRemoteEntry_MFE1();
-  return { ...entry, shared: entry.shared.map(s => ({ ...s, dense: true })) };
-};
+const provided = () => mockRemoteEntry_MFE1();
 
 const mockBytesFetch = (body: string) => {
   global.fetch = vi.fn(async () => {

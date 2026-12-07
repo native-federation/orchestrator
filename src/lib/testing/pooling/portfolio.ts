@@ -29,6 +29,7 @@ import { hasPoolResults } from 'lib/core/1.domain/pooling/pool-state';
 import { auditDecideWrites } from 'lib/testing/decide-write-audit';
 import { emittedUrls, tearsByPool, withLabelledPools } from './no-tear';
 import { type CopySpec, storedRecord, version } from './portfolio-fixtures';
+import { isChunkRecord } from './generate-portfolio';
 
 export type { CopySpec };
 
@@ -239,13 +240,14 @@ export const portfolio = (
       : withLabelledPools(stored());
 
   // Read off what the test published, never through the repositories pooling reads, so the oracle cannot share
-  // its blind spot: a bundle with chunks, or a remote with `@nf-internal/` externals (flat chunking).
-  const isChunked = (remote: RemoteName, bundle: string | undefined): boolean => {
+  // its blind spot: a record with chunks, or a remote with chunk pseudo-externals (flat chunking).
+  const isChunked = (remote: RemoteName, specifier: string): boolean => {
     const entry = latest.get(remote);
     if (!entry) return false;
-    return (
-      (bundle !== undefined && (entry.chunks?.[bundle]?.length ?? 0) > 0) ||
-      entry.shared.some(s => s.packageName.startsWith('@nf-internal/'))
+    return entry.shared.some(
+      s =>
+        isChunkRecord(s.packageName) ||
+        (specifier in s.entries && Object.keys(s.chunks ?? {}).length > 0)
     );
   };
 

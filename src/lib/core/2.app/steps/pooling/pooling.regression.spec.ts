@@ -1,8 +1,21 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedVersion } from 'lib/core/1.domain';
+import type {
+  ChunkMap,
+  DenseSharedInfo,
+  ImportMap,
+  RemoteEntry,
+  SharedVersion,
+} from 'lib/core/1.domain';
 import type { RawRemoteEntry } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { mockConfig } from 'lib/testing/config.mock';
 import { portfolio } from 'lib/testing/pooling/portfolio';
+import { CHUNK_PREFIX, isChunkRecord } from 'lib/testing/pooling/generate-portfolio';
+
+// One internal chunk per record, keyed under the generator's prefix as a v5 build owns it.
+const ownChunk = (packageName: string): ChunkMap => {
+  const chunk = `chunk-browser-${packageName.slice(1).replace(/\//g, '_')}`;
+  return { [`${CHUNK_PREFIX}/${chunk}`]: { file: `${chunk}.js`, initial: true } };
+};
 
 /**
  * Permanent regression guards for pooling, end to end through pool → determine → import map. One
@@ -1316,7 +1329,7 @@ describe('pooling regressions', () => {
    */
   describe('a remote reaches each module once', () => {
     // One package of the `fw` pool, at 17.0.0 (`~`) unless `version` (`^`) or `range` say otherwise;
-    // `entrypoints` are its secondary specifiers, all in one chunked bundle unless `flat`.
+    // `entrypoints` are its secondary specifiers, all importing one internal chunk of the record unless `flat`.
     const shared = (
       packageName: string,
       o: { entrypoints?: string[]; flat?: boolean; version?: string; range?: string } = {}
@@ -1328,7 +1341,7 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: false,
         pool: 'fw',
-        ...(o.flat ? {} : { bundle: `browser-${packageName.slice(1).replace(/\//g, '_')}` }),
+        ...(o.flat ? {} : { chunks: ownChunk(packageName) }),
         entries: Object.fromEntries(
           [packageName, ...(o.entrypoints ?? [])].map(s => [
             s,
@@ -1337,24 +1350,18 @@ describe('pooling regressions', () => {
         ),
       }) as DenseSharedInfo;
 
-    // Each bundle ships one internal chunk, as a dense-chunking build stores it.
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => {
-      const bundles = sharedInfo.flatMap(i => (i.bundle ? [i.bundle] : []));
-      return {
-        name,
-        url: `http://${name}/remoteEntry.json`,
-        exposes: [],
-        shared: sharedInfo,
-        ...(bundles.length > 0
-          ? { chunks: Object.fromEntries(bundles.map(b => [b, [`chunk-${b}.js`]])) }
-          : {}),
-      } as unknown as RemoteEntry;
-    };
+    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+      name,
+      url: `http://${name}/remoteEntry.json`,
+      exposes: [],
+      shared: sharedInfo,
+    });
 
+    // Chunk keys carry the generator's prefix, so the chunk rows are told apart from the entries.
     const scopeOf = (importMap: ImportMap, remote: string) =>
       Object.fromEntries(
         Object.entries(importMap.scopes?.[`http://${remote}/`] ?? {}).filter(
-          ([s]) => !s.startsWith('@nf-internal/')
+          ([s]) => !isChunkRecord(s)
         )
       );
 
@@ -1442,22 +1449,21 @@ describe('pooling regressions', () => {
       });
     });
 
-    // As above from flat-chunking builds, as Angular emits them without dense chunking: no copy names a bundle,
-    // and each build ships its chunks as `@nf-internal/` externals it scopes.
+    // As above from flat-chunking builds, as Angular emits them without dense chunking: no record owns chunks,
+    // and each build ships its chunks as chunk pseudo-externals it scopes.
     it('serves the whole family of a load from a flat-chunking build it cannot fill from the map', async () => {
       const p = portfolio(
         {},
         { storage: 'nf-regression-flat-chunking', realRepositories: true, hosts: ['host'] }
       );
-      const chunk = (remote: string): DenseSharedInfo =>
-        ({
-          packageName: `@nf-internal/chunk-${remote}`,
-          version: '0.0.0',
-          requiredVersion: '0.0.0',
-          singleton: false,
-          strictVersion: false,
-          entries: { [`@nf-internal/chunk-${remote}`]: `chunk-${remote}.js` },
-        }) as DenseSharedInfo;
+      const chunk = (remote: string): DenseSharedInfo => ({
+        packageName: `${CHUNK_PREFIX}/chunk-${remote}`,
+        version: '0.0.0',
+        requiredVersion: '0.0.0',
+        singleton: false,
+        strictVersion: false,
+        entries: { [`${CHUNK_PREFIX}/chunk-${remote}`]: `chunk-${remote}.js` },
+      });
       const build = (name: string, ...entrypoints: string[]) =>
         entry(
           name,
@@ -1479,8 +1485,8 @@ describe('pooling regressions', () => {
       expect(p.islands()).toEqual({ mfe3: 'uncovered', mfe4: 'uncovered' });
     });
 
-    // r's flat core is the host's tag, so it takes the map's core as it is; its interop, a chunked package of
-    // its own the map lacks, would come from r's build and bind r's core internals beside the host's core.
+    // r's core is the host's tag, so it would take the map's core as it is; its interop, a chunked entrypoint the
+    // map lacks, would come from r's build and bind r's core internals beside the host's core.
     it('serves the whole family of a load that would fill a chunked entrypoint beside a package it takes whole', async () => {
       const p = portfolio(
         {},
@@ -1489,7 +1495,7 @@ describe('pooling regressions', () => {
       await p.runInit([entry('host', shared(CORE, { flat: true }), shared(FORMS, { flat: true }))]);
 
       const { merged } = await p.runDynamic(
-        entry('r', shared(CORE, { flat: true }), shared(INTEROP), shared(FORMS, { flat: true }))
+        entry('r', shared(CORE, { entrypoints: [INTEROP] }), shared(FORMS, { flat: true }))
       );
 
       expect(scopeOf(merged, 'r')).toEqual({
@@ -1695,19 +1701,17 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: true,
         pool: 'fw',
-        bundle: `browser-${packageName.slice(1).replace(/\//g, '_')}`,
+        chunks: ownChunk(packageName),
         entries: Object.fromEntries(
           [packageName, ...(packageName === CORE ? [INTEROP] : [])].map(s => [s, file(s)])
         ),
       }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
-      ({
-        name,
-        url: `http://${name}/remoteEntry.json`,
-        exposes: [],
-        shared: sharedInfo,
-        chunks: Object.fromEntries(sharedInfo.map(i => [i.bundle!, [`chunk-${i.bundle}.js`]])),
-      }) as unknown as RemoteEntry;
+    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+      name,
+      url: `http://${name}/remoteEntry.json`,
+      exposes: [],
+      shared: sharedInfo,
+    });
 
     const host = () => entry('host', shared(CORE), shared(COMMON), shared(ROUTER));
     const pooled = (name: string) =>
@@ -1780,7 +1784,8 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: true,
         pool: 'fw',
-        bundle,
+        // Each record owns the chunk of the bundle it was planned into.
+        chunks: { [`@fw-chunk/${bundle}`]: { file: `chunk-${bundle}.js`, initial: true } },
         entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
       }) as DenseSharedInfo;
     const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
@@ -1929,7 +1934,7 @@ describe('pooling regressions', () => {
           },
         ],
       }) as unknown as RawRemoteEntry;
-    // Natively dense input, normalized as the provider does with `convertFlatSharedInfo` off.
+    // Natively dense input, normalized as the provider does.
     const dense = (entry: RawRemoteEntry) =>
       normalizeRemoteEntry(entry, `http://${entry.name}/remoteEntry.json`, mockConfig());
     const host = () => dense(raw('host', '18.1.1', '^18.1.1', false, '@p0/m0/sub'));
@@ -1973,30 +1978,22 @@ describe('pooling regressions', () => {
       packageName: string,
       version: string,
       entries: Record<string, string>,
-      bundle?: string
-    ): DenseSharedInfo =>
-      ({
-        packageName,
-        version,
-        requiredVersion: `^${version}`,
-        singleton: false,
-        strictVersion: false,
-        dense: true,
-        entries,
-        ...(bundle ? { bundle } : {}),
-      }) as DenseSharedInfo;
-    const entry = (
-      name: string,
-      shared: DenseSharedInfo[],
-      chunks?: Record<string, string[]>
-    ): RemoteEntry =>
-      ({
-        name,
-        url: `http://${name}/remoteEntry.json`,
-        exposes: [],
-        shared,
-        ...(chunks ? { chunks } : {}),
-      }) as unknown as RemoteEntry;
+      chunks?: ChunkMap
+    ): DenseSharedInfo => ({
+      packageName,
+      version,
+      requiredVersion: `^${version}`,
+      singleton: false,
+      strictVersion: false,
+      entries,
+      ...(chunks ? { chunks } : {}),
+    });
+    const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+      name,
+      url: `http://${name}/remoteEntry.json`,
+      exposes: [],
+      shared,
+    });
     const shell = () => entry('shell', []);
     const fresh = () =>
       portfolio(
@@ -2036,8 +2033,8 @@ describe('pooling regressions', () => {
       const importMap = await fresh().runInit([
         shell(),
         entry('mfe', [
-          scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }, 'browser-operators'),
-          scoped('rxjs', '7.8.1', { rxjs: 'rxjs.js' }, 'browser-rxjs'),
+          scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }),
+          scoped('rxjs', '7.8.1', { rxjs: 'rxjs.js' }),
         ]),
       ]);
 
@@ -2048,30 +2045,29 @@ describe('pooling regressions', () => {
     });
 
     // densify-externals.spec.ts "splits external secondaries planned into different bundles".
-    it('maps both records of a bundle split with the chunks of both bundles', async () => {
+    it('maps both records of a bundle split with the chunks each record owns', async () => {
+      const chunk = (name: string): ChunkMap => ({
+        [`@mfe-chunk/${name}`]: { file: `${name}.js`, initial: true },
+      });
       const importMap = await fresh().runInit([
         shell(),
-        entry(
-          'mfe',
-          [
-            scoped(
-              'rxjs',
-              '7.8.1',
-              { rxjs: 'rxjs.js', 'rxjs/ajax': 'rxjs-ajax.js' },
-              'browser-rxjs'
-            ),
-            scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }, 'browser-operators'),
-          ],
-          { 'browser-rxjs': ['chunk-a.js'], 'browser-operators': ['chunk-b.js'] }
-        ),
+        entry('mfe', [
+          scoped(
+            'rxjs',
+            '7.8.1',
+            { rxjs: 'rxjs.js', 'rxjs/ajax': 'rxjs-ajax.js' },
+            chunk('chunk-a')
+          ),
+          scoped('rxjs', '7.8.1', { 'rxjs/operators': 'rxjs-operators.js' }, chunk('chunk-b')),
+        ]),
       ]);
 
       expect(importMap.scopes?.[MFE]).toEqual({
         rxjs: `${MFE}rxjs.js`,
         'rxjs/ajax': `${MFE}rxjs-ajax.js`,
         'rxjs/operators': `${MFE}rxjs-operators.js`,
-        '@nf-internal/chunk-a': `${MFE}chunk-a.js`,
-        '@nf-internal/chunk-b': `${MFE}chunk-b.js`,
+        '@mfe-chunk/chunk-a': `${MFE}chunk-a.js`,
+        '@mfe-chunk/chunk-b': `${MFE}chunk-b.js`,
       });
     });
 

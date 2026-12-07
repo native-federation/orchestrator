@@ -11,10 +11,6 @@ export type ModeProfileConfig = {
   enableDebugging?: boolean;
 };
 
-export type ModeFeatureConfig = {
-  convertFlatSharedInfo: boolean;
-};
-
 export type ModeDevtoolsConfig = {
   enable: boolean;
   preferDevBuilds: boolean;
@@ -32,7 +28,6 @@ export type ModeStrictnessConfig = {
 export type ModeConfig = {
   strict: ModeStrictnessConfig;
   profile: ModeProfileConfig;
-  feature: ModeFeatureConfig;
   devtools: ModeDevtoolsConfig;
 };
 
@@ -47,7 +42,6 @@ export type ModeOptions = {
     /** @deprecated Removed in 4.8.0 and ignored: a package always runs from one build. */
     scopeUncoveredEntrypoints?: boolean;
   };
-  feature?: Partial<ModeFeatureConfig>;
   devtools?: Partial<ModeDevtoolsConfig>;
 };
 

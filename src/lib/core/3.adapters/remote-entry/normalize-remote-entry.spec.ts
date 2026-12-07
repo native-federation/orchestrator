@@ -2,32 +2,27 @@ import { normalizeRemoteEntry } from './normalize-remote-entry';
 import { createModeConfig } from 'lib/core/4.config/mode/mode.config';
 import type { RawRemoteEntry } from 'lib/core/1.domain';
 
-/**
- * Densifying compares every field, so a flat package stays one record only while its entry points agree on
- * `preload`. Core sets it on every entry point of a package once one sets it.
- */
-describe('normalizeRemoteEntry: preload', () => {
-  const flat = (packageName: string, preload?: true) => ({
-    packageName,
-    singleton: true,
-    strictVersion: false,
-    requiredVersion: '^17.0.0',
-    version: '17.0.0',
-    outFileName: `${packageName.replace(/\W/g, '_')}.js`,
-    ...(preload ? { preload } : {}),
+// The defaults a v5 remoteEntry may leave out; `$version` and the legacy shapes are not this layer's yet.
+describe('normalizeRemoteEntry: defaults', () => {
+  const URL = 'http://r0/remoteEntry.json';
+  const normalize = (raw: Partial<RawRemoteEntry> & { url?: string }) =>
+    normalizeRemoteEntry({ name: 'r0', ...raw } as RawRemoteEntry, URL, createModeConfig({}));
+
+  it('defaults an absent shared to an empty list', () => {
+    expect(normalize({ exposes: [] }).shared).toEqual([]);
   });
 
-  const normalize = (shared: RawRemoteEntry['shared']) =>
-    normalizeRemoteEntry(
-      { name: 'r0', exposes: [], shared },
-      'http://r0/remoteEntry.json',
-      createModeConfig({ feature: { convertFlatSharedInfo: true } })
-    ).shared;
+  it('defaults absent exposes to an empty list', () => {
+    expect(normalize({ shared: [] }).exposes).toEqual([]);
+  });
 
-  it('groups the flat entry points of a preload package into one record that keeps preload', () => {
-    const shared = normalize([flat('@angular/common', true), flat('@angular/common/http', true)]);
+  it('defaults an absent url to the URL it was fetched from', () => {
+    expect(normalize({ exposes: [], shared: [] }).url).toBe(URL);
+  });
 
-    expect(shared).toHaveLength(1);
-    expect(shared[0]).toMatchObject({ packageName: '@angular/common', preload: true });
+  it('keeps a url the remoteEntry carries', () => {
+    expect(normalize({ exposes: [], shared: [], url: 'http://cdn/r0/remoteEntry.json' }).url).toBe(
+      'http://cdn/r0/remoteEntry.json'
+    );
   });
 });

@@ -611,17 +611,19 @@ describe('island warnings (contract)', () => {
         }) as RemoteEntry;
 
       it('gap: a remote ships an entrypoint of a mapped package the map lacks', async () => {
-        // r takes the host's core and forms as they are; its interop, an entrypoint of core the map lacks,
-        // would come from r's build beside the map's core, so the gate never covers core in part.
+        // r's core lists interop, an entrypoint of core the map lacks, so the gate never covers r's core in part.
+        // v5 shape: r ships interop inside its `@fw/core` record, so r runs that whole record from its own build.
+        // The host ships core alone: had it also served r's forms, r would reach a host file that binds the map's
+        // core, and the miss would be the 'bound' case below instead.
         p = portfolio(
           {},
           { storage: 'nf-island-warnings-gap', realRepositories: true, hosts: ['host'] }
         );
-        await p.runInit([whole('host', shared('@fw/core'), shared('@fw/forms'))]);
+        await p.runInit([whole('host', shared('@fw/core'))]);
         vi.mocked(p.config.log.warn).mockClear();
 
         await p.runDynamic(
-          whole('r', shared('@fw/core'), shared('@fw/core/interop'), shared('@fw/forms'))
+          whole('r', shared('@fw/core', ['@fw/core/interop']), shared('@fw/forms'))
         );
 
         expect(p.islands()).toEqual({ r: 'uncovered' });

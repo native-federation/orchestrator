@@ -23,8 +23,8 @@ describe('createExposeModuleLoader', () => {
 
   it('should load a remote module if in storage', async () => {
     adapters.remoteInfoRepo.contains = vi.fn(() => true);
-    adapters.remoteInfoRepo.tryGetModule = vi.fn(
-      (): Optional<string> => Optional.of('http://my.service/mfe1/component-a.js')
+    adapters.remoteInfoRepo.tryGetModule = vi.fn((): Optional<string> =>
+      Optional.of('http://my.service/mfe1/component-a.js')
     );
 
     const { loadRemoteModule } = await exposeModuleLoader();
@@ -42,7 +42,7 @@ describe('createExposeModuleLoader', () => {
       adapters.remoteInfoRepo.tryGetModule = vi.fn(() =>
         Optional.of('http://my.service/mfe1/component-a.js')
       );
-      adapters.remoteInfoRepo.getModuleChunkUrls = vi.fn(() => [
+      adapters.remoteInfoRepo.getModuleInitialChunkUrls = vi.fn(() => [
         'http://my.service/mfe1/chunk-A.js',
       ]);
     });
@@ -136,7 +136,7 @@ describe('createExposeModuleLoader', () => {
     });
 
     it('sends no hint for a module without chunks', async () => {
-      adapters.remoteInfoRepo.getModuleChunkUrls = vi.fn(() => []);
+      adapters.remoteInfoRepo.getModuleInitialChunkUrls = vi.fn(() => []);
       const { loadRemoteModule } = await exposeModuleLoader();
 
       await loadRemoteModule('team/mfe1', './component-a');

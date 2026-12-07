@@ -1,14 +1,14 @@
-import type { RemoteEntry, RemoteSharedInfo } from 'lib/core/1.domain';
+import type { RemoteEntry, DenseSharedInfo } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
  * A warm page never refetches a remoteEntry, so what preloading reads (a module's chunks, a copy's opt-in) must
- * survive storage. A copy's chunks are its bundle's, kept by the chunk repository, so the copy stores none.
+ * survive storage. Each owner keeps its chunk map as received: the map needs the lazy rows too.
  */
 describe('store-remote-entry: preload fields', () => {
   let storage = 0;
 
-  const shared = (opts: Partial<RemoteSharedInfo> = {}): RemoteSharedInfo => ({
+  const shared = (opts: Partial<DenseSharedInfo> = {}): DenseSharedInfo => ({
     packageName: 'lib',
     version: '1.0.0',
     requiredVersion: '^1.0.0',
@@ -18,24 +18,23 @@ describe('store-remote-entry: preload fields', () => {
     ...opts,
   });
 
-  const entry = (name: string, lib: Partial<RemoteSharedInfo>): RemoteEntry => ({
+  // A custom prefix: chunk keys are the build's own.
+  const X_CHUNKS = {
+    '@x-chunk/chunk-LAZY': { file: 'chunk-LAZY.js' },
+    '@x-chunk/chunk-X': { file: 'chunk-X.js', initial: true as const },
+  };
+  const Z_CHUNKS = { '@x-chunk/chunk-Z': { file: 'chunk-Z.js' } };
+
+  const entry = (name: string, lib: Partial<DenseSharedInfo>): RemoteEntry => ({
     name,
     url: `http://${name}/remoteEntry.json`,
     exposes: [
       {
         key: './x',
         outFileName: 'x.js',
-        // Only the static closure is stored: the lazy row is what the module's own import() fetches.
-        chunks: {
-          '@nf-internal/chunk-LAZY': { file: 'chunk-LAZY.js' },
-          '@nf-internal/chunk-X': { file: 'chunk-X.js', initial: true },
-        },
+        chunks: X_CHUNKS,
       },
-      {
-        key: './z',
-        outFileName: 'z.js',
-        chunks: { '@nf-internal/chunk-Z': { file: 'chunk-Z.js' } },
-      },
+      { key: './z', outFileName: 'z.js', chunks: Z_CHUNKS },
       { key: './y', outFileName: 'y.js' },
     ],
     shared: [shared(lib)],
@@ -71,16 +70,24 @@ describe('store-remote-entry: preload fields', () => {
     ]);
   });
 
-  it("keeps a module's initial chunks and stores none for a module without", async () => {
+  it("keeps a module's chunk map as received and stores none for a module without", async () => {
     const p = fresh();
     await p.runInit([entry('a', {})]);
     p.reload();
 
     expect(p.adapters.remoteInfoRepo.tryGet('a').get()!.exposes).toEqual([
-      { moduleName: './x', file: 'x.js', chunks: ['chunk-X.js'] },
-      { moduleName: './z', file: 'z.js' },
+      { moduleName: './x', file: 'x.js', chunks: X_CHUNKS },
+      { moduleName: './z', file: 'z.js', chunks: Z_CHUNKS },
       { moduleName: './y', file: 'y.js' },
     ]);
+  });
+
+  it("keeps a copy's chunk map as received, across a reload", async () => {
+    const p = fresh();
+    await p.runInit([entry('a', { chunks: X_CHUNKS })]);
+    p.reload();
+
+    expect(p.stored()['lib']!.versions[0]!.remotes[0]!.chunks).toEqual(X_CHUNKS);
   });
 
   it('keeps the opt-in on a scoped copy', async () => {

@@ -3,6 +3,7 @@ import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { ImportMap, Imports } from 'lib/core/1.domain/import-map/import-map.contract';
 import {
   GLOBAL_SCOPE,
+  type ChunkMap,
   type RemoteName,
   type ScopedExternal,
   type RemoteInfo,
@@ -11,6 +12,7 @@ import {
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
 import { forEachVersionEntry } from 'lib/core/1.domain/externals/basis';
+import { addChunks } from 'lib/core/1.domain/import-map/chunks';
 import { claimTable, versionClaims, type Claim } from 'lib/core/1.domain/externals/claims';
 import { servedScopes } from 'lib/core/1.domain/externals/serving';
 import type { Specifier } from 'lib/core/1.domain/externals/specifier';
@@ -18,7 +20,6 @@ import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from '../config/mode.contract';
 import * as _path from 'lib/utils/path';
 import { NFError } from 'lib/core/native-federation.error';
-import { toChunkImport } from '@softarc/native-federation/domain';
 
 export function createGenerateImportMap(
   config: LoggingConfig & ModeConfig,
@@ -35,14 +36,11 @@ export function createGenerateImportMap(
    */
   return () => {
     const importMap: ImportMap = { imports: {} };
-    const chunkBundles: Record<string, Set<string>> = {};
     try {
-      addScopedExternals(importMap, chunkBundles);
-      addNamedShareScopes(importMap, chunkBundles);
-      addGlobalShareScope(importMap, chunkBundles);
-      addRemoteInfos(importMap, chunkBundles);
-
-      addChunkImports(importMap, chunkBundles);
+      addScopedExternals(importMap);
+      addNamedShareScopes(importMap);
+      addGlobalShareScope(importMap);
+      addRemoteInfos(importMap);
 
       return Promise.resolve(importMap);
     } catch (e) {
@@ -55,10 +53,7 @@ export function createGenerateImportMap(
    * @param importMap
    * @returns
    */
-  function addScopedExternals(
-    importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>
-  ): ImportMap {
+  function addScopedExternals(importMap: ImportMap): ImportMap {
     const scopedExternals = ports.scopedExternalsRepo.getAll();
 
     for (const [remoteName, externals] of Object.entries(scopedExternals)) {
@@ -72,11 +67,8 @@ export function createGenerateImportMap(
         for (const file of Object.values(version.entries)) {
           addIntegrity(importMap, _path.join(remote.scopeUrl, file), remoteName, file);
         }
+        addChunks(importMap, remote, version.chunks);
       }
-
-      Object.values(externals)
-        .filter(e => !!e.bundle)
-        .forEach(e => registerBundleChunks(chunkBundles, remoteName, e.bundle));
     }
 
     return importMap;
@@ -95,10 +87,7 @@ export function createGenerateImportMap(
   }
 
   // Runs after the scoped externals, so a remote's shared mappings overwrite its scoped ones in its scope.
-  function addNamedShareScopes(
-    importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>
-  ): ImportMap {
+  function addNamedShareScopes(importMap: ImportMap): ImportMap {
     const shareScopes = ports.sharedExternalsRepo.getScopes({ includeGlobal: false });
 
     for (const shareScope of shareScopes) {
@@ -109,7 +98,7 @@ export function createGenerateImportMap(
 
       const strict = ports.sharedExternalsRepo.scopeType(shareScope) === 'strict';
       for (const served of servedScopes(sharedExternals, strict))
-        addShareScope(importMap, shareScope, served, chunkBundles);
+        addShareScope(importMap, shareScope, served);
 
       for (const [externalName, external] of Object.entries(sharedExternals)) {
         if (cachedFingerprint(external) !== cachedBefore.get(externalName)) {
@@ -124,8 +113,7 @@ export function createGenerateImportMap(
   function addShareScope(
     importMap: ImportMap,
     shareScope: string,
-    sharedExternals: Record<string, SharedExternal>,
-    chunkBundles: Record<string, Set<string>>
+    sharedExternals: Record<string, SharedExternal>
   ): void {
     const index = buildServedIndex(sharedExternals);
 
@@ -140,7 +128,7 @@ export function createGenerateImportMap(
 
       for (const version of external.versions) {
         if (version.action === 'scope') {
-          addScopeRow(importMap, chunkBundles, shareScope, externalName, version);
+          addScopeRow(importMap, shareScope, externalName, version);
           continue;
         }
 
@@ -165,7 +153,7 @@ export function createGenerateImportMap(
         const mappings: (Mapping & { packageName: string })[] = [];
 
         for (const [packageName, provider] of provided) {
-          // The claiming external maps, marks and registers that copy; this one only points at it.
+          // The claiming external maps and marks that copy; this one only points at it.
           const claim = claimedElsewhere(externalName, packageName);
           if (claim) {
             mappings.push({ packageName, ...claim });
@@ -179,9 +167,7 @@ export function createGenerateImportMap(
             file,
           });
           provider.cached = true;
-          if (version.action === 'share') {
-            registerBundleChunks(chunkBundles, provider.name, provider.bundle);
-          }
+          addOwnerChunks(importMap, provider.name, provider.chunks);
         }
 
         version.remotes.forEach(consumer => {
@@ -197,7 +183,7 @@ export function createGenerateImportMap(
               const url = _path.join(servedScope, source.file);
               addToScope(importMap, consumerScope, { [specifier]: url });
               addIntegrity(importMap, url, consumer.servedBy, source.file);
-              registerBundleChunks(chunkBundles, consumer.servedBy, source.bundle);
+              addOwnerChunks(importMap, consumer.servedBy, source.meta.chunks);
               source.meta.cached = true;
             }
             return;
@@ -220,7 +206,6 @@ export function createGenerateImportMap(
 
   function addScopeRow(
     importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>,
     shareScope: string,
     externalName: string,
     version: SharedVersion
@@ -232,7 +217,7 @@ export function createGenerateImportMap(
         addToScope(importMap, remoteScope, { [packageName]: url });
         addIntegrity(importMap, url, remote.name, file);
       }
-      registerBundleChunks(chunkBundles, remote.name, remote.bundle);
+      addOwnerChunks(importMap, remote.name, remote.chunks);
       remote.cached = true;
     }
   }
@@ -291,7 +276,7 @@ export function createGenerateImportMap(
    * which is the whole reason coverage is keyed by specifier (see docs/version-resolver.md §"How pooling
    * resolves", "Coverage is keyed by specifier").
    */
-  type ServedSource = { file: string; bundle?: string; meta: SharedVersionMeta };
+  type ServedSource = { file: string; meta: SharedVersionMeta };
 
   function buildServedIndex(
     externals: Record<string, SharedExternal>
@@ -311,8 +296,7 @@ export function createGenerateImportMap(
           let own = index.get(remote.name);
           if (!own) index.set(remote.name, (own = new Map()));
           for (const [specifier, file] of Object.entries(remote.entries)) {
-            if (!own.has(specifier))
-              own.set(specifier, { file, bundle: remote.bundle, meta: remote });
+            if (!own.has(specifier)) own.set(specifier, { file, meta: remote });
           }
         }
       }
@@ -322,8 +306,8 @@ export function createGenerateImportMap(
 
   type Mapping = { url: string; name: RemoteName; file: string };
 
-  // A specifier can be an entry of one external and a package of its own in another (flat vs dense), and the
-  // first shared version listing it serves every remote of the scope.
+  // A specifier can be an entry of one external and a package of its own in another, and the first shared
+  // version listing it serves every remote of the scope.
   function shareRowMappings(
     externals: Record<string, SharedExternal>,
     shareScope: string
@@ -371,25 +355,18 @@ export function createGenerateImportMap(
     }
   }
 
-  function flushServed(
-    importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>,
-    served: ServedScope[]
-  ): void {
+  function flushServed(importMap: ImportMap, served: ServedScope[]): void {
     for (const { scope, specifier, source, from } of served) {
       const url = _path.join(getScope(GLOBAL_SCOPE, from), source.file);
       if (importMap.imports[specifier] === url) continue;
       addToScope(importMap, scope, { [specifier]: url });
       addIntegrity(importMap, url, from, source.file);
-      registerBundleChunks(chunkBundles, from, source.bundle);
+      addOwnerChunks(importMap, from, source.meta.chunks);
       source.meta.cached = true;
     }
   }
 
-  function addGlobalShareScope(
-    importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>
-  ): ImportMap {
+  function addGlobalShareScope(importMap: ImportMap): ImportMap {
     const sharedExternals = ports.sharedExternalsRepo.getFromScope();
     const index = buildServedIndex(sharedExternals);
     const { claims, duplicates } = claimTable(Object.entries(sharedExternals));
@@ -406,7 +383,7 @@ export function createGenerateImportMap(
         }
         if (version.action === 'skip') continue;
         if (version.action === 'scope') {
-          addScopeRow(importMap, chunkBundles, GLOBAL_SCOPE, externalName, version);
+          addScopeRow(importMap, GLOBAL_SCOPE, externalName, version);
           continue;
         }
 
@@ -415,11 +392,11 @@ export function createGenerateImportMap(
           continue;
         }
 
-        publishClaims(importMap, chunkBundles, externalName, version, claimed);
+        publishClaims(importMap, externalName, version, claimed);
       }
     }
 
-    flushServed(importMap, chunkBundles, served);
+    flushServed(importMap, served);
 
     for (const [externalName, external] of Object.entries(sharedExternals)) {
       if (cachedFingerprint(external) !== cachedBefore.get(externalName)) {
@@ -440,11 +417,10 @@ export function createGenerateImportMap(
     return claimed;
   }
 
-  // Marks and registers each copy that claims a specifier, so `cached` names the copies this map really
+  // Marks each copy that claims a specifier, so `cached` names the copies this map really
   // publishes, which the dynamic path reads as what it may call covered.
   function publishClaims(
     importMap: ImportMap,
-    chunkBundles: Record<string, Set<string>>,
     externalName: string,
     version: SharedVersion,
     claimed: Map<SharedVersionMeta, Specifier[]>
@@ -453,7 +429,7 @@ export function createGenerateImportMap(
       const specifiers = claimed.get(copy);
       if (!specifiers) continue;
       const scope = getScope(GLOBAL_SCOPE, copy.name, externalName);
-      registerBundleChunks(chunkBundles, copy.name, copy.bundle);
+      addOwnerChunks(importMap, copy.name, copy.chunks);
       copy.cached = true;
       for (const specifier of specifiers) {
         const file = copy.entries[specifier]!;
@@ -487,12 +463,11 @@ export function createGenerateImportMap(
    * @param importMap
    * @returns
    */
-  function addRemoteInfos(importMap: ImportMap, chunkBundles: Record<string, Set<string>>): void {
+  function addRemoteInfos(importMap: ImportMap): void {
     const remotes = ports.remoteInfoRepo.getAll();
 
     for (const [remoteName, remote] of Object.entries(remotes)) {
       addRemoteExposedModules(importMap, remoteName, remote);
-      registerBundleChunks(chunkBundles, remoteName, 'mapping-or-exposed');
     }
   }
 
@@ -506,39 +481,12 @@ export function createGenerateImportMap(
       const moduleUrl = _path.join(remote.scopeUrl, exposed.file);
       importMap.imports[moduleName] = moduleUrl;
       addIntegrity(importMap, moduleUrl, remoteName, exposed.file);
+      addChunks(importMap, remote, exposed.chunks);
     }
   }
 
-  function registerBundleChunks(
-    chunkBundles: Record<string, Set<string>>,
-    remoteName: string,
-    bundleName?: string
-  ) {
-    if (!bundleName) return chunkBundles;
-    if (!chunkBundles[remoteName]) chunkBundles[remoteName] = new Set();
-    chunkBundles[remoteName].add(bundleName);
-    return chunkBundles;
-  }
-
-  function addChunkImports(importMap: ImportMap, chunkBundles: Record<string, Set<string>>) {
-    Object.entries(chunkBundles).forEach(([remoteName, bundles]) => {
-      const baseUrl = getScope('CHUNKS', remoteName);
-
-      const imports = Array.from(bundles).reduce((_imports, bundleName) => {
-        ports.sharedChunksRepo.tryGet(remoteName, bundleName).ifPresent(files => {
-          files.forEach(file => {
-            const url = _path.join(baseUrl, file);
-            _imports[toChunkImport(file)] = url;
-            addIntegrity(importMap, url, remoteName, file);
-          });
-        });
-        return _imports;
-      }, {} as Imports);
-
-      if (Object.keys(imports).length > 0) addToScope(importMap, baseUrl, imports);
-    });
-
-    return importMap;
+  function addOwnerChunks(importMap: ImportMap, owner: RemoteName, chunks?: ChunkMap): void {
+    ports.remoteInfoRepo.tryGet(owner).ifPresent(remote => addChunks(importMap, remote, chunks));
   }
 
   function addIntegrity(

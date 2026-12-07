@@ -4,18 +4,15 @@ import type {
   ChunkMap,
   DenseSharedInfo,
   ExposesInfo,
-  FederationInfo,
-  SharedInfo,
+  FederationInfo as WireFederationInfo,
 } from '@softarc/native-federation/domain';
 
-type RawRemoteEntry = FederationInfo;
+type RawRemoteEntry = WireFederationInfo;
 
-// `dense`: the remoteEntry published the entry dense, so its packageName is the build's own grouping. A flat
-// entry is wrapped into the same shape, keyed by its specifier.
-type RemoteSharedInfo = DenseSharedInfo & { dense?: true };
+// next.2 still admits flat records in `shared`; normalizeRemoteEntry asserts them dense, unchecked.
+type FederationInfo = Omit<WireFederationInfo, 'shared'> & { shared: DenseSharedInfo[] };
 
-type RemoteEntry = Omit<FederationInfo, 'shared'> & {
-  shared: RemoteSharedInfo[];
+type RemoteEntry = FederationInfo & {
   url: RemoteEntryUrl;
   host?: boolean;
   override?: boolean;
@@ -35,8 +32,6 @@ export {
   ChunkMap,
   FederationInfo,
   ExposesInfo,
-  SharedInfo,
   DenseSharedInfo,
-  RemoteSharedInfo,
   SharedInfoActions,
 };

@@ -49,14 +49,12 @@ describe('createProcessRemoteEntries - global', () => {
     });
 
     it('should add a shared external version to an external', async () => {
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })],
-              { dirty: false }
-            )
-          )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared([mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })], {
+            dirty: false,
+          })
+        )
       );
 
       const remoteEntries = [
@@ -82,14 +80,12 @@ describe('createProcessRemoteEntries - global', () => {
 
   describe('process shared externals - Handle duplicate versions', () => {
     it('should add remote if exact version already exists in cache', async () => {
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })],
-              { dirty: false }
-            )
-          )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared([mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })], {
+            dirty: false,
+          })
+        )
       );
 
       const remoteEntries = [
@@ -117,14 +113,12 @@ describe('createProcessRemoteEntries - global', () => {
     });
 
     it('should not skip shared external if in cache, but new version is from host remoteEntry', async () => {
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })],
-              { dirty: false }
-            )
-          )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared([mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })], {
+            dirty: false,
+          })
+        )
       );
 
       const remoteEntries = [
@@ -151,14 +145,13 @@ describe('createProcessRemoteEntries - global', () => {
     });
 
     it('should mark shared external if in cache and both are host version', async () => {
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip', host: true })],
-              { dirty: false }
-            )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared(
+            [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip', host: true })],
+            { dirty: false }
           )
+        )
       );
 
       const remoteEntries = [
@@ -185,19 +178,18 @@ describe('createProcessRemoteEntries - global', () => {
     });
 
     it('should warn users if the requiredVersions differ and strictVersion', async () => {
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [
-                mockVersion_A.v2_1_2({
-                  remotes: { 'team/mfe1': { requiredVersion: '~1.2.1' } },
-                  action: 'skip',
-                }),
-              ],
-              { dirty: false }
-            )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared(
+            [
+              mockVersion_A.v2_1_2({
+                remotes: { 'team/mfe1': { requiredVersion: '~1.2.1' } },
+                action: 'skip',
+              }),
+            ],
+            { dirty: false }
           )
+        )
       );
 
       const remoteEntries = [
@@ -234,19 +226,18 @@ describe('createProcessRemoteEntries - global', () => {
     });
     it('should throw an error if the requiredVersions differs if strictVersion and in strict mode', async () => {
       config.strict.strictExternalSameVersionCompatibility = true;
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [
-                mockVersion_A.v2_1_2({
-                  remotes: { 'team/mfe1': { requiredVersion: '~1.2.1' } },
-                  action: 'skip',
-                }),
-              ],
-              { dirty: false }
-            )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared(
+            [
+              mockVersion_A.v2_1_2({
+                remotes: { 'team/mfe1': { requiredVersion: '~1.2.1' } },
+                action: 'skip',
+              }),
+            ],
+            { dirty: false }
           )
+        )
       );
 
       const remoteEntries = [
@@ -278,25 +269,24 @@ describe('createProcessRemoteEntries - global', () => {
     it('should correctly order the the versions descending', async () => {
       adapters.versionCheck.isCompatible = vi.fn(() => true);
 
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [
-                mockVersion_A.v2_1_1({
-                  remotes: { 'team/mfe1': { cached: false } },
-                  action: 'skip',
-                }),
-                mockVersion_A.v2_1_3({
-                  remotes: { 'team/mfe3': { cached: true } },
-                  action: 'share',
-                }),
-              ],
-              {
-                dirty: false,
-              }
-            )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared(
+            [
+              mockVersion_A.v2_1_1({
+                remotes: { 'team/mfe1': { cached: false } },
+                action: 'skip',
+              }),
+              mockVersion_A.v2_1_3({
+                remotes: { 'team/mfe3': { cached: true } },
+                action: 'share',
+              }),
+            ],
+            {
+              dirty: false,
+            }
           )
+        )
       );
 
       const remoteEntries = [
@@ -358,14 +348,12 @@ describe('createProcessRemoteEntries - global', () => {
 
     it('should merge into the cached version when version is missing but the fallback tag matches', async () => {
       adapters.versionCheck.smallestVersion = vi.fn((): string => '2.1.2');
-      adapters.sharedExternalsRepo.tryGet = vi.fn(
-        (): Optional<SharedExternal> =>
-          Optional.of(
-            mockExternal.shared(
-              [mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })],
-              { dirty: false }
-            )
-          )
+      adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> =>
+        Optional.of(
+          mockExternal.shared([mockVersion_A.v2_1_2({ remotes: ['team/mfe1'], action: 'skip' })], {
+            dirty: false,
+          })
+        )
       );
       const remoteEntries = [
         mockRemoteEntry_MFE2({
@@ -526,69 +514,22 @@ describe('createProcessRemoteEntries - global', () => {
       expect(adapters.sharedChunksRepo.addOrReplace).not.toHaveBeenCalled();
     });
 
-    it('should store chunks for multiple builds', async () => {
-      const remoteEntries = [
-        mockRemoteEntry_MFE1({
-          shared: [mockSharedInfo('dep-a', { version: undefined, requiredVersion: '~1.2.1' })],
-          chunks: {
-            shared: ['chunk-ABC.js'],
-            vendor: ['chunk-DEF.js', 'chunk-GHI.js'],
-          },
-        }),
-      ];
-
-      await processRemoteEntries(remoteEntries);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledTimes(2);
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'shared', [
-        'chunk-ABC.js',
-      ]);
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'vendor', [
-        'chunk-DEF.js',
-        'chunk-GHI.js',
-      ]);
-    });
-
-    it('should log debug message with bundle names when chunks exist', async () => {
-      const remoteEntries = [
-        mockRemoteEntry_MFE1({
-          shared: [mockSharedInfo('dep-a', { version: undefined, requiredVersion: '~1.2.1' })],
-          chunks: {
-            shared: ['chunk-ABC.js'],
-            vendor: ['chunk-DEF.js', 'chunk-GHI.js'],
-          },
-        }),
-      ];
-
-      await processRemoteEntries(remoteEntries);
-
-      expect(config.log.debug).toHaveBeenCalledWith(
-        2,
-        'Adding chunks for remote "team/mfe1", bundles: [shared, vendor]'
-      );
-    });
-
-    it('should add a shared external with bundle ref', async () => {
+    it("should store a shared copy's chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
+      const chunks = {
+        '@mfe1-chunk/abc': { file: 'chunk-ABC.js', initial: true as const },
+        '@mfe1-chunk/lazy': { file: 'chunk-LAZY.js' },
+      };
       const remoteEntries = [
-        mockRemoteEntry_MFE1({
-          shared: [mockSharedInfoA.v2_1_2({ bundle: 'shared' })],
-          chunks: {
-            shared: ['chunk-ABC.js'],
-          },
-        }),
+        mockRemoteEntry_MFE1({ shared: [mockSharedInfoA.v2_1_2({ chunks })] }),
       ];
 
       await processRemoteEntries(remoteEntries);
 
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledTimes(1);
 
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'shared', [
-        'chunk-ABC.js',
-      ]);
-
       const x = mockExternal.shared(
-        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { bundle: 'shared' } } })],
+        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { chunks } } })],
         { dirty: true }
       );
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledWith('dep-a', x, undefined);

@@ -1,5 +1,13 @@
-import type { ImportMap, RemoteEntry, RemoteSharedInfo, SharedExternal } from 'lib/core/1.domain';
+import type {
+  ChunkMap,
+  DenseSharedInfo,
+  ImportMap,
+  RemoteEntry,
+  SharedExternal,
+} from 'lib/core/1.domain';
+import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { mockVersionRemote } from '../domain/externals/version.mock';
+import { CHUNK_PREFIX } from './generate-portfolio';
 import { findIncoherentRemotes, findSplitRemotes, packageOfInScope } from './no-tear';
 import {
   BREAKS,
@@ -12,33 +20,32 @@ import {
 
 const file = (specifier: string) => `${specifier.replace(/\W/g, '_')}.js`;
 
+// The generator's prefix, so a flat chunk record reads as one; owner chunk keys are read verbatim.
+const chunkKey = (name: string) => `${CHUNK_PREFIX}/${name}`;
+const chunk = (name: string): ChunkMap => ({
+  [chunkKey(name)]: { file: `${name}.js`, initial: true },
+});
+
 const info = (
   packageName: string,
   entries: string[],
-  { bundle, version = '1.0.0' }: { bundle?: string; version?: string } = {}
-): RemoteSharedInfo =>
-  ({
-    packageName,
-    version,
-    requiredVersion: `^${version}`,
-    singleton: true,
-    strictVersion: false,
-    ...(bundle && { bundle }),
-    entries: Object.fromEntries(entries.map(s => [s, file(s)])),
-  }) as RemoteSharedInfo;
+  { chunks, version = '1.0.0' }: { chunks?: ChunkMap; version?: string } = {}
+): DenseSharedInfo => ({
+  packageName,
+  version,
+  requiredVersion: `^${version}`,
+  singleton: true,
+  strictVersion: false,
+  ...(chunks && { chunks }),
+  entries: Object.fromEntries(entries.map(s => [s, file(s)])),
+});
 
-const entry = (
-  name: string,
-  shared: RemoteSharedInfo[],
-  chunks?: Record<string, string[]>
-): RemoteEntry =>
-  ({
-    name,
-    url: `http://${name}/remoteEntry.json`,
-    exposes: [],
-    shared,
-    ...(chunks && { chunks }),
-  }) as unknown as RemoteEntry;
+const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+  name,
+  url: `http://${name}/remoteEntry.json`,
+  exposes: [],
+  shared,
+});
 
 describe('resolve', () => {
   // Import maps: the longest scope prefix of the importing file's URL that maps the specifier wins, then
@@ -90,7 +97,7 @@ describe('pageFaults', () => {
   // were taken to be interchangeable; two builds of one package are two module instances all the same.
   it('reads a plain unchunked stitch at one tag as stitched, which the tag-based oracle passes', () => {
     const entries = [
-      entry('a', [info('m1', ['m1']), info('m1/sub', ['m1/sub'])]),
+      entry('a', [info('m1', ['m1', 'm1/sub'])]),
       entry('b', [info('m1', ['m1', 'm1/sub'])]),
     ];
     const importMap = { imports: { m1: 'http://b/m1.js', 'm1/sub': 'http://a/m1_sub.js' } };
@@ -110,8 +117,7 @@ describe('pageFaults', () => {
       ],
     });
     const members: Record<string, SharedExternal> = {
-      m1: share(['a', ['m1']], ['b', ['m1', 'm1/sub']]),
-      'm1/sub': share(['a', ['m1/sub']]),
+      m1: share(['a', ['m1', 'm1/sub']], ['b', ['m1', 'm1/sub']]),
     };
     const scopeUrls = { a: 'http://a/', b: 'http://b/' };
 
@@ -126,17 +132,15 @@ describe('pageFaults', () => {
   });
 
   it('reads a stitched chunked package as torn: both builds load their internals', () => {
-    const host = entry('h', [info('p', ['p'], { bundle: 'b' })], { b: ['chunk-p.js'] });
-    const lender = entry('l', [info('p', ['p', 'p/sub'], { bundle: 'b' })], {
-      b: ['chunk-p.js'],
-    });
+    const host = entry('h', [info('p', ['p'], { chunks: chunk('chunk-p') })]);
+    const lender = entry('l', [info('p', ['p', 'p/sub'], { chunks: chunk('chunk-p') })]);
     const importMap = {
       imports: {
         p: 'http://h/p.js',
         'p/sub': 'http://l/p_sub.js',
-        '@nf-internal/chunk-p': 'http://h/chunk-p.js',
+        [chunkKey('chunk-p')]: 'http://h/chunk-p.js',
       },
-      scopes: { 'http://l/': { '@nf-internal/chunk-p': 'http://l/chunk-p.js' } },
+      scopes: { 'http://l/': { [chunkKey('chunk-p')]: 'http://l/chunk-p.js' } },
     };
 
     expect(pageFaults({ importMap, entries: [host, lender] })).toEqual({
@@ -146,10 +150,10 @@ describe('pageFaults', () => {
 
   it("reads one build's chunk beside another build's unchunked root as torn", () => {
     const host = entry('h', [info('p', ['p'])]);
-    const lender = entry('l', [info('p', ['p', 'p/sub'], { bundle: 'b' })], { b: ['chunk-p.js'] });
+    const lender = entry('l', [info('p', ['p', 'p/sub'], { chunks: chunk('chunk-p') })]);
     const importMap = {
       imports: { p: 'http://h/p.js', 'p/sub': 'http://l/p_sub.js' },
-      scopes: { 'http://l/': { '@nf-internal/chunk-p': 'http://l/chunk-p.js' } },
+      scopes: { 'http://l/': { [chunkKey('chunk-p')]: 'http://l/chunk-p.js' } },
     };
 
     expect(pageFaults({ importMap, entries: [host, lender] }, BREAKS)).toEqual({
@@ -175,28 +179,28 @@ describe('pageFaults', () => {
 
   // An entrypoint served from a build whose chunks the map never maps.
   it('reads an unmapped chunk as unresolved', () => {
-    const l = entry('l', [info('p', ['p'], { bundle: 'b' })], { b: ['chunk-b.js'] });
+    const l = entry('l', [info('p', ['p'], { chunks: chunk('chunk-b') })]);
 
     expect(pageFaults({ importMap: { imports: { p: 'http://l/p.js' } }, entries: [l] })).toEqual({
-      l: { unresolved: ['http://l/p.js -> @nf-internal/chunk-b'] },
+      l: { unresolved: [`http://l/p.js -> ${chunkKey('chunk-b')}`] },
     });
   });
 
-  it('follows flat chunks of the entrypoint bundle, and an unbundled flat chunk from every file', () => {
+  // Only a record's own chunks: q owns none, so it imports no chunk of p.
+  it('follows the chunks a record owns, and a flat chunk record from every file', () => {
     const l = entry('l', [
-      info('p', ['p'], { bundle: 'bp' }),
-      info('q', ['q'], { bundle: 'bq' }),
-      info('@nf-internal/chunk-p', ['@nf-internal/chunk-p'], { bundle: 'bp' }),
-      info('@nf-internal/chunk-all', ['@nf-internal/chunk-all']),
+      info('p', ['p'], { chunks: chunk('chunk-p') }),
+      info('q', ['q']),
+      info(chunkKey('chunk-all'), [chunkKey('chunk-all')]),
     ]);
     const importMap = { imports: { p: 'http://l/p.js', q: 'http://l/q.js' } };
 
     expect(pageFaults({ importMap, entries: [l] })).toEqual({
       l: {
         unresolved: [
-          'http://l/p.js -> @nf-internal/chunk-all',
-          'http://l/p.js -> @nf-internal/chunk-p',
-          'http://l/q.js -> @nf-internal/chunk-all',
+          `http://l/p.js -> ${chunkKey('chunk-all')}`,
+          `http://l/p.js -> ${chunkKey('chunk-p')}`,
+          `http://l/q.js -> ${chunkKey('chunk-all')}`,
         ],
       },
     });
@@ -337,13 +341,13 @@ describe('pageTears', () => {
     ]);
   });
 
-  // Declared apart, `@s/c/t` and `@s/c/t/sort` are two dense records, so they are two packages, and
+  // Declared apart, `@s/c/t` and `@s/c/t/sort` are two records, so they are two packages, and
   // `sort` importing `t` crosses packages. Scoping `t` alone for r leaves the global `sort` binding the shell's
   // `t`: the double instance a shared `pool` label (or core's `.package()`, one record) prevents.
   it('names a consumer-scope leak between nested declared libraries', () => {
-    const declared = (version?: string): RemoteSharedInfo[] => [
-      { ...info('@s/c/t', ['@s/c/t'], { version }), dense: true },
-      { ...info('@s/c/t/sort', ['@s/c/t/sort'], { version }), dense: true },
+    const declared = (version?: string): DenseSharedInfo[] => [
+      info('@s/c/t', ['@s/c/t'], { version }),
+      info('@s/c/t/sort', ['@s/c/t/sort'], { version }),
     ];
     const shell = entry('shell', declared());
     const r = entry('r', declared('2.0.0'));
@@ -377,20 +381,20 @@ describe('pageTears', () => {
 });
 
 describe('packageOfAsShipped', () => {
-  const dense = (packageName: string, specifiers: string[]) => ({
-    packageName,
-    dense: true,
-    specifiers,
+  const copy = (packageName: string, specifiers: string[]) => ({ packageName, specifiers });
+  // A record named by its npm package, as a build that declares nothing ships it.
+  const npm = (specifier: string) => ({
+    packageName: npmPackageOf(specifier),
+    specifiers: [specifier],
   });
-  const flat = (specifier: string) => ({ packageName: specifier, specifiers: [specifier] });
   const packages = (copies: Parameters<typeof packageOfAsShipped>[0], specifiers: string[]) => {
     const packageOf = packageOfAsShipped(copies);
     return Object.fromEntries(specifiers.map(s => [s, packageOf(s)]));
   };
   const SPECIFIERS = ['@s/c', '@s/c/table', '@s/c/collapse', 'lib/sub'];
 
-  it('follows the npm name rule for what no dense copy ships', () => {
-    expect(packages([flat('@s/c/table')], SPECIFIERS)).toEqual({
+  it('follows the npm name rule for what no copy ships', () => {
+    expect(packages([npm('@s/c/table')], SPECIFIERS)).toEqual({
       '@s/c': '@s/c',
       '@s/c/table': '@s/c',
       '@s/c/collapse': '@s/c',
@@ -398,10 +402,10 @@ describe('packageOfAsShipped', () => {
     });
   });
 
-  it('keeps each package dense builds publish deeper than an npm name', () => {
+  it('keeps each package builds publish deeper than an npm name', () => {
     expect(
       packages(
-        [dense('@s/c/table', ['@s/c/table']), dense('@s/c/collapse', ['@s/c/collapse'])],
+        [copy('@s/c/table', ['@s/c/table']), copy('@s/c/collapse', ['@s/c/collapse'])],
         SPECIFIERS
       )
     ).toEqual({
@@ -412,13 +416,13 @@ describe('packageOfAsShipped', () => {
     });
   });
 
-  it('joins a dense package into the npm package a flat copy of it falls in, and only that one', () => {
+  it('joins a package into the npm package another copy of it is named by, and only that one', () => {
     expect(
       packages(
         [
-          dense('@s/c/table', ['@s/c/table']),
-          dense('@s/c/collapse', ['@s/c/collapse']),
-          flat('@s/c/table'),
+          copy('@s/c/table', ['@s/c/table']),
+          copy('@s/c/collapse', ['@s/c/collapse']),
+          npm('@s/c/table'),
         ],
         SPECIFIERS
       )
@@ -430,21 +434,18 @@ describe('packageOfAsShipped', () => {
     });
   });
 
-  it('joins a dense package into a wider dense package that ships one of its entries', () => {
+  it('joins a package into a wider package that ships one of its entries', () => {
     expect(
       packages(
-        [
-          dense('@s/c/table', ['@s/c/table', '@s/c/table/sort']),
-          dense('@s/c', ['@s/c/table/sort']),
-        ],
+        [copy('@s/c/table', ['@s/c/table', '@s/c/table/sort']), copy('@s/c', ['@s/c/table/sort'])],
         ['@s/c/table', '@s/c/table/sort']
       )
     ).toEqual({ '@s/c/table': '@s/c', '@s/c/table/sort': '@s/c' });
   });
 });
 
-describe('pageFaults with dense packages', () => {
-  // a and b each publish table and collapse dense as packages of their own; the map serves one from each.
+describe('pageFaults with declared packages', () => {
+  // a and b each publish table and collapse as packages of their own; the map serves one from each.
   const importMap = {
     imports: {
       '@s/c/table': 'http://a/_s_c_table.js',
@@ -452,46 +453,30 @@ describe('pageFaults with dense packages', () => {
     },
   };
 
-  it('reads two dense packages from two builds as no stitch', () => {
+  it('reads two declared packages from two builds as no stitch', () => {
     const entries = [
-      entry('a', [
-        { ...info('@s/c/table', ['@s/c/table']), dense: true },
-        { ...info('@s/c/collapse', ['@s/c/collapse']), dense: true },
-      ]),
-      entry('b', [
-        { ...info('@s/c/table', ['@s/c/table']), dense: true },
-        { ...info('@s/c/collapse', ['@s/c/collapse']), dense: true },
-      ]),
+      entry('a', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
+      entry('b', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
     ];
     expect(pageFaults({ importMap, entries })).toEqual({});
   });
 
-  it('reads them as one stitched package once a build ships them flat', () => {
-    // The merged `@s/c` then has two roots, a's dense table and collapse: safe, both only count as internals.
+  it('reads them as one stitched package once a build ships them under their npm package', () => {
+    // The merged `@s/c` then has two roots, a's table and collapse: safe, both only count as internals.
     const entries = [
-      entry('a', [
-        { ...info('@s/c/table', ['@s/c/table']), dense: true },
-        { ...info('@s/c/collapse', ['@s/c/collapse']), dense: true },
-      ]),
-      entry('b', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
+      entry('a', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
+      entry('b', [info('@s/c', ['@s/c/table', '@s/c/collapse'])]),
     ];
     expect(pageFaults({ importMap, entries })).toEqual({
       a: { stitched: ['@s/c: a b'] },
       b: { stitched: ['@s/c: a b'] },
     });
   });
-  it('merges packages per share scope: a flat build in another scope leaves them apart', () => {
-    const team = (specifier: string) => ({ ...info(specifier, [specifier]), shareScope: 'team' });
+  it('merges packages per share scope: an npm-named record in another scope leaves them apart', () => {
     const entries = [
-      entry('a', [
-        { ...info('@s/c/table', ['@s/c/table']), dense: true },
-        { ...info('@s/c/collapse', ['@s/c/collapse']), dense: true },
-      ]),
-      entry('b', [
-        { ...info('@s/c/table', ['@s/c/table']), dense: true },
-        { ...info('@s/c/collapse', ['@s/c/collapse']), dense: true },
-      ]),
-      entry('c', [team('@s/c/table'), team('@s/c/collapse')]),
+      entry('a', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
+      entry('b', [info('@s/c/table', ['@s/c/table']), info('@s/c/collapse', ['@s/c/collapse'])]),
+      entry('c', [{ ...info('@s/c', ['@s/c/table', '@s/c/collapse']), shareScope: 'team' }]),
     ];
     const scoped = {
       ...importMap,

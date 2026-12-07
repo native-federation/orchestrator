@@ -15,7 +15,7 @@ the browser ended up doing. Nothing is stubbed: `initFederation` is the publishe
 map is installed by the library's own `replaceInDOM`, modules are loaded by its own `loadModuleFn`, and
 storage is the browser's `sessionStorage`. The injected options only make a run observable and isolated
 (the logger, so its output can be read from Node, the log level and a storage namespace), or are what a
-test sets on purpose (`profile`, `strict`, a host remoteEntry, shim mode, flat-shared-info conversion).
+test sets on purpose (`profile`, `strict`, a host remoteEntry, shim mode).
 
 Concretely, that buys four kinds of assertion the previous jsdom suite could not make:
 
@@ -33,9 +33,9 @@ declared, the static import throws and the test fails.
 
 `harness/` is the whole apparatus, in five pieces:
 
-- **`portfolio.ts`** — the declaration layer. `dep()` / `remote()` / `withChunks()` build `remoteEntry`
-  documents and `shape()` re-renders one into any of the four vendor shapes; `fixture()` and
-  `poolFixture()` load a recorded one from [`fixtures/`](fixtures/README.md). `SCOPE` holds the origins the
+- **`portfolio.ts`** — the declaration layer. `dep()` / `remote()` build v5 `remoteEntry` documents,
+  each owner carrying its own `chunks` keyed under the harness's `CHUNK_PREFIX`, which is deliberately not
+  core's default; `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md). `SCOPE` holds the origins the
   specs use, `mfe1`–`mfe5`, numbered in the order a portfolio declares them and carrying no meaning of
   their own.
 - **`server.ts`** — one HTTP server that dispatches on the `Host` header, and compiles a portfolio into
@@ -77,8 +77,7 @@ which shape the build emitted them in.
 | `symmetric`     | **families whose remotes declare the same members**, so only version lines differ: patch drift, minor gap, major gap, mutually exclusive pins, a 2-2 split with no majority, all-or-nothing islanding, host precedence, and the copy-weighted election (`profile.latestSharedExternal`, tiebreaks) |
 | `asymmetric`    | **families whose remotes declare different members**: containment, ragged coverage, disjoint builds, sole-provided members and entrypoints leaving the shared set with their island, the cascade to a fixed point |
 | `entrypoints`   | asymmetry inside one package — the `entries` field: widest-remote basis, a remote on its own build and what it costs in builds on the page, a remote joining an already-resolved version. A **resolver** policy, not a pooling one                  |
-| `declared-packages` | libraries deeper than their npm name, published dense as packages of their own (core's `.package()`): served apart when every build agrees, so a host importing one no longer scopes the other; grouped by npm name again when an older build ships them together, in either externals shape, and the all-older baseline that scopes them |
-| `vendor-shapes` | **the four shapes a build emits**: externals dense (`entries`) or flat (one element per entrypoint), × chunking dense (a `chunks` property) or flat (`@nf-internal/chunk-*` pseudo-externals). The verdict is shape-invariant; where the shape does show through — `feature.convertFlatSharedInfo`, and chunks mapped per declaring vs serving remote — it is pinned exactly |
+| `declared-packages` | libraries deeper than their npm name, published dense as packages of their own (core's `.package()`): served apart when every build agrees, so a host importing one no longer scopes the other; grouped by npm name again when an older build ships them together, and the all-older baseline that scopes them |
 | `lifecycle`     | warm reload, incremental portfolios, the manifest-as-URL form, the dynamic path with both gates mirrored (including that the dynamic verdicts are persisted, so a reload reproduces the delta), and how the browser treats a second import map |
 | `incremental`   | an incremental init re-elects a pool as a unit when any member is dirty, so a joiner that ships only some members never leaves the rest on last run's pooling verdict; a label-formed pool on a warm cache; the stored tag order surviving pooling |
 | `provenance`    | the provenance promise: portfolios in which a remote used to run a coupled family assembled from builds that never shipped it together, on the init and dynamic path, including the second hop and manifest-order dependence — each ending with one build, or every member at its own declared tag |

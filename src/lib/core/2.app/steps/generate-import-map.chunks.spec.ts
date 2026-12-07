@@ -4,16 +4,21 @@ import { createGenerateImportMap } from './generate-import-map';
 import { LoggingConfig } from '../config/log.contract';
 import { ModeConfig } from '../config/mode.contract';
 import { Optional } from 'lib/utils/optional';
-import { RemoteInfo } from 'lib/core/1.domain';
+import type { ChunkMap, RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import {
   mockRemoteInfo_MFE1,
   mockRemoteInfo_MFE2,
 } from 'lib/testing/domain/remote-info/remote-info.mock';
-import { mockExternal_A, mockExternal_B } from 'lib/testing/domain/externals/external.mock';
-import { mockVersion_A, mockVersion_B } from 'lib/testing/domain/externals/version.mock';
+import { mockExternal_A } from 'lib/testing/domain/externals/external.mock';
+import { mockVersion_A } from 'lib/testing/domain/externals/version.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
+
+// Not core's default prefix: chunk keys are read verbatim from the owner's map.
+const chunk = (name: string): ChunkMap => ({
+  [`@owner-chunk/${name}`]: { file: `${name}.js`, initial: true },
+});
 
 describe('createGenerateImportMap (chunk-imports)', () => {
   let generateImportMap: ForGeneratingImportMap;
@@ -31,7 +36,6 @@ describe('createGenerateImportMap (chunk-imports)', () => {
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({}));
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => []);
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
     adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
       if (remote === 'team/mfe1') return Optional.of(mockRemoteInfo_MFE1({ exposes: [] }));
       if (remote === 'team/mfe2') return Optional.of(mockRemoteInfo_MFE2({ exposes: [] }));
@@ -41,7 +45,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
     generateImportMap = createGenerateImportMap(config, adapters);
   });
 
-  it('should not add chunk imports when no bundles are registered', async () => {
+  it('should not add chunk imports when no copy owns chunks', async () => {
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
       'dep-a': mockExternal_A({
         dirty: false,
@@ -51,201 +55,70 @@ describe('createGenerateImportMap (chunk-imports)', () => {
 
     const actual = await generateImportMap();
 
-    expect(adapters.sharedChunksRepo.tryGet).not.toHaveBeenCalled();
-    expect(actual.imports['@nf-internal/shared-chunk']).toBeUndefined();
+    expect(actual.scopes).toBeUndefined();
   });
 
-  it('should add chunk imports for shared externals with bundle', async () => {
+  it("should map a shared copy's chunks under its owner's scope", async () => {
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
       'dep-a': mockExternal_A({
         dirty: false,
         versions: [
           mockVersion_A.v2_1_1({
             action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
+            remotes: { 'team/mfe1': { chunks: { ...chunk('shared'), ...chunk('utils') } } },
           }),
         ],
       }),
     }));
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe1' && bundle === 'shared') {
-        return Optional.of(['shared-chunk.js', 'utils-chunk.js']);
-      }
-      return Optional.empty<string[]>();
-    });
 
     const actual = await generateImportMap();
 
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'shared');
     expect(actual.scopes).toEqual({
       [mockScopeUrl_MFE1()]: {
-        '@nf-internal/shared-chunk': mockScopeUrl_MFE1({ file: 'shared-chunk.js' }),
-        '@nf-internal/utils-chunk': mockScopeUrl_MFE1({ file: 'utils-chunk.js' }),
+        '@owner-chunk/shared': mockScopeUrl_MFE1({ file: 'shared.js' }),
+        '@owner-chunk/utils': mockScopeUrl_MFE1({ file: 'utils.js' }),
       },
     });
   });
 
-  it('should add chunk imports for multiple bundles from same remote', async () => {
-    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
-      'dep-a': mockExternal_A({
-        dirty: false,
-        versions: [
-          mockVersion_A.v2_1_1({
-            action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
-          }),
-        ],
-      }),
-      'dep-b': mockExternal_B({
-        dirty: false,
-        versions: [
-          mockVersion_B.v2_1_1({
-            action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'vendor' } },
-          }),
-        ],
-      }),
-    }));
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe1' && bundle === 'shared') {
-        return Optional.of(['shared-chunk.js']);
-      }
-      if (remote === 'team/mfe1' && bundle === 'vendor') {
-        return Optional.of(['vendor-chunk.js']);
-      }
-      return Optional.empty<string[]>();
-    });
-
-    const actual = await generateImportMap();
-
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'shared');
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'vendor');
-
-    expect(actual.scopes).toEqual({
-      [mockScopeUrl_MFE1()]: {
-        '@nf-internal/shared-chunk': mockScopeUrl_MFE1({ file: 'shared-chunk.js' }),
-        '@nf-internal/vendor-chunk': mockScopeUrl_MFE1({ file: 'vendor-chunk.js' }),
-      },
-    });
-  });
-
-  it('should add chunk imports for bundles from multiple remotes', async () => {
+  // mfe2's copy is skipped, so the page never runs its files or the chunks they import.
+  it('should map only the chunks of the copy the map serves', async () => {
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
       'dep-a': mockExternal_A({
         dirty: false,
         versions: [
           mockVersion_A.v2_1_2({
             action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
+            remotes: { 'team/mfe1': { chunks: chunk('mfe1-chunk') } },
           }),
           mockVersion_A.v2_1_1({
             action: 'skip',
-            remotes: { 'team/mfe2': { bundle: 'shared' } },
+            remotes: { 'team/mfe2': { chunks: chunk('mfe2-chunk') } },
           }),
         ],
       }),
     }));
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe1' && bundle === 'shared') {
-        return Optional.of(['mfe1-chunk.js']);
-      }
-      if (remote === 'team/mfe2' && bundle === 'shared') {
-        return Optional.of(['mfe2-chunk.js']);
-      }
-      return Optional.empty<string[]>();
-    });
 
     const actual = await generateImportMap();
 
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'shared');
     expect(actual.scopes).toEqual({
       [mockScopeUrl_MFE1()]: {
-        '@nf-internal/mfe1-chunk': mockScopeUrl_MFE1({ file: 'mfe1-chunk.js' }),
+        '@owner-chunk/mfe1-chunk': mockScopeUrl_MFE1({ file: 'mfe1-chunk.js' }),
       },
     });
   });
 
-  it('should handle chunk files with .mjs extension', async () => {
-    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
-      'dep-a': mockExternal_A({
-        dirty: false,
-        versions: [
-          mockVersion_A.v2_1_1({
-            action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
-          }),
-        ],
-      }),
-    }));
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.of(['shared-chunk.mjs']));
-
-    const actual = await generateImportMap();
-
-    expect(actual.scopes?.[mockScopeUrl_MFE1()]?.['@nf-internal/shared-chunk']).toBe(
-      mockScopeUrl_MFE1({ file: 'shared-chunk.mjs' })
-    );
-  });
-
-  it('should handle chunk files with .cjs extension', async () => {
-    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
-      'dep-a': mockExternal_A({
-        dirty: false,
-        versions: [
-          mockVersion_A.v2_1_1({
-            action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
-          }),
-        ],
-      }),
-    }));
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.of(['shared-chunk.cjs']));
-
-    const actual = await generateImportMap();
-
-    expect(actual.scopes?.[mockScopeUrl_MFE1()]?.['@nf-internal/shared-chunk']).toBe(
-      mockScopeUrl_MFE1({ file: 'shared-chunk.cjs' })
-    );
-  });
-
-  it('should add chunk imports for scoped externals with bundle', async () => {
+  it("should map a scoped external's chunks under its owner's scope", async () => {
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({
       'team/mfe1': {
-        'dep-a': { tag: '1.0.0', bundle: 'scoped', entries: { 'dep-a': 'dep-a.js' } },
+        'dep-a': { tag: '1.0.0', chunks: chunk('scoped'), entries: { 'dep-a': 'dep-a.js' } },
       },
     }));
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe1' && bundle === 'scoped') {
-        return Optional.of(['scoped-chunk.js']);
-      }
-      return Optional.empty<string[]>();
-    });
 
     const actual = await generateImportMap();
 
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'scoped');
-    expect(actual.scopes?.[mockScopeUrl_MFE1()]?.['@nf-internal/scoped-chunk']).toBe(
-      mockScopeUrl_MFE1({ file: 'scoped-chunk.js' })
+    expect(actual.scopes?.[mockScopeUrl_MFE1()]?.['@owner-chunk/scoped']).toBe(
+      mockScopeUrl_MFE1({ file: 'scoped.js' })
     );
-  });
-
-  it('should handle empty chunks array from repository', async () => {
-    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
-      'dep-a': mockExternal_A({
-        dirty: false,
-        versions: [
-          mockVersion_A.v2_1_1({
-            action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
-          }),
-        ],
-      }),
-    }));
-    adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.of([]));
-
-    const actual = await generateImportMap();
-
-    expect(adapters.sharedChunksRepo.tryGet).toHaveBeenCalledWith('team/mfe1', 'shared');
-    // No chunk imports should be added
-    expect(Object.keys(actual.imports).filter(k => k.startsWith('@nf-internal/'))).toHaveLength(0);
   });
 });

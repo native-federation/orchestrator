@@ -10,9 +10,6 @@ import {
   mockSharedInfoE,
   mockSharedInfoF,
 } from 'lib/testing/domain/remote-entry/shared-info.mock';
-import { mockChunkRepository } from 'lib/testing/adapters/chunk.repository.mock';
-import { Optional } from 'lib/utils/optional';
-import { DrivingContract } from 'lib/core/2.app/driving-ports/driving.contract';
 
 const HASH_A = 'sha384-AAA';
 const HASH_E = 'sha384-EEE';
@@ -24,12 +21,10 @@ const HASH_CHUNK = 'sha384-CHK';
 describe('createConvertToImportMap (integrity)', () => {
   let convertToImportMap: ForConvertingToImportMap;
   let config: ConfigContract;
-  let ports: Pick<DrivingContract, 'sharedChunksRepo'>;
 
   beforeEach(() => {
     config = mockConfig();
-    ports = { sharedChunksRepo: mockChunkRepository() };
-    convertToImportMap = createConvertToImportMap(config, ports);
+    convertToImportMap = createConvertToImportMap(config);
   });
 
   it('should omit the integrity block when remoteEntry has no integrity map', async () => {
@@ -141,24 +136,32 @@ describe('createConvertToImportMap (integrity)', () => {
     expect(importMap.integrity).toBeUndefined();
   });
 
-  it('should add integrity for chunk imports', async () => {
+  // The owner's own integrity: a chunk is hashed in the remoteEntry that owns it.
+  it("should add the owner's integrity for its chunk imports", async () => {
     const entry: RemoteEntry = mockRemoteEntry_MFE2({
-      exposes: [],
-      shared: [],
-      chunks: { 'mapping-or-exposed': ['shared-chunk.js'] },
-      integrity: { 'shared-chunk.js': HASH_CHUNK },
-    });
-    ports.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe2' && bundle === 'mapping-or-exposed') {
-        return Optional.of(['shared-chunk.js']);
-      }
-      return Optional.empty<string[]>();
+      exposes: [
+        {
+          key: './cmp',
+          outFileName: 'cmp.js',
+          chunks: { '@mfe2-chunk/exposed': { file: 'exposed-chunk.js', initial: true } },
+        },
+      ],
+      shared: [
+        mockSharedInfoA.v2_1_2({
+          chunks: { '@mfe2-chunk/shared': { file: 'shared-chunk.js' } },
+        }),
+      ],
+      integrity: { 'shared-chunk.js': HASH_CHUNK, 'exposed-chunk.js': HASH_COMP_C },
     });
 
-    const importMap = await convertToImportMap({ entry, actions: {} });
+    const importMap = await convertToImportMap({
+      entry,
+      actions: { 'dep-a': { action: 'share' } },
+    });
 
     expect(importMap.integrity).toEqual({
       [mockScopeUrl_MFE2({ file: 'shared-chunk.js' })]: HASH_CHUNK,
+      [mockScopeUrl_MFE2({ file: 'exposed-chunk.js' })]: HASH_COMP_C,
     });
   });
 });

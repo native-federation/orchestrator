@@ -3,7 +3,7 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
  * A runtime load decides each package from the committed claims of that package alone. These fixtures reach
- * the paths the generated portfolios barely do: a root-less package claimed at two tags, every branch of the
+ * the paths the generated portfolios barely do: a root-less package claimed at two tags, the branches of the
  * cold-election check behind a strict rejection, a pool label only the loader carries, alone or joining the
  * record, and a package whose claims all come from another external's entries.
  */
@@ -29,6 +29,12 @@ const flat = (
     ...(o.shareScope ? { shareScope: o.shareScope } : {}),
     entries: Object.fromEntries([name, ...(o.with ?? [])].map(s => [s, file(s)])),
   }) as DenseSharedInfo;
+
+// The npm-named record of a build that ships only some subpaths of `name`, not its root.
+const only = (s: DenseSharedInfo, ...subpaths: string[]): DenseSharedInfo => ({
+  ...s,
+  entries: Object.fromEntries(subpaths.map(x => [x, file(x)])),
+});
 
 const entry = (name: string, ...shared: DenseSharedInfo[]): RemoteEntry =>
   ({ name, url: `http://${name}/remoteEntry.json`, exposes: [], shared }) as unknown as RemoteEntry;
@@ -98,13 +104,6 @@ describe('update-cache: decisions read per package', () => {
     expect(await load(rootless, true)).toEqual({ threw: REFUSED, logged: [rootlessWarning] });
   });
 
-  it('scopes the whole root-less package when the rejection only warns', async () => {
-    expect(await load(rootless, false)).toEqual({
-      actions: { '@x/a/s1': 'scope', '@x/a/s2': 'scope' },
-      logged: [rootlessWarning],
-    });
-  });
-
   // The same host, loaded by a remote whose strict copy accepts the tag claimed for it: it runs both files from
   // the host, at the two tags the host ships.
   it('skips a root-less package claimed at two tags where no range rejects its claim', async () => {
@@ -122,8 +121,10 @@ describe('update-cache: decisions read per package', () => {
     });
   });
 
-  // Each branch of the cold-election check, for an unpooled package that the load would split (r1 ships a
-  // specifier the map lacks): it refuses only where a cold init keeping the committed builds would.
+  // The branches of the cold-election check, for an unpooled package that the load would split (r1 ships a
+  // specifier the map lacks): it refuses only where a cold init keeping the committed builds would. A host row at
+  // another tag than the claimed one needs a host whose records for the claimed package sit at two tags (as
+  // `rootless` above still does, until legacy/02); none of these branches reaches it.
   const branches: Record<string, Shape & { refuses: boolean }> = {
     // a strict at ~2.2.0 and r1 strict at ~2.1.0 reject each other's tag.
     'no tag pleases every strict copy': {
@@ -138,20 +139,6 @@ describe('update-cache: decisions read per package', () => {
       hosts: ['h'],
       refuses: true,
     },
-    // a's root makes it p's serving build, so p/x is claimed at a's 1.0.0 beside h's host row at 2.0.0.
-    'a host row at another tag than the claimed one': {
-      init: [
-        entry('a', flat('p', '1.0.0', '^1.0.0'), flat('p/x', '1.0.0', '^1.0.0')),
-        entry('h', flat('p/x', '2.0.0', '^2.0.0')),
-      ],
-      load: entry(
-        'r1',
-        flat('p/x', '2.0.0', '~2.0.0', { strict: true }),
-        flat('p/y', '2.0.0', '~2.0.0')
-      ),
-      hosts: ['h'],
-      refuses: false,
-    },
     'latestSharedExternal, with the claimed tag the newest': {
       init: [entry('a', flat('p', '2.0.0', '^2.0.0'), flat('p/x', '2.0.0', '^2.0.0'))],
       load: entry(
@@ -164,23 +151,15 @@ describe('update-cache: decisions read per package', () => {
       refuses: true,
     },
     'latestSharedExternal, with the claimed tag not the newest': {
-      init: [entry('a', flat('p', '1.0.0', '^1.0.0'), flat('p/x', '1.0.0', '^1.0.0'))],
-      load: entry(
-        'r1',
-        flat('p/x', '2.0.0', '~2.0.0', { strict: true }),
-        flat('p/y', '2.0.0', '~2.0.0')
-      ),
+      init: [entry('a', flat('p', '1.0.0', '^1.0.0', { with: ['p/x'] }))],
+      load: entry('r1', only(flat('p', '2.0.0', '~2.0.0', { strict: true }), 'p/x', 'p/y')),
       hosts: [],
       latest: true,
       refuses: false,
     },
     'no host and no latestSharedExternal': {
-      init: [entry('a', flat('p', '2.0.0', '^2.0.0'), flat('p/x', '2.0.0', '^2.0.0'))],
-      load: entry(
-        'r1',
-        flat('p/x', '1.0.0', '~1.0.0', { strict: true }),
-        flat('p/y', '1.0.0', '~1.0.0')
-      ),
+      init: [entry('a', flat('p', '2.0.0', '^2.0.0', { with: ['p/x'] }))],
+      load: entry('r1', only(flat('p', '1.0.0', '~1.0.0', { strict: true }), 'p/x', 'p/y')),
       hosts: [],
       refuses: false,
     },
@@ -294,33 +273,27 @@ describe('update-cache: decisions read per package', () => {
     });
   });
 
-  // a's dense p is labelled alone, until r1's unlabelled flat p/y joins its package: a pool of two once stored,
-  // so r1's strict rejection stands, as a cold init keeping a's build refuses it (`Could not pool 'fw'`).
-  describe("a load's flat secondary that turns a lone label of the record into a pool", () => {
+  // a's dense p is labelled alone and r1 ships p/y in its npm-named p record. In 4.x a separate flat p/y record
+  // joined a's package as a second copy and made a pool of two, so the strict rejection stood; in v5 r1 brings a
+  // single unlabelled copy, the label stays lone and the unpooled rule decides, as in 'a lone label on the
+  // loading copy': the load runs p from r1's own build silently and a cold init refuses nothing.
+  describe("a load's secondary in its npm-named record beside a lone label of the record", () => {
     const shaped: Shape = {
       init: [entry('a', flat('p', '2.0.0', '^2.0.0', { with: ['p/x'], pool: 'fw' }))],
-      load: entry(
-        'r1',
-        flat('p', '1.0.0', '~1.0.0', { strict: true }),
-        flat('p/y', '1.0.0', '^1.0.0')
-      ),
+      load: entry('r1', flat('p', '1.0.0', '~1.0.0', { strict: true, with: ['p/y'] })),
       hosts: [],
     };
-    const WARNED =
-      "[__GLOBAL__][r1] p@1.0.0 Is not compatible with existing p@2.0.0 requiredRange '~1.0.0'";
 
-    it('refuses the strict load', async () => {
-      expect(await load(shaped, true)).toEqual({ threw: REFUSED, logged: [WARNED] });
+    it('runs the strict load from its own build silently', async () => {
+      expect(await load(shaped, true)).toEqual({ actions: { p: 'scope' }, logged: [] });
     });
 
-    it('warns once in lenient mode', async () => {
-      expect(await load(shaped, false)).toMatchObject({ logged: [WARNED] });
+    it('stays silent in lenient mode', async () => {
+      expect(await load(shaped, false)).toEqual({ actions: { p: 'scope' }, logged: [] });
     });
 
-    it('matches a cold init of both remotes', async () => {
-      await expect(fresh(true).runInit([...shaped.init, shaped.load])).rejects.toThrow(
-        "Could not pool 'fw'"
-      );
+    it('matches a cold init of both remotes, which refuses nothing', async () => {
+      await expect(fresh(true).runInit([...shaped.init, shaped.load])).resolves.toBeDefined();
     });
   });
 

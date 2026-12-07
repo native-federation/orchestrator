@@ -512,7 +512,6 @@ describe('findChunkTornRemotes', () => {
   // core lacks interop; mfe's ships it.
   const copy = (remote: string, specifiers: string[]) => ({
     ...mockVersionRemote(remote, specifiers[0]!, { requiredVersion: '^17.0.0' }),
-    bundle: `${remote}-bundle`,
     entries: Object.fromEntries(specifiers.map(s => [s, `${s}.js`])),
   });
   const members = (): Record<string, SharedExternal> => ({
@@ -636,7 +635,8 @@ describe('tearsByPool', () => {
   });
 
   // mfe-a ships the fw pool at 2.0.0, mfe-b only core at 1.0.0; the map hands mfe-a core@1.0.0 beside its own
-  // router@2.0.0. The ds pool is served wholly from mfe-b, and the flat package `lib` is split across builds.
+  // router@2.0.0. The ds pool is served wholly from mfe-b, and the unpooled package `lib` is split across builds:
+  // mfe-a declares `lib/sub` as a package of its own, mfe-b ships it as an entry of `lib`, which joins the two.
   const externals = () => ({
     __GLOBAL__: {
       '@fw/core': external('fw', [
@@ -650,7 +650,7 @@ describe('tearsByPool', () => {
       ]),
       '@ds/icons': external('ds', [['4.0.0', [['team/mfe-b', ['@ds/icons']]]]]),
       lib: external(undefined, [
-        ['1.1.0', [['team/mfe-b', ['lib']]]],
+        ['1.1.0', [['team/mfe-b', ['lib', 'lib/sub']]]],
         ['1.0.0', [['team/mfe-a', ['lib']]]],
       ]),
       'lib/sub': external(undefined, [['1.0.0', [['team/mfe-a', ['lib/sub']]]]]),
@@ -666,6 +666,8 @@ describe('tearsByPool', () => {
       lib: 'http://mfe-b/lib.js',
       'lib/sub': 'http://mfe-a/lib/sub.js',
     },
+    // mfe-b runs its own `lib/sub`, so only mfe-a mixes builds of `lib`.
+    scopes: { 'http://mfe-b/': { 'lib/sub': 'http://mfe-b/lib/sub.js' } },
   };
 
   it('reports each torn group once, named by share scope and pool, and leaves coherent pools out', () => {
@@ -691,7 +693,7 @@ describe('tearsByPool', () => {
     ).toEqual(['__GLOBAL__|package:lib']);
   });
 
-  it('groups the flat externals of one unpooled package, which alone would each look coherent', () => {
+  it('groups the externals of one unpooled package, which alone would each look coherent', () => {
     // `lib@1.1.0` and `lib/sub@1.0.0` are two builds of one package; judged per external name, neither tears.
     const lib = tearsByPool({ importMap, externals: externals(), scopeUrls: SCOPE }).find(
       t => t.pool === '__GLOBAL__|package:lib'
@@ -745,14 +747,13 @@ describe('tearsByPool', () => {
   });
 });
 
-describe('dense packages', () => {
+describe('declared packages', () => {
   const SCOPE = { 'team/mfe-a': 'http://mfe-a/', 'team/mfe-b': 'http://mfe-b/' };
 
-  // One copy per stored external; `dense` as intake marks a copy its build published dense.
-  const copy = (remote: string, specifiers: string[], dense: boolean) => ({
+  // One copy per stored external, which is named by the package its build declares.
+  const copy = (remote: string, specifiers: string[]) => ({
     ...mockVersionRemote(remote, specifiers[0]!),
     entries: Object.fromEntries(specifiers.map(s => [s, `${s}.js`])),
-    ...(dense ? { dense: true as const } : {}),
   });
   const external = (...versions: [tag: string, ReturnType<typeof copy>][]): SharedExternal => ({
     dirty: false,
@@ -780,57 +781,31 @@ describe('dense packages', () => {
       isChunked: () => true,
     }).map(t => t.pool);
 
-  it('judges the packages every build ships dense apart: two builds of two packages is no tear', () => {
+  it('judges the packages every build declares apart: two builds of two packages is no tear', () => {
     expect(
       tears({
         '@s/c/table': external(
-          ['2.0.0', copy('team/mfe-a', ['@s/c/table'], true)],
-          ['1.0.0', copy('team/mfe-b', ['@s/c/table'], true)]
+          ['2.0.0', copy('team/mfe-a', ['@s/c/table'])],
+          ['1.0.0', copy('team/mfe-b', ['@s/c/table'])]
         ),
         '@s/c/collapse': external(
-          ['2.0.0', copy('team/mfe-a', ['@s/c/collapse'], true)],
-          ['1.0.0', copy('team/mfe-b', ['@s/c/collapse'], true)]
+          ['2.0.0', copy('team/mfe-a', ['@s/c/collapse'])],
+          ['1.0.0', copy('team/mfe-b', ['@s/c/collapse'])]
         ),
       })
     ).toEqual([]);
   });
 
-  it('judges them as the npm package once one build ships them flat', () => {
-    // mfe-b's flat build bundles table and collapse as one package, whatever mfe-a declares.
-    expect(
-      tears({
-        '@s/c/table': external(
-          ['2.0.0', copy('team/mfe-a', ['@s/c/table'], true)],
-          ['1.0.0', copy('team/mfe-b', ['@s/c/table'], false)]
-        ),
-        '@s/c/collapse': external(
-          ['2.0.0', copy('team/mfe-a', ['@s/c/collapse'], true)],
-          ['1.0.0', copy('team/mfe-b', ['@s/c/collapse'], false)]
-        ),
-      })
-    ).toEqual(['__GLOBAL__|package:@s/c']);
-  });
-
-  it('judges the chunks of a package flat in one build as one package, at one tag too', () => {
+  it('judges the chunks of a package one build ships under its npm name as one package, at one tag too', () => {
     // At one tag the tag finders see nothing: only the chunk finder's grouping can catch mfe-b's internals
     // loading beside mfe-a's.
-    const oneTag = (specifier: string): SharedExternal => ({
-      dirty: false,
-      versions: [
-        {
-          tag: '1.0.0',
-          host: false,
-          action: 'skip',
-          remotes: [copy('team/mfe-a', [specifier], true), copy('team/mfe-b', [specifier], false)],
-        },
-      ],
-    });
     const torn = tearsByPool({
       importMap,
       externals: {
         __GLOBAL__: {
-          '@s/c/table': oneTag('@s/c/table'),
-          '@s/c/collapse': oneTag('@s/c/collapse'),
+          '@s/c/table': external(['1.0.0', copy('team/mfe-a', ['@s/c/table'])]),
+          '@s/c/collapse': external(['1.0.0', copy('team/mfe-a', ['@s/c/collapse'])]),
+          '@s/c': external(['1.0.0', copy('team/mfe-b', ['@s/c/table', '@s/c/collapse'])]),
         },
       },
       scopeUrls: SCOPE,
@@ -841,17 +816,17 @@ describe('dense packages', () => {
     expect(torn[0]).toMatchObject({ incoherent: [], split: [] });
   });
 
-  it('reads two dense packages chunked from two builds as no chunk tear, judged together', () => {
+  it('reads two declared packages chunked from two builds as no chunk tear, judged together', () => {
     // tearsByPool would group them apart already; judged as one group (as one pool would be), only the chunk
     // finder's own grouping keeps them apart.
     const members = {
       '@s/c/table': external(
-        ['2.0.0', copy('team/mfe-a', ['@s/c/table'], true)],
-        ['1.0.0', copy('team/mfe-b', ['@s/c/table'], true)]
+        ['2.0.0', copy('team/mfe-a', ['@s/c/table'])],
+        ['1.0.0', copy('team/mfe-b', ['@s/c/table'])]
       ),
       '@s/c/collapse': external(
-        ['2.0.0', copy('team/mfe-a', ['@s/c/collapse'], true)],
-        ['1.0.0', copy('team/mfe-b', ['@s/c/collapse'], true)]
+        ['2.0.0', copy('team/mfe-a', ['@s/c/collapse'])],
+        ['1.0.0', copy('team/mfe-b', ['@s/c/collapse'])]
       ),
     };
     expect(
@@ -859,12 +834,12 @@ describe('dense packages', () => {
     ).toEqual([]);
   });
 
-  it('judges them as the wider package a dense build ships them in', () => {
+  it('judges them as the wider package another build ships them in', () => {
     expect(
       tears({
-        '@s/c/table': external(['2.0.0', copy('team/mfe-a', ['@s/c/table'], true)]),
-        '@s/c/collapse': external(['2.0.0', copy('team/mfe-a', ['@s/c/collapse'], true)]),
-        '@s/c': external(['1.0.0', copy('team/mfe-b', ['@s/c/table', '@s/c/collapse'], true)]),
+        '@s/c/table': external(['2.0.0', copy('team/mfe-a', ['@s/c/table'])]),
+        '@s/c/collapse': external(['2.0.0', copy('team/mfe-a', ['@s/c/collapse'])]),
+        '@s/c': external(['1.0.0', copy('team/mfe-b', ['@s/c/table', '@s/c/collapse'])]),
       })
     ).toEqual(['__GLOBAL__|package:@s/c']);
   });

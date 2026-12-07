@@ -1,13 +1,12 @@
-import type { ImportMap, RemoteEntry, RemoteSharedInfo, shareScope } from 'lib/core/1.domain';
+import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { pageTears, type ImportsOf } from 'lib/testing/pooling/page-graph';
-import { packageOfIn } from 'lib/core/1.domain/externals/specifier';
+import { npmPackageOf, packageOfIn } from 'lib/core/1.domain/externals/specifier';
 
 /**
- * Libraries a build declares with `.package()` publish as dense externals of their own (`@s/c/t`, `@s/c/u`)
- * and are packages of their own, through init, pooling, a runtime load and the next page. The test provider
- * hands entries over as intake leaves them, so `dense` is set here. Every page runs the portfolio's no-tear
- * oracle, which groups by what each build bundled, not by the rule under test.
+ * Libraries a build declares with `.package()` publish as records of their own (`@s/c/t`, `@s/c/u`) and are
+ * packages of their own, through init, pooling, a runtime load and the next page. Every page runs the
+ * portfolio's no-tear oracle, which groups by what each build bundled, not by the rule under test.
  */
 
 let storage = 0;
@@ -15,24 +14,27 @@ let storage = 0;
 const url = (remote: string) => `http://${remote}/`;
 const file = (s: string) => `${s.replace(/^@/, '').replace(/\//g, '_')}.js`;
 
-// One library as a build that declares it publishes it, or (`dense: false`) as an older core's flat entry.
-// `strict` pins that version with a strict `~` range.
+// One library as a build that declares it publishes it, or (`npm`) in the record a build that declares nothing
+// names by its npm package. `strict` pins that version with a strict `~` range.
 const lib = (
   name: string,
-  o: { with?: string[]; pool?: string; dense?: boolean; version?: string; strict?: string } = {}
-): RemoteSharedInfo => ({
-  packageName: name,
+  o: { with?: string[]; pool?: string; npm?: boolean; version?: string; strict?: string } = {}
+): DenseSharedInfo => ({
+  packageName: o.npm ? npmPackageOf(name) : name,
   version: o.strict ?? o.version ?? '1.0.0',
   requiredVersion: o.strict ? `~${o.strict}` : '^1.0.0',
   singleton: true,
   strictVersion: o.strict !== undefined,
   ...(o.pool ? { pool: o.pool } : {}),
-  ...((o.dense ?? true) ? { dense: true as const } : {}),
   entries: Object.fromEntries([name, ...(o.with ?? [])].map(s => [s, file(s)])),
 });
 
-const entry = (name: string, ...shared: RemoteSharedInfo[]): RemoteEntry =>
-  ({ name, url: `${url(name)}remoteEntry.json`, exposes: [], shared }) as unknown as RemoteEntry;
+const entry = (name: string, ...shared: DenseSharedInfo[]): RemoteEntry => ({
+  name,
+  url: `${url(name)}remoteEntry.json`,
+  exposes: [],
+  shared,
+});
 
 const fresh = (hosts: string[] = [], assertNoTear = true) =>
   portfolio(
@@ -43,17 +45,14 @@ const fresh = (hosts: string[] = [], assertNoTear = true) =>
 const at = (remote: string, specifier: string) => `${url(remote)}${file(specifier)}`;
 const scopeOf = (map: ImportMap, remote: string) => map.scopes?.[url(remote)] ?? {};
 
-// Each stored copy's `dense` mark, so a rewrite that drops it shows.
-const marks = (record: shareScope) =>
-  Object.entries(record).flatMap(([name, external]) =>
-    external.versions.flatMap(v => v.remotes.map(r => `${name}|${r.name}|${r.dense ?? false}`))
-  );
-
 describe('dense libraries deeper than an npm name', () => {
   // The shell imports `@s/c/t` only. Under the npm-name rule `@s/c` is one package the shell serves without
   // `@s/c/u`, so mfe runs both libraries from its own build.
   const shell = () => entry('shell', lib('@s/c/t'));
-  const mfe = (dense = true) => entry('mfe', lib('@s/c/t', { dense }), lib('@s/c/u', { dense }));
+  const mfe = (declared = true) =>
+    declared
+      ? entry('mfe', lib('@s/c/t'), lib('@s/c/u'))
+      : entry('mfe', lib('@s/c/t', { npm: true, with: ['@s/c/u'] }));
 
   it('serves a library the shell does not import without scoping the one it does', async () => {
     const p = fresh(['shell']);
@@ -67,7 +66,7 @@ describe('dense libraries deeper than an npm name', () => {
     expect(await p.runInit([shell(), mfe()])).toEqual(map);
   });
 
-  it('keeps the npm-name grouping for an older flat build', async () => {
+  it('keeps the npm-name grouping for a build that declares nothing', async () => {
     const map = await fresh(['shell']).runInit([shell(), mfe(false)]);
 
     expect(map.imports['@s/c/u']).toBeUndefined();
@@ -79,7 +78,7 @@ describe('dense libraries deeper than an npm name', () => {
 
   it("extends a pool label to the library it is on, not to the library's npm name", async () => {
     const p = fresh(['shell']);
-    const labelled = (name: string, ...shared: RemoteSharedInfo[]) =>
+    const labelled = (name: string, ...shared: DenseSharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     const map = await p.runInit([
       labelled('shell', lib('@s/c/t', { pool: 'ui' })),
@@ -90,14 +89,12 @@ describe('dense libraries deeper than an npm name', () => {
     expect(p.record('@s/c/u').poolName).toBeUndefined();
     expect(map.imports['@s/c/u']).toBe(at('mfe', '@s/c/u'));
     expect(scopeOf(map, 'mfe')).toEqual({});
-    expect(marks(p.stored()).every(m => m.endsWith('|true'))).toBe(true);
 
-    // A load the gate serves itself: its moved copies keep their mark too.
+    // A load the gate serves itself.
     await p.runDynamic(
       entry('late', lib('@s/fw', { pool: 'ui', strict: '2.0.0' }), lib('@s/c/t', { pool: 'ui' }))
     );
     expect(p.islands('ui')).toEqual({ late: 'incompatible' });
-    expect(marks(p.stored()).every(m => m.endsWith('|true'))).toBe(true);
   });
 
   it('publishes a pooled library the winner lacks beside another library under its npm name', async () => {
@@ -134,7 +131,7 @@ describe('dense libraries deeper than an npm name', () => {
     // late ships `@s/c/t/x` alone: the map serves `@s/c/t` from the shell, so taking x from late's own build
     // beside the shell's root would split the library. Its npm name `@s/c` must not decide that gap.
     const p = fresh(['shell']);
-    const pooled = (name: string, ...shared: RemoteSharedInfo[]) =>
+    const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     await p.runInit([pooled('shell', lib('@s/c/t', { pool: 'ui' }))]);
     await p.runDynamic(
@@ -299,10 +296,10 @@ describe('dense records that share a specifier', () => {
     expect(scopeOf(load.merged, 'mfe')).toEqual({ [SORT]: at('mfe', SORT), [X]: at('mfe', X) });
   });
 
-  it('merges a family an older flat build ships into its npm name', async () => {
-    // A flat copy joins its npm name: an older core bundles its flat mappings together.
+  it('merges a family a build that declares nothing ships into its npm name', async () => {
+    // Its record is named by the npm package, so the library it lists joins that.
     const { init, load, packages } = await pages([
-      entry('shell', lib(T, { dense: false })),
+      entry('shell', lib(T, { npm: true })),
       entry('mfe', lib(T, { with: [SORT] }), lib(U)),
     ]);
 
@@ -375,14 +372,14 @@ describe('dense records that share a specifier', () => {
     expect(scopeOf(next, 'mfe2')).toEqual({ [T]: at('mfe2', T), [SORT]: at('mfe2', SORT) });
   });
 
-  // A pooled scope where the shell serves `t` and mfe serves `u`, and an older flat build loads both. Its flat
-  // copies merge them into `@s/c`, so the map serves late's one package from two builds.
+  // A pooled scope where the shell serves `t` and mfe serves `u`, and a build that declares nothing loads both.
+  // Its record merges them into `@s/c`, so the map serves late's one package from two builds.
   const pooledLoad = (
-    late: RemoteSharedInfo[],
+    late: DenseSharedInfo[],
     mfe: { version?: string } = {},
     assertNoTear = true
   ) => {
-    const pooled = (name: string, ...shared: RemoteSharedInfo[]) =>
+    const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     return pages(
       [
@@ -396,30 +393,25 @@ describe('dense records that share a specifier', () => {
 
   it('serves a pooled load itself when the map serves the libraries it merges from two builds', async () => {
     // Every tag agrees, but no build shipped `t` and `u` together: following the map would tear late's `@s/c`.
-    const { load } = await pooledLoad([
-      lib(T, { pool: 'ui', dense: false }),
-      lib(U, { pool: 'ui', dense: false }),
-    ]);
+    const { load } = await pooledLoad([lib(T, { pool: 'ui', npm: true, with: [U] })]);
 
-    expect(load.actions[T]!.action).toBe('scope');
-    expect(load.actions[U]!.action).toBe('scope');
+    expect(load.actions['@s/c']!.action).toBe('scope');
     expect(scopeOf(load.merged, 'late')).toMatchObject({ [T]: at('late', T), [U]: at('late', U) });
   });
 
   it('serves a pooled load itself when the libraries it merges sit at two tags on the map (control)', async () => {
     // A control beside the case above: the tags already disagree, so the gate refused this load before it
-    // checked which builds serve a merged package. A flat build ships its npm package at one tag, here the
-    // shell's. The tag oracle is off: once late's record merges `t` and `u`, it reads mfe's committed `u@1.2.0`
+    // checked which builds serve a merged package. A build that declares nothing ships its npm package at one
+    // tag, here the shell's. The tag oracle is off: once late's record merges `t` and `u`, it reads mfe's committed `u@1.2.0`
     // beside the shell's `t@1.0.0` as one package at two tags, a page the load cannot change and the next init
     // regroups. `pageTears` still checks the files.
     const { load } = await pooledLoad(
-      [lib(T, { pool: 'ui', dense: false }), lib(U, { pool: 'ui', dense: false })],
+      [lib(T, { pool: 'ui', npm: true, with: [U] })],
       { version: '1.2.0' },
       false
     );
 
-    expect(load.actions[T]!.action).toBe('scope');
-    expect(load.actions[U]!.action).toBe('scope');
+    expect(load.actions['@s/c']!.action).toBe('scope');
   });
 
   it('lets a pooled load that declares the libraries apart follow the map for both', async () => {
@@ -491,13 +483,13 @@ describe('dense records that share a specifier', () => {
     ]);
   });
 
-  it('runs a pooled library under an older flat build of the one it imports from one build', async () => {
-    // The flat `t` is the npm package `@s/c`; the declared `t/sort` is a package of its own that imports it.
+  it('runs a pooled library under an undeclared build of the one it imports from one build', async () => {
+    // The undeclared `t` is the npm package `@s/c`; the declared `t/sort` is a package of its own that imports it.
     const { init, load } = await pages([
-      entry('shell', lib(T, { dense: false, pool: 'c' }), lib(SORT, { pool: 'c' })),
+      entry('shell', lib(T, { npm: true, pool: 'c' }), lib(SORT, { pool: 'c' })),
       entry(
         'mfe',
-        lib(T, { dense: false, pool: 'c', strict: '1.1.0' }),
+        lib(T, { npm: true, pool: 'c', strict: '1.1.0' }),
         lib(SORT, { pool: 'c', version: '1.1.0' })
       ),
     ]);
@@ -512,13 +504,13 @@ describe('dense records that share a specifier', () => {
 // so without the flag the name hands it to mfe2.
 describe('devtools.preferDevBuilds', () => {
   const X = '@s/x';
-  const devLib = (name: string, o: { shareScope?: string } = {}): RemoteSharedInfo => ({
+  const devLib = (name: string, o: { shareScope?: string } = {}): DenseSharedInfo => ({
     ...lib(name, { version: '0.0.0' }),
     requiredVersion: '0.0.0',
     ...o,
     dev: { entryPoint: '/workspace/projects/x/src/public-api.ts' },
   });
-  const staticLib = (name: string, o: { shareScope?: string } = {}): RemoteSharedInfo => ({
+  const staticLib = (name: string, o: { shareScope?: string } = {}): DenseSharedInfo => ({
     ...lib(name, { version: '0.0.0' }),
     requiredVersion: '0.0.0',
     ...o,

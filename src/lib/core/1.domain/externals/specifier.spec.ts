@@ -4,16 +4,15 @@ import { npmPackageOf, packageOfIn, SpecifierTags } from './specifier';
 import type { SharedVersionAction, SharedVersionMeta } from './version.contract';
 import { packageOfAsShipped } from 'lib/testing/pooling/page-graph';
 
-// One stored copy: `dense` when its remoteEntry published the external dense (declared mappings with
-// `denseExternals`, or any dense entry of an older core); flat copies are stored under their specifier.
-type Stored = { remote: string; entries: string[]; dense?: boolean; action?: SharedVersionAction };
+// One stored copy, under the name of the record its build published: the package it declares, or the npm name
+// of what it does not declare.
+type Stored = { remote: string; entries: string[]; action?: SharedVersionAction };
 
-const meta = ({ remote, entries, dense }: Stored): SharedVersionMeta => ({
+const meta = ({ remote, entries }: Stored): SharedVersionMeta => ({
   name: remote,
   requiredVersion: '^1.0.0',
   strictVersion: false,
   cached: false,
-  ...(dense ? { dense: true as const } : {}),
   entries: Object.fromEntries(entries.map(s => [s, `${remote}/${s}.js`])),
 });
 
@@ -63,35 +62,45 @@ const BY_NAME = {
   'rxjs/operators': 'rxjs',
 };
 
-// Declaring remotes: each library a dense external of its own, deeper than its npm name.
+// Declaring remotes: each library a record of its own, deeper than its npm name.
 const paths = (remote: string, ...libs: [string, string[]][]): Record<string, Stored[]> =>
-  Object.fromEntries(libs.map(([pkg, entries]) => [pkg, [{ remote, entries, dense: true }]]));
+  Object.fromEntries(libs.map(([pkg, entries]) => [pkg, [{ remote, entries }]]));
 
 describe('packageOfIn', () => {
-  it('is the npm-name rule itself when no copy is dense', () => {
+  it('is the npm-name rule itself when no build declares a library', () => {
     const record = scope({
-      '@s/c/t': [{ remote: 'old', entries: ['@s/c/t'] }],
-      'rxjs/operators': [{ remote: 'old', entries: ['rxjs/operators'] }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c/t'] }],
+      rxjs: [{ remote: 'old', entries: ['rxjs/operators'] }],
     });
     expect(packageOfIn(record)).toBe(npmPackageOf);
     expect(packages(record)).toEqual(BY_NAME);
   });
 
-  it('is the npm-name rule itself when every dense external is an npm name', () => {
-    // An older core's dense externals group exactly what the name rule groups.
+  it('is the npm-name rule itself when every record is an npm name', () => {
+    // Records named by npm name group exactly what the name rule groups.
     const record = scope({
-      '@s/c': [{ remote: 'old', entries: ['@s/c/t', '@s/c/u'], dense: true }],
-      rxjs: [{ remote: 'old', entries: ['rxjs', 'rxjs/operators'], dense: true }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c/t', '@s/c/u'] }],
+      rxjs: [{ remote: 'old', entries: ['rxjs', 'rxjs/operators'] }],
     });
     expect(packageOfIn(record)).toBe(npmPackageOf);
   });
 
-  it('serves each dense record no other record overlaps as its own package', () => {
+  it('is the npm-name rule itself when a library-named record has no copies left', () => {
+    // A record keeps its name after its last remote is removed; an empty one declares nothing.
+    const record = scope({ '@s/c': [{ remote: 'old', entries: ['@s/c/t'] }] });
+    record['@s/c/t'] = {
+      dirty: false,
+      versions: [{ tag: '1.0.0', host: false, action: 'share', remotes: [] }],
+    };
+    expect(packageOfIn(record)).toBe(npmPackageOf);
+  });
+
+  it('serves each record no other record overlaps as its own package', () => {
     const record = scope({
       ...paths('a', ['@s/c/t', ['@s/c/t', '@s/c/t/sort']], ['@s/c/u', ['@s/c/u']]),
       '@s/c/u': [
-        { remote: 'a', entries: ['@s/c/u'], dense: true },
-        { remote: 'b', entries: ['@s/c/u', '@s/c/u/y'], dense: true },
+        { remote: 'a', entries: ['@s/c/u'] },
+        { remote: 'b', entries: ['@s/c/u', '@s/c/u/y'] },
       ],
     });
     expect(packages(record)).toEqual({
@@ -109,14 +118,14 @@ describe('packageOfIn', () => {
     expect(packages(record)).toMatchObject({ '@s/c/t': '@s/c/t', '@s/c/t/sort': '@s/c/t/sort' });
   });
 
-  it('merges dense records that list the same specifier, named by the shortest name', () => {
+  it('merges records that list the same specifier, named by the shortest name', () => {
     // A `.package('@s/c/t')` build beside one still on exact keys.
     const record = scope({
       '@s/c/t': [
-        { remote: 'a', entries: ['@s/c/t', '@s/c/t/sort'], dense: true },
-        { remote: 'b', entries: ['@s/c/t'], dense: true },
+        { remote: 'a', entries: ['@s/c/t', '@s/c/t/sort'] },
+        { remote: 'b', entries: ['@s/c/t'] },
       ],
-      '@s/c/t/sort': [{ remote: 'b', entries: ['@s/c/t/sort'], dense: true }],
+      '@s/c/t/sort': [{ remote: 'b', entries: ['@s/c/t/sort'] }],
     });
     expect(packages(record)).toMatchObject({ '@s/c/t': '@s/c/t', '@s/c/t/sort': '@s/c/t' });
   });
@@ -138,22 +147,20 @@ describe('packageOfIn', () => {
     expect([packageOf('m/table'), packageOf('m/table/x')]).toEqual(['m/table', 'm/table']);
   });
 
-  it('merges a dense record with a flat copy of any of its specifiers into the npm name', () => {
-    // An older core's flat secondary: its build bundles every mapping, so it is at least the npm package.
+  it('merges a record with an npm-named record of any of its specifiers into the npm name', () => {
+    // A build that declares nothing names its record by npm name, so its secondary is at least the npm package.
     const record = scope({
-      '@s/c/t': [
-        { remote: 'a', entries: ['@s/c/t', '@s/c/t/sort'], dense: true },
-        { remote: 'old', entries: ['@s/c/t'] },
-      ],
+      '@s/c/t': [{ remote: 'a', entries: ['@s/c/t', '@s/c/t/sort'] }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c/t'] }],
       ...paths('a', ['@s/c/u', ['@s/c/u']]),
     });
     expect(packages(record)).toEqual({ ...BY_NAME, '@s/c/u': '@s/c/u' });
   });
 
-  it('merges a dense record a coarser dense external overlaps into it', () => {
+  it('merges a record a coarser record overlaps into it', () => {
     const record = scope({
       ...paths('a', ['@s/c/t', ['@s/c/t']], ['@s/c/u', ['@s/c/u']]),
-      '@s/c': [{ remote: 'old', entries: ['@s/c', '@s/c/t'], dense: true }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c', '@s/c/t'] }],
     });
     expect(packages(record)).toEqual({ ...BY_NAME, '@s/c/u': '@s/c/u' });
   });
@@ -166,7 +173,7 @@ describe('packageOfIn', () => {
   it('puts a specifier no copy lists in the package its npm name joined', () => {
     // Not a shape core emits: a record named `m` that lists `@s/c`, so `@s/c` is in package `m`.
     const record = scope({
-      m: [{ remote: 'a', entries: ['m', '@s/c'], dense: true }],
+      m: [{ remote: 'a', entries: ['m', '@s/c'] }],
       ...paths('b', ['@s/c/t', ['@s/c/t']]),
     });
     const packageOf = packageOfIn(record);
@@ -175,22 +182,18 @@ describe('packageOfIn', () => {
 
   it('counts copies of every action, not only the shared ones', () => {
     const record = scope({
-      '@s/c/t': [
-        { remote: 'a', entries: ['@s/c/t'], dense: true },
-        { remote: 'old', entries: ['@s/c/t'], action: 'scope' },
-      ],
+      '@s/c/t': [{ remote: 'a', entries: ['@s/c/t'] }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c/t'], action: 'scope' }],
     });
     expect(packages(record)['@s/c/t']).toBe('@s/c');
   });
 
   it("merges what a load's copies merge, as the record will once they are stored", () => {
     const committed = scope(paths('a', ['@s/c/t', ['@s/c/t']], ['@s/c/u', ['@s/c/u']]));
-    const loading = [
-      ['@s/c', meta({ remote: 'old', entries: ['@s/c/t', '@s/c/u'], dense: true })],
-    ] as const;
+    const loading = [['@s/c', meta({ remote: 'old', entries: ['@s/c/t', '@s/c/u'] })]] as const;
     const stored = scope({
       ...paths('a', ['@s/c/t', ['@s/c/t']], ['@s/c/u', ['@s/c/u']]),
-      '@s/c': [{ remote: 'old', entries: ['@s/c/t', '@s/c/u'], dense: true }],
+      '@s/c': [{ remote: 'old', entries: ['@s/c/t', '@s/c/u'] }],
     });
 
     expect(packages(committed)['@s/c/t']).toBe('@s/c/t');
@@ -198,15 +201,15 @@ describe('packageOfIn', () => {
     expect(packages(committed, loading)).toEqual(packages(stored));
   });
 
-  it('never splits a load: a dense load of a fresh library stays its own package', () => {
-    const committed = scope({ '@s/c': [{ remote: 'old', entries: ['@s/c/u'], dense: true }] });
-    const loading = [['@s/c/t', meta({ remote: 'a', entries: ['@s/c/t'], dense: true })]] as const;
+  it('never splits a load: a load of a fresh declared library stays its own package', () => {
+    const committed = scope({ '@s/c': [{ remote: 'old', entries: ['@s/c/u'] }] });
+    const loading = [['@s/c/t', meta({ remote: 'a', entries: ['@s/c/t'] })]] as const;
     expect(packages(committed, loading)).toEqual({ ...BY_NAME, '@s/c/t': '@s/c/t' });
   });
 
   describe('over core-shaped records', () => {
-    // Core names a dense record by a prefix of its entries, never coarser than the npm name; a flat copy is
-    // stored under its one specifier. Entries-only records (a name the record does not list) are drawn too.
+    // Core names a declared record by a prefix of its entries, never coarser than the npm name, and an undeclared
+    // one by the npm name. Entries-only records (a name the record does not list) are drawn too.
     const PATHS = [
       '@s/c',
       '@s/c/t',
@@ -224,14 +227,14 @@ describe('packageOfIn', () => {
     const drawnCopy: fc.Arbitrary<Drawn> = fc
       .record({
         name: fc.constantFrom(...PATHS),
-        dense: fc.boolean(),
+        declared: fc.boolean(),
         remote: fc.constantFrom('a', 'b', 'c'),
         pick: fc.array(fc.constantFrom(...PATHS), { maxLength: 4 }),
       })
-      .map(({ name, dense, remote, pick }) => {
-        const listed = dense ? [...new Set(pick.filter(s => under(s, name)))] : [name];
+      .map(({ name, declared, remote, pick }) => {
+        const listed = declared ? [...new Set(pick.filter(s => under(s, name)))] : [name];
         const entries = listed.length > 0 ? listed : [name];
-        return { name, copy: meta({ remote, entries, dense }) };
+        return { name: declared ? name : npmPackageOf(name), copy: meta({ remote, entries }) };
       });
     const copies = fc.array(drawnCopy, { maxLength: 8 });
 
@@ -246,7 +249,6 @@ describe('packageOfIn', () => {
         });
       return record;
     };
-    const anchor = ({ name, copy }: Drawn) => (copy.dense ? name : npmPackageOf(name));
     const run = <T extends unknown[]>(property: fc.IProperty<T>) =>
       fc.assert(property, { seed: 1, numRuns: 2000 });
 
@@ -255,7 +257,7 @@ describe('packageOfIn', () => {
         fc.property(copies, drawn => {
           const packageOf = packageOfIn(toScope(drawn));
           for (const d of drawn) {
-            const members = [anchor(d), ...Object.keys(d.copy.entries)];
+            const members = [d.name, ...Object.keys(d.copy.entries)];
             expect(new Set(members.map(packageOf)).size).toBe(1);
           }
         })
@@ -299,26 +301,27 @@ describe('packageOfIn', () => {
       );
     });
 
-    it('serves every specifier a flat copy ships in its npm package', () => {
+    it('serves every specifier an npm-named record ships in its npm package', () => {
       run(
         fc.property(copies, drawn => {
           const packageOf = packageOfIn(toScope(drawn));
           for (const { name, copy } of drawn)
-            if (!copy.dense) expect(packageOf(name)).toBe(npmPackageOf(name));
+            if (npmPackageOf(name) === name)
+              for (const specifier in copy.entries) expect(packageOf(specifier)).toBe(name);
         })
       );
     });
 
     // The 4.8.0 grouping whenever no build declares a library: no page changes until one does. An unrelated
     // declared library (`z/q`) takes the merging path, so this holds without the fast path that skips it.
-    it('is the npm-name rule itself for every package no dense record sits deeper in', () => {
+    it('is the npm-name rule itself for every package no record sits deeper in', () => {
       const unrelated: Drawn = {
         name: 'z/q',
-        copy: meta({ remote: 'z', entries: ['z/q'], dense: true }),
+        copy: meta({ remote: 'z', entries: ['z/q'] }),
       };
       run(
         fc.property(copies, drawn => {
-          const atNpmDepth = drawn.filter(d => !d.copy.dense || npmPackageOf(d.name) === d.name);
+          const atNpmDepth = drawn.filter(d => npmPackageOf(d.name) === d.name);
           const packageOf = packageOfIn(toScope([...atNpmDepth, unrelated]));
           expect(PATHS.map(packageOf)).toEqual(PATHS.map(npmPackageOf));
         })
@@ -333,7 +336,6 @@ describe('packageOfIn', () => {
           const shipped = packageOfAsShipped(
             drawn.map(({ name, copy }) => ({
               packageName: name,
-              dense: copy.dense,
               specifiers: Object.keys(copy.entries),
             }))
           );

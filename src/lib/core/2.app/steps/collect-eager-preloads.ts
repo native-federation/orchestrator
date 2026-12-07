@@ -1,5 +1,6 @@
 import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { ImportMap, RemoteName, ScopedVersion } from 'lib/core/1.domain';
+import { initialChunkFiles } from 'lib/core/1.domain/import-map/chunks';
 import {
   eagerPreloadUrls,
   type PreloadCandidate,
@@ -7,7 +8,7 @@ import {
 
 export type CollectEagerPreloads = (importMap: ImportMap) => string[];
 
-type Copy = Pick<ScopedVersion, 'preload' | 'bundle' | 'entries'>;
+type Copy = Pick<ScopedVersion, 'preload' | 'chunks' | 'entries'>;
 
 export function createCollectEagerPreloads(
   ports: Pick<
@@ -17,7 +18,6 @@ export function createCollectEagerPreloads(
 ): CollectEagerPreloads {
   return importMap => eagerPreloadUrls(importMap, candidates());
 
-  // A copy brings every chunk of its own bundle, as the map's CHUNKS scope of its remote lists them.
   function* candidates(): Generator<PreloadCandidate> {
     for (const [remoteName, copy] of storedCopies()) {
       if (!copy.preload) continue;
@@ -26,12 +26,7 @@ export function createCollectEagerPreloads(
       yield {
         scopeUrl,
         entryFiles: Object.values(copy.entries),
-        ...(copy.bundle && {
-          bundle: {
-            name: copy.bundle,
-            chunkFiles: ports.sharedChunksRepo.tryGet(remoteName, copy.bundle).orElse([]),
-          },
-        }),
+        chunkFiles: initialChunkFiles(copy.chunks),
       };
     }
   }

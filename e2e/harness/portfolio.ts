@@ -1,7 +1,6 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
-import { toChunkImport } from '@softarc/native-federation/domain';
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { ChunkMap, DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
 import mfe2 from '../fixtures/mfe2.remoteEntry.json';
 import mfe3 from '../fixtures/mfe3.remoteEntry.json';
@@ -13,9 +12,6 @@ import mfe8 from '../fixtures/mfe8.remoteEntry.json';
 import mfe9 from '../fixtures/mfe9.remoteEntry.json';
 import mfe10 from '../fixtures/mfe10.remoteEntry.json';
 import mfe11 from '../fixtures/mfe11.remoteEntry.json';
-import pooled1 from '../fixtures/pooling/mfe1.remoteEntry.json';
-import pooled2 from '../fixtures/pooling/mfe2.remoteEntry.json';
-import pooled3 from '../fixtures/pooling/mfe3.remoteEntry.json';
 
 /**
  * The declaration layer: everything a test says about the *input* — which remotes exist, and what
@@ -44,6 +40,20 @@ export const HOST_NAME = '__NF-HOST__';
 /** The exposed module every synthetic remote carries; `loadRemoteModule(name, EXPOSED)` loads it. */
 export const EXPOSED = './comp';
 
+/**
+ * The bare-name prefix this harness's builds give their chunks. Deliberately not core's default
+ * (`@nf-internal`): a build picks its own, so the orchestrator must read every chunk key from the owner's
+ * map, and a page fails if it ever assumes the default.
+ */
+const CHUNK_PREFIX = '@e2e-chunk';
+
+/** The map key a build gives a chunk file. */
+export const chunkImport = (file: string) => `${CHUNK_PREFIX}/${file.replace(/\.js$/, '')}`;
+
+/** A chunk map whose rows are all `initial`: the static closure of the file that owns it. */
+const initialChunks = (files: string[]): ChunkMap =>
+  Object.fromEntries(files.map(file => [chunkImport(file), { file, initial: true as const }]));
+
 export type DepOptions = {
   /** Declared `requiredVersion`; defaults to caret-on-its-own-version. */
   req?: string;
@@ -56,8 +66,8 @@ export type DepOptions = {
   shareScope?: string;
   /** Extra entrypoints of the same package, e.g. `['/http']` for `@angular/common/http`. */
   entrypoints?: string[];
-  /** Chunk bundle this external's code lives in; chunks are mapped into the remote's scope. */
-  bundle?: string;
+  /** Chunk files this external's code statically imports, as `initial` rows of its own `chunks`. */
+  chunks?: string[];
   /**
    * Specifiers this external's own code imports, e.g. `router` declaring `['@angular/core']`. The
    * compiled file really imports them, so what they bind to is decided by the *provider's* scope, not
@@ -67,9 +77,9 @@ export type DepOptions = {
 };
 
 /**
- * Peer specifiers per shared external, kept under a symbol for the same reason `BUNDLES` is: a served
- * `remoteEntry.json` never declares peer edges — they exist only in the compiled file — and
- * `JSON.stringify` ignores symbol keys, so the harness knows them without the orchestrator seeing them.
+ * Peer specifiers per shared external, kept under a symbol: a served `remoteEntry.json` never declares
+ * peer edges — they exist only in the compiled file — and `JSON.stringify` ignores symbol keys, so the
+ * harness knows them without the orchestrator seeing them.
  */
 const PEERS = Symbol('peers');
 
@@ -88,9 +98,9 @@ export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseShar
     version,
     pool: o.pool,
     shareScope: o.shareScope,
-    bundle: o.bundle,
     entries,
   });
+  if (o.chunks?.length) shared.chunks = initialChunks(o.chunks);
   return o.peers?.length ? Object.assign(shared, { [PEERS]: o.peers }) : shared;
 };
 
@@ -113,92 +123,6 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
     exposes: [mockExposedModule(EXPOSED, 'comp.js')],
     shared,
   } as RemoteEntry;
-};
-
-/**
- * Bundle → chunk files, kept for `server.ts` under a symbol: `JSON.stringify` ignores symbol keys, so
- * the harness knows a remote's chunk graph in both chunking shapes without ever serving it twice.
- */
-const BUNDLES = Symbol('bundles');
-
-type Bundles = Record<string, string[]>;
-type Harnessed = RemoteEntry & { [BUNDLES]?: Bundles; chunks?: Bundles };
-
-/** A remote whose externals live in chunk bundles, so the map has chunk imports to serve. */
-export const withChunks = (entry: RemoteEntry, chunks: Bundles): RemoteEntry =>
-  ({ ...entry, chunks, [BUNDLES]: chunks }) as RemoteEntry;
-
-/** Bundle → chunk files of a remote, whichever chunking shape declared them. */
-export const bundlesOf = (entry: RemoteEntry): Bundles => {
-  const harnessed = entry as Harnessed;
-  return harnessed[BUNDLES] ?? harnessed.chunks ?? {};
-};
-
-/**
- * The four shapes a built `remoteEntry.json` reaches the orchestrator in.
- *
- * `externals`: **dense** puts every entrypoint of a package in one `shared` element's `entries` map;
- * **flat** is the older shape, one element per entrypoint with an `outFileName`. Whether a flat entry is
- * regrouped into one external or stays one external per entrypoint is the `convertFlatSharedInfo`
- * decision — see `flatSharedInfo` in boot.ts.
- *
- * `chunking`: **dense** declares chunks in a `chunks` property, keyed by bundle; **flat** declares each
- * chunk as an `@nf-internal/chunk-*` pseudo-external in `shared`, non-singleton at version `0.0.0`.
- */
-export type Shape = { externals: 'dense' | 'flat'; chunking: 'dense' | 'flat' };
-
-export const SHAPES: Shape[] = [
-  { externals: 'dense', chunking: 'dense' },
-  { externals: 'dense', chunking: 'flat' },
-  { externals: 'flat', chunking: 'dense' },
-  { externals: 'flat', chunking: 'flat' },
-];
-
-export const shapeName = (shape: Shape) =>
-  `${shape.externals} externals / ${shape.chunking} chunking`;
-
-/**
- * One `shared` element per entrypoint, the pre-`entries` shape two of the captured fixtures still use.
- * `RemoteEntry` says `DenseSharedInfo[]` because that is what the provider hands the flow; a *served*
- * document is raw, so the cast is the point rather than a workaround.
- */
-const flatExternals = (entry: RemoteEntry): RemoteEntry =>
-  ({
-    ...entry,
-    shared: entry.shared.flatMap(shared =>
-      Object.entries(entrypointsOf(shared)).map(([packageName, outFileName]) => {
-        const { entries: _dense, ...rest } = shared as DenseSharedInfo;
-        return { ...rest, packageName, outFileName };
-      })
-    ),
-  }) as unknown as RemoteEntry;
-
-/**
- * Chunks as pseudo-externals instead of a `chunks` property. They are non-singleton, so the resolver
- * never shares one: each declaring remote gets the specifier mapped into its own import-map scope.
- */
-const flatChunking = (entry: RemoteEntry): RemoteEntry => {
-  const bundles = bundlesOf(entry);
-  const { chunks: _dense, ...rest } = entry as Harnessed;
-  const chunkExternals = [...new Set(Object.values(bundles).flat())].map(file => ({
-    packageName: toChunkImport(file),
-    outFileName: file,
-    singleton: false,
-    strictVersion: false,
-    version: '0.0.0',
-    requiredVersion: '0.0.0',
-  }));
-  return {
-    ...rest,
-    shared: [...entry.shared, ...chunkExternals],
-    [BUNDLES]: bundles,
-  } as unknown as RemoteEntry;
-};
-
-/** Render a declared remote into one of the four shapes; `dense`/`dense` is what the builders emit. */
-export const shape = (entry: RemoteEntry, { externals, chunking }: Shape): RemoteEntry => {
-  const chunked = chunking === 'flat' ? flatChunking(entry) : entry;
-  return externals === 'flat' ? flatExternals(chunked) : chunked;
 };
 
 const FIXTURES = {
@@ -229,21 +153,12 @@ export const CAPTURED_SEVEN: FixtureName[] = [
 ];
 
 /**
- * A recorded `remoteEntry.json` from `e2e/fixtures`, served from `http://<name>/`. Handed over raw:
- * the real remote-entry provider normalizes it on fetch, including the older sparse `outFileName`
- * shape two of the captured entries still use.
+ * A recorded `remoteEntry.json` from `e2e/fixtures`, served from `http://<name>/`. Handed over raw, in
+ * the core 4.x shape it was recorded in, including the older sparse `outFileName` shape two of the
+ * captured entries still use.
  */
 export const fixture = (name: FixtureName): RemoteEntry =>
   ({ ...FIXTURES[name], url: `http://${name}/remoteEntry.json` }) as unknown as RemoteEntry;
-
-const POOLED = [pooled1, pooled2, pooled3] as const;
-
-/**
- * A recorded-style entry from `e2e/fixtures/pooling`: flat externals, flat chunking, `pool` labels — the
- * combination none of the eleven captured entries has. See that folder's README.
- */
-export const poolFixture = (n: 1 | 2 | 3): RemoteEntry =>
-  ({ ...POOLED[n - 1], url: `http://mfe${n}/remoteEntry.json` }) as unknown as RemoteEntry;
 
 /** Specifiers a shared external's compiled code imports; empty unless `dep` declared `peers`. */
 export const peersOf = (shared: DenseSharedInfo): string[] =>

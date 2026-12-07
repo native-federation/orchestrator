@@ -12,11 +12,6 @@ import type { NativeFederationResult } from 'lib/core/init-federation.contract';
  */
 
 export type BootOptions = {
-  /**
-   * `feature.convertFlatSharedInfo`: regroup a flat `shared` array back into one external per package
-   * (`densifyExternals`) instead of leaving one external per entrypoint. No effect on a dense entry.
-   */
-  flatSharedInfo?: boolean;
   namespace?: string;
   /** Serve this URL as the host remote entry (`hostRemoteEntry`). */
   host?: string;
@@ -54,9 +49,6 @@ const options = (o: BootOptions) => ({
     error: (_step: number, msg: string) => session.errors.push(msg),
   },
   logLevel: 'debug' as const,
-  feature: {
-    convertFlatSharedInfo: o.flatSharedInfo ?? false,
-  },
   ...(o.shim ? useShimImportMap({ shimMode: true }) : {}),
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),

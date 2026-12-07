@@ -195,9 +195,12 @@ describe('resolveHostInstances', () => {
 
     await resolveHostInstances({ load }, deps);
 
-    expect(load.mock.calls.map(([s]) => s)).toEqual(['@angular/core', '@angular/core/rxjs-interop']);
+    expect(load.mock.calls.map(([s]) => s)).toEqual([
+      '@angular/core',
+      '@angular/core/rxjs-interop',
+    ]);
   });
-  it('bridges a flat singleton record by its own specifier once it is normalized', async () => {
+  it('bridges a singleton record by its own specifier once it is normalized', async () => {
     const { shared: records } = normalizeRemoteEntry(
       {
         name: 'host',
@@ -205,7 +208,7 @@ describe('resolveHostInstances', () => {
         shared: [
           {
             packageName: 'rxjs',
-            outFileName: 'rxjs.js',
+            entries: { rxjs: 'rxjs.js' },
             singleton: true,
             strictVersion: false,
             requiredVersion: '^7.0.0',

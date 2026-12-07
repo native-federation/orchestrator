@@ -170,7 +170,7 @@ describe('createGenerateImportMap (integrity)', () => {
     });
   });
 
-  // mfe1 ships `dep-a/sub` flat and only skips it; mfe2's shared `dep-a` lists it as an entry, so mfe1's scope
+  // mfe1 declares `dep-a/sub` as a package of its own and only skips it; mfe2's shared `dep-a` lists it as an entry, so mfe1's scope
   // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no hash, no chunks and
   // no `cached` mark (so the record is not rewritten).
   it('should add integrity for a share-scope file another external serves, and nothing of its own', async () => {
@@ -197,17 +197,17 @@ describe('createGenerateImportMap (integrity)', () => {
       'dep-a/sub': mockExternal.shared([
         mockVersion.shared('2.1.1', 'dep-a/sub', {
           action: 'skip',
-          remotes: { 'team/mfe1': { file: 'dep-a-sub.js', bundle: 'mfe1-bundle' } },
+          remotes: {
+            'team/mfe1': {
+              file: 'dep-a-sub.js',
+              chunks: { '@mfe1-chunk/c': { file: 'mfe1-chunk.js', initial: true } },
+            },
+          },
         }),
       ]),
     };
     adapters.sharedExternalsRepo.getFromScope = vi.fn(scope =>
       scope === 'custom-scope' ? sharedForScope : {}
-    );
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) =>
-      remote === 'team/mfe1' && bundle === 'mfe1-bundle'
-        ? Optional.of(['mfe1-chunk.js'])
-        : Optional.empty<string[]>()
     );
 
     const actual = await generateImportMap();
@@ -230,7 +230,7 @@ describe('createGenerateImportMap (integrity)', () => {
     );
   });
 
-  it('should add integrity for chunk imports', async () => {
+  it("should add the owner's integrity for its chunk imports", async () => {
     const integrity = { 'dep-a.js': HASH_A, 'shared-chunk.js': HASH_CHUNK };
     adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
       if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
@@ -242,17 +242,15 @@ describe('createGenerateImportMap (integrity)', () => {
         versions: [
           mockVersion_A.v2_1_1({
             action: 'share',
-            remotes: { 'team/mfe1': { bundle: 'shared' } },
+            remotes: {
+              'team/mfe1': {
+                chunks: { '@mfe1-chunk/shared': { file: 'shared-chunk.js', initial: true } },
+              },
+            },
           }),
         ],
       }),
     }));
-    adapters.sharedChunksRepo.tryGet = vi.fn((remote, bundle) => {
-      if (remote === 'team/mfe1' && bundle === 'shared') {
-        return Optional.of(['shared-chunk.js']);
-      }
-      return Optional.empty<string[]>();
-    });
 
     const actual = await generateImportMap();
 

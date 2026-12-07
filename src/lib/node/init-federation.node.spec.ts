@@ -83,7 +83,7 @@ describe('initNodeFederation', () => {
         {
           key: './Hello',
           outFileName: 'hello.mjs',
-          chunks: { '@nf-internal/chunk-A': { file: 'chunk-A.mjs', initial: true } },
+          chunks: { '@node-chunk/chunk-A': { file: 'chunk-A.mjs', initial: true } },
         },
       ],
       shared: [],
@@ -202,11 +202,10 @@ describe('initNodeFederation', () => {
 
     expect(mockNodeLoader.setMap).toHaveBeenCalled();
   });
-  // Flat is core's default output (`denseExternals` off); it used to reach the domain without `entries`.
-  it('inits from flat remote entries and serves the host its own copy', async () => {
-    const flat = (outFileName: string) => ({
+  it('inits from remote entries read from disk and serves the host its own copy', async () => {
+    const record = (file: string) => ({
       packageName: '@fw/core',
-      outFileName,
+      entries: { '@fw/core': file },
       singleton: true,
       strictVersion: false,
       requiredVersion: '^17.0.0',
@@ -215,12 +214,12 @@ describe('initNodeFederation', () => {
     await writeJson(hostEntryPath, {
       name: '__NF-HOST__',
       exposes: [],
-      shared: [flat('_fw_core.host.js')],
+      shared: [record('_fw_core.host.js')],
     });
     await writeJson(remoteEntryPath, {
       name: 'team/remote-a',
       exposes: [{ key: './Hello', outFileName: 'hello.mjs' }],
-      shared: [flat('_fw_core.remote.js')],
+      shared: [record('_fw_core.remote.js')],
     });
 
     await initNodeFederation(manifestPath, {

@@ -84,7 +84,6 @@ async function pin(keys: string[], dynamic: string[]) {
       storage: globalThisStorageEntry,
       storageNamespace: `nf-legacy-pin-${namespace++}`,
       logger: { debug: () => {}, warn: () => {}, error: () => {} },
-      feature: { convertFlatSharedInfo: true },
       setImportMapFn: async map => {
         maps.push(structuredClone(map));
         return map;
