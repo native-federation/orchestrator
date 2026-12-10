@@ -50,8 +50,9 @@ function labelledComponents(
   for (const [name, labels] of labelsOf)
     for (const label of labels) union(extNode(name), labelNode(label));
 
-  // An entrypoint follows its package into whatever pool the package joins, labelled or not: a flat build
-  // that labels only the package would otherwise leave its entrypoints out — measured as a torn package.
+  // An entrypoint follows its package into whatever pool the package joins, labelled or not: a build that
+  // declares its secondary entrypoints as packages and labels only the root would otherwise leave them out —
+  // measured as a torn package.
   // The package's node needs no root external, so a package that ships only entrypoints stays one unit too.
   for (const name of labelsOf.keys()) {
     const owner = packageOf(name);

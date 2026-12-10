@@ -26,15 +26,13 @@ import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
 
 /**
- * Every way the v5 runtime over converted entries may differ from the 4.x goldens (pipeline/01 Release
- * step 4), with the part that caused it and the golden lines it changed when the input switched to the
- * converter. Neither changes a golden: no fixture is a 4.10 flat-chunking build, and no row reaches the
- * shareScope fallback. Each is pinned instead by the spec rows it names. Part (a)'s owner chunks, which
- * replaced the bundle join, changed no golden line either.
+ * Every way the v5 runtime over converted entries may differ from the 4.x goldens, with its cause and the
+ * golden lines it changed when the input switched to the converter. Neither changes a golden: no fixture is
+ * a 4.10 flat-chunking build, and no row reaches the shareScope fallback. Each is pinned instead by the spec
+ * rows it names. Owner chunks, which replaced the bundle join, changed no golden line either.
  */
 type LegacyDiff = {
-  id: string;
-  part: string;
+  cause: string;
   change: string;
   goldenLines: number;
   pinnedBy: [file: string, title: string][];
@@ -42,8 +40,7 @@ type LegacyDiff = {
 
 const LEGACY_DIFFS: LegacyDiff[] = [
   {
-    id: 'E1',
-    part: '(c)',
+    cause: 'the v4 converter',
     change:
       "a 4.10 flat-chunking build's `exposes[].chunks` rows, which 4.x only preloaded, are mapped",
     goldenLines: 0,
@@ -55,11 +52,10 @@ const LEGACY_DIFFS: LegacyDiff[] = [
     ],
   },
   {
-    id: 'E3',
-    part: '(a)',
+    cause: 'owner chunks',
     change:
       "a skipped shareScope copy served by the non-strict fallback maps its owner's chunks, on the " +
-      'dynamic path (O7) and the init path (D6)',
+      'dynamic path and the init path',
     goldenLines: 0,
     pinnedBy: [
       [
@@ -171,7 +167,7 @@ async function pin(keys: string[], dynamic: string[]) {
 describe('initFederation (legacy import map pin)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(LEGACY_DIFFS)('$id $part changes $goldenLines golden lines and names its pins', diff => {
+  it.each(LEGACY_DIFFS)('$cause changes $goldenLines golden lines and names its pins', diff => {
     for (const [file, title] of diff.pinnedBy)
       expect(readFileSync(resolve(__dirname, '..', file), 'utf8')).toContain(title);
   });

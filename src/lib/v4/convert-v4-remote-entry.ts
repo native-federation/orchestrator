@@ -22,7 +22,7 @@ type V4RemoteEntry = Omit<FederationInfo, '$version' | 'shared' | 'exposes'> & {
 // A remote's chunks that belong to no shared bundle: its mappings' and exposed modules'.
 const UNBUNDLED = 'mapping-or-exposed';
 
-// upstream: core 4.x dist/lib/domain/core/chunk.js:1-9 (toChunkImport)
+// upstream: core 4.12.0 dist/lib/domain/core/chunk.js:1-9 (toChunkImport)
 const CHUNK_PREFIX = '@nf-internal';
 const SCRIPT_EXTENSION = /\.(m|c)?js$/;
 function toChunkImport(fileName: string): string {
@@ -100,8 +100,9 @@ const withChunks = <T extends { chunks?: ChunkMap }>(owner: T, chunks: ChunkMap)
 function alignPackages(shared: SharedInfo[]): SharedInfo[] {
   const byPackage = new Map<string, SharedInfo[]>();
   for (const record of shared) {
-    const records = byPackage.get(record.packageName) ?? [];
-    byPackage.set(record.packageName, [...records, record]);
+    const records = byPackage.get(record.packageName);
+    if (records) records.push(record);
+    else byPackage.set(record.packageName, [record]);
   }
   return [...byPackage.values()].map(records => {
     const main = records.find(r => r.packageName in r.entries) ?? records[0]!;
@@ -122,13 +123,14 @@ export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
     ...rest
   } = legacy as V4RemoteEntry;
 
-  const records = groupFlat(shared).map(({ bundle, ...record }) =>
-    withChunks(
-      { ...record, entries: { ...record.entries } },
-      // A 4.10 host preloads a `preload` record's whole bundle.
-      union(record.chunks, bundle ? toChunkMap(bundles[bundle], !!record.preload) : undefined)
-    )
-  );
+  const records = groupFlat(shared).map(({ bundle, ...record }) => ({
+    ...record,
+    // A 4.10 host preloads a `preload` record's whole bundle.
+    chunks: union(
+      record.chunks,
+      bundle ? toChunkMap(bundles[bundle], !!record.preload) : undefined
+    ),
+  }));
 
   const unbundled = toChunkMap(bundles[UNBUNDLED]);
   return {

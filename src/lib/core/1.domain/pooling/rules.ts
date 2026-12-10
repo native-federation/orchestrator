@@ -5,8 +5,8 @@ import type { Build, Copy } from './builds';
 // Plain loops: the election calls these per remote pair.
 // See docs/version-resolver.md §"How pooling resolves".
 
-// A specifier the tags do not list is still pinned by its package's tag: a flat `core/testing` at 22.0.6 next
-// to a build's `core` at 22.0.8 is two cores, whoever lists the entrypoint.
+// A specifier the tags do not list is still pinned by its package's tag: an external named by a secondary specifier,
+// `core/testing` at 22.0.6, next to a build's `core` at 22.0.8 is two cores, whoever lists the entrypoint.
 export function agrees(copies: readonly Copy[], tags: SpecifierTags): boolean {
   for (const copy of copies)
     for (const s of copy.specifiers) {

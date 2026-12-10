@@ -78,32 +78,13 @@ const listing = (specifiers: string[], opts: SharedOpts = {}): DenseSharedInfo =
   entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
 });
 
-// A spec-local stand-in for the v4 converter's grouping of flat per-subpath records, kept until legacy/02: each
-// joins the record named by its npm package, or a second record of that name where its metadata differ.
-const asPublished = (sharedInfo: DenseSharedInfo[]): DenseSharedInfo[] => {
-  const out: DenseSharedInfo[] = [];
-  const sameBuild = (a: DenseSharedInfo, b: DenseSharedInfo) =>
-    (
-      ['version', 'requiredVersion', 'strictVersion', 'singleton', 'pool', 'shareScope'] as const
-    ).every(key => a[key] === b[key]);
-  for (const info of sharedInfo) {
-    const npm = npmPackageOf(info.packageName);
-    const into = out.find(o => o.packageName === npm && sameBuild(o, info));
-    if (into) {
-      into.entries = { ...into.entries, ...info.entries };
-      if (info.chunks) into.chunks = { ...into.chunks, ...info.chunks };
-    } else out.push({ ...info, packageName: npm });
-  }
-  return out;
-};
-
 // Names stay lower case: they become URL hosts, which a browser lowercases.
 const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
   $version: 'v5',
   name,
   url: `http://${name}/remoteEntry.json`,
   exposes: [],
-  shared: asPublished(sharedInfo),
+  shared: sharedInfo,
 });
 
 type Case = {
@@ -239,10 +220,9 @@ describe('a remote runs every specifier of a package from one build', () => {
         entry('r3', shared(CORE, at('17.0.1')), shared('@fw/x')),
       ],
     },
-    // mfe2 is dense core@2 listing testing; mfe1 is flat core@1, strict, so it runs its own
-    // core, and its own testing external is that package's only share row. Core's row claims the testing
-    // specifier first, so mfe1 runs mfe2's testing, which binds core through mfe2's URL: core 1.0.0 with
-    // testing 2.0.0. In a named share scope and in the global one.
+    // mfe2 ships core@2 listing testing; mfe1 ships core@1 listing testing, strict, so it runs its own build of
+    // both, never mfe2's testing, which binds core through mfe2's URL: core 1.0.0 with testing 2.0.0. In a named
+    // share scope and in the global one.
     ...(['custom', 'strict', undefined] as const).map((shareScope): Case => {
       const pin = (version: string) => ({
         pool: false as const,
@@ -256,7 +236,7 @@ describe('a remote runs every specifier of a package from one build', () => {
         scope: shareScope,
         entries: [
           entry('mfe2', shared(CORE, { ...pin('2.0.0'), entrypoints: [TESTING] })),
-          entry('mfe1', shared(CORE, pin('1.0.0')), shared(TESTING, pin('1.0.0'))),
+          entry('mfe1', shared(CORE, { ...pin('1.0.0'), entrypoints: [TESTING] })),
         ],
         expectMap: map =>
           expect(resolve(map, TESTING, 'http://mfe1/expose.js')).toBe(
@@ -295,35 +275,27 @@ describe('a remote runs every specifier of a package from one build', () => {
         ],
       }))
     ),
-    // No host: chunked dense r0 ships core{core, testing}; chunked flat r1 ships core,
-    // testing and forms and wins, yet the core row (r0's) claims testing.
+    // No host: chunked r0 ships core{core, testing}; chunked r1 ships the same and forms, and wins, so testing
+    // comes from r1's build, not from r0's copy that leads the row.
     {
       name: "claims no entrypoint the winner ships itself from another build's row",
       entries: [
         entry('r0', shared(CORE, { chunked: true, entrypoints: [TESTING] })),
         entry(
           'r1',
-          shared(CORE, { chunked: true }),
-          shared(TESTING, { chunked: true }),
+          shared(CORE, { chunked: true, entrypoints: [TESTING] }),
           shared(FORMS, { chunked: true })
         ),
       ],
       expectMap: map => expect(map.imports[TESTING]).toBe('http://r1/fw_core_testing.js'),
     },
-    // With a host: the dense chunked host lists testing;
-    // flat-chunked r ships it as an external of its own, registered before its core, so r's testing row claims
-    // the specifier first.
+    // With a host: the chunked host lists testing; flat-chunked r lists testing before core in its core record,
+    // so r's copy lists the specifier first.
     ...pools.map((pool): Case => ({
       name: `claims none of the host's own entrypoints from a remote's row (pool=${pool})`,
       hosts: ['host'],
       entries: [
-        entry(
-          'r',
-          shared(TESTING, { pool }),
-          shared(CORE, { pool }),
-          shared(FORMS, { pool }),
-          flatChunk('r')
-        ),
+        entry('r', listing([TESTING, CORE], { pool }), shared(FORMS, { pool }), flatChunk('r')),
         entry('host', shared(CORE, { pool, chunked: true, entrypoints: [TESTING] })),
       ],
       expectMap: map => expect(map.imports[TESTING]).toBe('http://host/fw_core_testing.js'),
@@ -353,17 +325,6 @@ describe('a remote runs every specifier of a package from one build', () => {
         ),
         entry('r', shared(CORE, { entrypoints: [INTEROP] }), shared(FORMS, { pool: false })),
         entry('a', shared(CORE), shared(FORMS, { pool: false })),
-      ],
-    },
-    // Unchunked, so nothing loads twice and the tag oracle passes it: the flat host r0 ships core and core/sub
-    // as externals of their own, dense r1 ships core{core, core/sub}. The core row serves r1's sub (the
-    // version's union) before r0's own sub row claims it, so both run core from two builds.
-    {
-      name: 'serves no entrypoint of a package from another build than its root (unchunked)',
-      hosts: ['r0'],
-      entries: [
-        entry('r1', shared(CORE, { entrypoints: [SUB] })),
-        entry('r0', shared(CORE), shared(SUB)),
       ],
     },
     // The host wins the pool but ships only core/sub; chunked d and unchunked u ship core{core, core/sub}. The
@@ -406,8 +367,12 @@ describe('a remote runs every specifier of a package from one build', () => {
       dynamic: [
         entry(
           'r',
-          shared(TESTING, { pool: false, version: '16.0.0', range: '^16.0.0', strict: true }),
-          shared(CORE, { pool: false, version: '16.0.0', range: '^16.0.0', strict: true }),
+          listing([TESTING, CORE], {
+            pool: false,
+            version: '16.0.0',
+            range: '^16.0.0',
+            strict: true,
+          }),
           ...(flatChunks ? [flatChunk('r')] : [])
         ),
       ],
@@ -425,8 +390,7 @@ describe('a remote runs every specifier of a package from one build', () => {
         dynamic: [
           entry(
             'r',
-            shared(TESTING, { pool: false, version, range: `^${version}` }),
-            shared(CORE, { pool: false, version, range: `^${version}` }),
+            listing([TESTING, CORE], { pool: false, version, range: `^${version}` }),
             ...(flatChunks ? [flatChunk('r')] : [])
           ),
         ],
@@ -514,36 +478,38 @@ describe('a remote runs every specifier of a package from one build', () => {
         };
       })
     ),
-    // Unpooled, c ships core and core/sub at 17.1.0 as flat externals under a strict `^17.1.0`. s's strict sub
-    // 18.1.1 and c's strict sub 17.1.0 reject each other, so each sub is scoped to its own remote; c's core accepts
-    // a's 17.1.1, and a's build serves the package without a sub. c runs both from its own build, not its sub
-    // beside a's core.
+    // Unpooled, c ships core with core/sub at 17.1.0 under a strict `^17.1.0`; s ships sub alone, strict at
+    // 18.1.1. c's range accepts a's 17.1.1, but a's build serves the package without a sub, so c runs both from
+    // its own build, not its sub beside a's core.
     ...[true, false].map((consumerFirst): Case => {
       const a = entry('a', shared(CORE, { pool: false, version: '17.1.1', range: '^17.1.1' }));
-      const s = entry('s', shared(SUB, { pool: false, ...at('18.1.1'), strict: true }));
+      const s = entry('s', listing([SUB], { pool: false, ...at('18.1.1'), strict: true }));
       const c = entry(
         'c',
-        shared(CORE, { pool: false, version: '17.1.0', range: '^17.1.0', strict: true }),
-        shared(SUB, { pool: false, version: '17.1.0', range: '^17.1.0', strict: true })
+        shared(CORE, {
+          pool: false,
+          version: '17.1.0',
+          range: '^17.1.0',
+          strict: true,
+          entrypoints: [SUB],
+        })
       );
       return {
-        name: `runs a package wholly from its own build when its flat secondary is scoped and the serving build lacks it (consumer first=${consumerFirst})`,
+        name: `runs a package wholly from its own build when it ships a secondary a strict copy elsewhere rejects and the serving build lacks it (consumer first=${consumerFirst})`,
         entries: consumerFirst ? [c, a, s] : [a, s, c],
       };
     }),
-    // d serves core{core, core/sub} at c's own tag, so it covers c's sub; but s's strict sub 17.2.0 and c's
-    // strict sub 17.1.0 reject each other, so each sub is scoped to its own remote. c runs both from its own build,
-    // not its own sub beside d's core.
+    // d serves core{core, core/sub} at c's own tag, so it covers c's sub, while s's strict sub 17.2.0 and c's
+    // strict 17.1.0 reject each other. c runs both from one build, never its own sub beside d's core.
     ...[true, false].map((consumerFirst): Case => {
       const d = entry('d', shared(CORE, { pool: false, ...at('17.1.0'), entrypoints: [SUB] }));
-      const s = entry('s', shared(SUB, { pool: false, ...at('17.2.0'), strict: true }));
+      const s = entry('s', listing([SUB], { pool: false, ...at('17.2.0'), strict: true }));
       const c = entry(
         'c',
-        shared(CORE, { pool: false, ...at('17.1.0'), strict: true }),
-        shared(SUB, { pool: false, ...at('17.1.0'), strict: true })
+        shared(CORE, { pool: false, ...at('17.1.0'), strict: true, entrypoints: [SUB] })
       );
       return {
-        name: `runs a package wholly from its own build when its flat secondary is scoped and the serving build covers it (consumer first=${consumerFirst})`,
+        name: `runs a package wholly from its own build when it ships a secondary a strict copy elsewhere rejects and the serving build covers it (consumer first=${consumerFirst})`,
         entries: consumerFirst ? [c, d, s] : [d, s, c],
       };
     }),
@@ -581,42 +547,17 @@ describe('a remote runs every specifier of a package from one build', () => {
       strict: true,
       reload: true,
       entries: [
-        entry(
-          'r1',
-          shared(CORE, { pool: false, ...at('1.0.0') }),
-          shared(A, { pool: false, ...at('1.0.0') })
-        ),
+        entry('r1', shared(CORE, { pool: false, ...at('1.0.0'), entrypoints: [A] })),
+        // r2's `core/x` record was lenient `~2.0.0` in 4.x; one record per package takes `core/a`'s strict range.
         entry(
           'r2',
-          shared(A, { pool: false, version: '2.0.0', range: '^2.0.0', strict: true }),
-          shared(X, { pool: false, ...at('2.0.0') })
+          listing([A, X], { pool: false, version: '2.0.0', range: '^2.0.0', strict: true })
         ),
-        entry('r3', shared(A, { pool: false, ...at('2.1.0') })),
+        entry('r3', listing([A], { pool: false, ...at('2.1.0') })),
       ],
       expectMap: map => {
         expect(resolve(map, A, 'http://r2/expose.js')).toBe('http://r2/fw_core_a.js');
         expect(resolve(map, X, 'http://r2/expose.js')).toBe('http://r2/fw_core_x.js');
-      },
-    },
-    // As above with r2 shipping core too, at 2.1.0 and lenient, so it would follow r1's core: its strict `core/a`
-    // rejects r1's 1.0.0, so r2 runs both from its own build, not its `core/a` beside r1's core.
-    {
-      name: 'runs a package wholly from its own build when its strict secondary rejects the serving tag',
-      entries: [
-        entry(
-          'r1',
-          shared(CORE, { pool: false, ...at('1.0.0'), strict: true }),
-          shared(A, { pool: false, ...at('1.0.0') })
-        ),
-        entry(
-          'r2',
-          shared(CORE, { pool: false, ...at('2.1.0') }),
-          shared(A, { pool: false, version: '2.1.0', range: '^2.1.0', strict: true })
-        ),
-      ],
-      expectMap: map => {
-        expect(resolve(map, CORE, 'http://r2/expose.js')).toBe('http://r2/fw_core.js');
-        expect(resolve(map, A, 'http://r2/expose.js')).toBe('http://r2/fw_core_a.js');
       },
     },
     // r, loaded at runtime under strict compatibility, ships core/sub without core; a's build has no sub. The load
@@ -646,8 +587,8 @@ describe('a remote runs every specifier of a package from one build', () => {
     // serving build, which ships no `core/b`, and x runs it from its own.
     ...[undefined, 'custom'].flatMap(shareScope =>
       [true, false].map((labelledFirst): Case => {
-        const w = entry('w', shared(A, { shareScope }), shared(FORMS, { shareScope }));
-        const x = entry('x', shared(B, { pool: false, shareScope }));
+        const w = entry('w', listing([A], { shareScope }), shared(FORMS, { shareScope }));
+        const x = entry('x', listing([B], { pool: false, shareScope }));
         return {
           name: `maps an unlabelled entrypoint of a package whose sibling is pooled (labelled first=${labelledFirst}, scope=${shareScope ?? 'global'})`,
           scope: shareScope,
@@ -663,31 +604,11 @@ describe('a remote runs every specifier of a package from one build', () => {
     {
       name: 'maps both entrypoints of a package whose entrypoints are labelled into two pools',
       entries: [
-        entry('w', shared(A), shared(FORMS)),
-        entry('x', shared(B, { pool: 'ui' }), shared('@ui/kit', { pool: 'ui' })),
+        entry('w', listing([A]), shared(FORMS)),
+        entry('x', listing([B], { pool: 'ui' }), shared('@ui/kit', { pool: 'ui' })),
       ],
       expectMap: map => {
         expect(resolve(map, A, 'http://w/expose.js')).toBe('http://w/fw_core_a.js');
-        expect(resolve(map, B, 'http://x/expose.js')).toBe('http://x/fw_core_b.js');
-      },
-    },
-    // w labels `core/a` and ships `core/b` unlabelled at 1.0.0; x ships `core/b` at 2.0.0. The pool elects one
-    // build for both entrypoints: x's newer build, which w's `~1.0.0` rejects, so w runs its whole family from its
-    // own build and never runs its `core/a` beside x's `core/b`.
-    {
-      name: 'runs a labelled and an unlabelled entrypoint of one package from one build',
-      entries: [
-        entry(
-          'w',
-          shared(A, at('1.0.0')),
-          shared(B, { pool: false, ...at('1.0.0') }),
-          shared(FORMS, at('1.0.0'))
-        ),
-        entry('x', shared(B, { pool: false, ...at('2.0.0') })),
-      ],
-      expectMap: map => {
-        expect(resolve(map, A, 'http://w/expose.js')).toBe('http://w/fw_core_a.js');
-        expect(resolve(map, B, 'http://w/expose.js')).toBe('http://w/fw_core_b.js');
         expect(resolve(map, B, 'http://x/expose.js')).toBe('http://x/fw_core_b.js');
       },
     },
@@ -747,15 +668,6 @@ describe('the strict scope runs a package at one tag from one build', () => {
       expectMap: map =>
         expect(resolve(map, CORE, 'http://b/expose.js')).toBe('http://b/fw_core.js'),
     }),
-    // b's per-subpath core and sub group into one `@fw/core` record (asPublished), so b runs both from its own
-    // build. 4.x kept them as rows of their own, each with its own basis (a led core, b led sub).
-    ...pages({
-      name: 'runs a secondary and its root from one build',
-      first: entry('a', s(CORE)),
-      then: entry('b', s(CORE), s(SUB)),
-      expectMap: map =>
-        expect(resolve(map, CORE, 'http://b/expose.js')).toBe('http://b/fw_core.js'),
-    }),
     // a ships sub alone; b ships core and sub, so b covers a and serves sub as well. Init only: the runtime
     // variant follows below with its own v5 expectation.
     pages({
@@ -781,11 +693,11 @@ describe('the strict scope runs a package at one tag from one build', () => {
         expect(resolve(map, SUB, 'http://b/expose.js')).toBe('http://b/fw_core_sub.js');
       },
     },
-    // No root external at the tag: the first row's basis (a's `core/a`) serves.
+    // No root at the tag: the row's basis (a, the first to register) serves.
     ...pages({
       name: 'runs a package without a root row from one build',
-      first: entry('a', s(A)),
-      then: entry('b', s(A), s(B)),
+      first: entry('a', rootless(A)),
+      then: entry('b', rootless(A, B)),
       expectMap: map => expect(resolve(map, A, 'http://b/expose.js')).toBe('http://b/fw_core_a.js'),
     }),
     ...pages({
@@ -816,12 +728,12 @@ describe('the strict scope runs a package at one tag from one build', () => {
       expectMap: map =>
         expect(resolve(map, CORE, 'http://a/expose.js')).toBe('http://b/fw_core.js'),
     },
-    // Rootless with two rows led by different builds: m leads `core/a`, the first row, so m serves `core/b` too
-    // although k leads that row.
+    // Rootless, one row: m covers n's `core/a` and k's `core/b`, so m's build serves the package to both. 4.x kept
+    // `core/a` and `core/b` in rows of their own and took the basis of the first.
     {
       name: "serves a package without a root row from its first row's basis",
       scope: STRICT,
-      entries: [entry('m', s(A), s(B)), entry('n', s(A)), entry('k', s(B))],
+      entries: [entry('m', rootless(A, B)), entry('n', rootless(A)), entry('k', rootless(B))],
       expectMap: map => expect(resolve(map, B, 'http://k/expose.js')).toBe('http://m/fw_core_b.js'),
     },
     // A strict copy's range is its own tag, so strictExternalCompatibility never refuses a copy that falls back.
@@ -947,12 +859,12 @@ describe('the strict scope runs a package at one tag from one build', () => {
 // The host's files may import a specifier its build never declared (an entrypoint its build skipped, or a dynamic
 // `import()` the build tool missed); init sees only what builds declare, so it never fills that gap from another
 // build, even one of the same tag. The remote that ships the specifier runs the whole package from its own build
-// instead. Dense: r lists interop in its core; flat: r ships interop as an external of its own.
+// instead.
 describe('the host never borrows an entrypoint', () => {
   // The host ships only interop, whose file imports core; r ships core alone. The host's import stays
   // unresolved rather than binding r's core, and r runs core from its own build.
   const rootGap = [true, false].map((hostFirst): Case => {
-    const host = entry('host', shared(INTEROP));
+    const host = entry('host', listing([INTEROP]));
     const r = entry('r', shared(CORE));
     return {
       name: `leaves the root unmapped when the host ships only a secondary that imports it (host first=${hostFirst})`,
@@ -1011,238 +923,24 @@ describe('the host never borrows an entrypoint', () => {
   });
 
   const cases: Case[] = pools.flatMap(pool =>
-    (['dense', 'flat'] as const).flatMap(layout =>
-      [true, false].map((hostFirst): Case => {
-        const host = entry('host', shared(CORE, { pool }));
-        const r =
-          layout === 'dense'
-            ? entry('r', shared(CORE, { pool, entrypoints: [INTEROP] }))
-            : entry('r', shared(CORE, { pool }), shared(INTEROP, { pool }));
-        return {
-          name: `leaves a specifier the host lacks unmapped even when a same-tag remote ships it (pool=${pool}, ${layout}, host first=${hostFirst})`,
-          hosts: ['host'],
-          entries: hostFirst ? [host, r] : [r, host],
-          expectMap: map => {
-            expect(map.imports[CORE]).toBe('http://host/fw_core.js');
-            expect(map.imports[INTEROP]).toBeUndefined();
-            expect(resolve(map, CORE, 'http://r/expose.js')).toBe('http://r/fw_core.js');
-            expect(resolve(map, INTEROP, 'http://r/expose.js')).toBe('http://r/fw_core_interop.js');
-          },
-        };
-      })
-    )
+    [true, false].map((hostFirst): Case => {
+      const host = entry('host', shared(CORE, { pool }));
+      const r = entry('r', shared(CORE, { pool, entrypoints: [INTEROP] }));
+      return {
+        name: `leaves a specifier the host lacks unmapped even when a same-tag remote ships it (pool=${pool}, host first=${hostFirst})`,
+        hosts: ['host'],
+        entries: hostFirst ? [host, r] : [r, host],
+        expectMap: map => {
+          expect(map.imports[CORE]).toBe('http://host/fw_core.js');
+          expect(map.imports[INTEROP]).toBeUndefined();
+          expect(resolve(map, CORE, 'http://r/expose.js')).toBe('http://r/fw_core.js');
+          expect(resolve(map, INTEROP, 'http://r/expose.js')).toBe('http://r/fw_core_interop.js');
+        },
+      };
+    })
   );
 
   for (const c of [...cases, ...rootGap, ...rootGapBesideFamily, ...unpooledRootGap]) register(c);
-});
-
-// One build ships two specifiers the name rule groups into one package, at two tags: sharedMappings with versions
-// of their own, or an npm package whose secondary the builder stamps with another version than its root. No
-// other build serves both tags, so such a remote runs the whole package from its own build; a host serves all
-// its tags itself.
-describe('a remote that ships a package at two tags', () => {
-  const UI = '@org/shared/ui';
-  const UTIL = '@org/shared/util';
-  const TABLE = '@m/material/table';
-  const BUTTON = '@m/material/button';
-  const LIB = '@x/lib';
-  const FEATURE = '@x/lib/feature';
-  const PKG = '@y/pkg';
-  const PKG_SUB = '@y/pkg/sub';
-
-  const loose = (packageName: string, version: string, range = `^${version}`) =>
-    shared(packageName, { pool: false, version, range });
-  const strictTilde = (packageName: string, version: string) =>
-    shared(packageName, { pool: false, ...at(version), strict: true });
-  const mappings = (name: string, util = '2.0.0') =>
-    entry(name, loose(UI, '1.0.0'), loose(UTIL, util, '^2.0.0'));
-  // What the builder emits for a dense build whose secondary carries the stripped range's version.
-  const denseTwoTags = (name: string, shareScope?: string) =>
-    entry(
-      name,
-      { ...loose(LIB, '17.1.1', '^17.1.0'), entries: { [LIB]: file(LIB) }, shareScope },
-      { ...loose(LIB, '17.1.0', '^17.1.0'), entries: { [FEATURE]: file(FEATURE) }, shareScope }
-    );
-  const denseLib = (name: string, version: string, range: string, shareScope?: string) =>
-    entry(name, shared(LIB, { pool: false, version, range, shareScope, entrypoints: [FEATURE] }));
-
-  const expectDenseHost = (map: ImportMap) => {
-    expect(map.imports[LIB]).toBe('http://r1/x_lib.js');
-    expect(map.imports[FEATURE]).toBe('http://r1/x_lib_feature.js');
-  };
-
-  const cases: Case[] = [
-    {
-      name: 'runs sharedMappings at two tags from its own build when it is the only remote',
-      entries: [mappings('r1')],
-    },
-    {
-      name: 'runs an npm root and its secondary at two tags from its own build when it is the only remote',
-      entries: [entry('r1', loose(CORE, '17.0.0'), loose(TESTING, '17.0.1', '^17.0.0'))],
-    },
-    {
-      name: 'runs two secondaries of a root-less package at two tags from its own build',
-      entries: [entry('r1', loose(TABLE, '17.0.0'), loose(BUTTON, '17.0.1', '^17.0.0'))],
-    },
-    // r2's util 2.1.0 serves the package; r1 runs ui and util from its own build.
-    ...[true, false].map((twoTagsFirst): Case => {
-      const r2 = entry('r2', loose(UTIL, '2.1.0', '^2.0.0'));
-      return {
-        name: `runs sharedMappings at two tags from its own build beside a remote that ships one of them (two tags first=${twoTagsFirst})`,
-        entries: twoTagsFirst ? [mappings('r1'), r2] : [r2, mappings('r1')],
-      };
-    }),
-    // No build ships the package at one tag, so none serves it and each remote runs its own.
-    ...['2.0.0', '2.1.0'].map((util): Case => ({
-      name: `runs sharedMappings from its own build when every remote ships them at two tags (second util ${util})`,
-      entries: [mappings('r1'), mappings('r2', util)],
-    })),
-    // r1's core is the only root row, so no remote that ships the root can serve the package.
-    {
-      name: 'runs an npm root and its secondary at two tags from its own build when it ships the only root',
-      entries: [
-        entry('r1', loose(CORE, '17.0.0'), loose(TESTING, '17.0.1', '^17.0.0')),
-        entry('r2', loose(TESTING, '17.1.0', '^17.0.0')),
-      ],
-    },
-    // Both remotes ship the package at two tags, and the strict `~` ranges reject each other's ui.
-    {
-      name: 'runs strict sharedMappings at two tags from its own build',
-      entries: [
-        entry('r1', strictTilde(UI, '1.0.0'), strictTilde(UTIL, '2.0.0')),
-        entry('r2', strictTilde(UI, '1.0.1'), strictTilde(UTIL, '2.0.0')),
-      ],
-    },
-    {
-      name: 'runs a dense build that lists a package at two tags from its own build',
-      entries: [denseTwoTags('r1')],
-    },
-    // The load itself maps both of r1's copies; the next page's warm init decides the package again.
-    {
-      name: 'runs a two-tag remote from its own build on the page after its load',
-      entries: [],
-      dynamic: [mappings('r1'), 'reload', entry('r2', loose(UTIL, '2.1.0', '^2.0.0'))],
-    },
-    // r3's `>=1.9.0` accepts r1's util 2.0.0, so r3's copy skips to r1's row and is no candidate itself.
-    {
-      name: 'runs a remote whose only copy follows a two-tag build from its own build',
-      entries: [mappings('r1'), entry('r3', loose(UTIL, '1.9.0', '>=1.9.0'))],
-    },
-    // r2's util accepts the host's 2.0.0 and follows it.
-    {
-      name: 'serves both tags of the host globally',
-      hosts: ['r1'],
-      entries: [mappings('r1'), entry('r2', loose(UTIL, '2.1.0', '^2.0.0'))],
-      expectMap: map => {
-        expect(map.imports[UI]).toBe('http://r1/org_shared_ui.js');
-        expect(map.imports[UTIL]).toBe('http://r1/org_shared_util.js');
-        expect(resolve(map, UTIL, 'http://r2/expose.js')).toBe('http://r1/org_shared_util.js');
-      },
-    },
-    {
-      name: 'serves both tags of a dense host globally',
-      hosts: ['r1'],
-      entries: [denseTwoTags('r1')],
-      expectMap: expectDenseHost,
-    },
-    {
-      name: 'serves both tags of a dense host globally beside a remote that ships the package at one',
-      hosts: ['r1'],
-      entries: [
-        denseTwoTags('r1'),
-        entry(
-          'r2',
-          shared(LIB, { pool: false, version: '17.1.1', range: '^17.1.0', entrypoints: [FEATURE] })
-        ),
-      ],
-      expectMap: map => {
-        expectDenseHost(map);
-        expect(resolve(map, FEATURE, 'http://r2/expose.js')).toBe('http://r1/x_lib_feature.js');
-      },
-    },
-    // Pooled: the host r2 ships the root at 17.2.0-rc.0 and sub at 17.2.1-rc.0; r7's dense copy of the root
-    // lists only sub. The pool serves both from r2, so the root stays on the map at r2's tag.
-    {
-      name: 'serves the root of a pooled package beside a dense copy that lists only its secondary',
-      hosts: ['r2'],
-      entries: [
-        entry(
-          'r2',
-          shared(PKG, { version: '17.2.0-rc.0', range: '*' }),
-          shared(PKG_SUB, { version: '17.2.1-rc.0', range: '*' })
-        ),
-        entry('r7', {
-          ...shared(PKG, { version: '18.0.1', range: '*' }),
-          entries: { [PKG_SUB]: file(PKG_SUB) },
-        }),
-      ],
-      expectMap: map => expect(map.imports[PKG]).toBe('http://r2/y_pkg.js'),
-    },
-  ];
-
-  for (const c of cases) register(c);
-
-  // A runtime load decides every copy before it stores any, so both of r1's externals of `@x/lib` reach the
-  // record: with no record yet for the package, and with r0's record already holding it.
-  describe('a runtime load of a dense two-tag build', () => {
-    const rowsOf = (p: ReturnType<typeof portfolio>, remote: string) =>
-      (p.stored()[LIB]?.versions ?? [])
-        .filter(v => v.remotes.some(r => r.name === remote))
-        .map(v => v.tag);
-
-    for (const shareScope of [undefined, 'sc'])
-      for (const known of [false, true])
-        it(`stores both of its rows (scope=${shareScope ?? 'global'}, known package=${known})`, async () => {
-          const h = entry('h', shared(PKG, { pool: false, shareScope }));
-          const r0 = denseLib('r0', '17.1.1', '^17.1.0', shareScope);
-          const r1 = denseTwoTags('r1', shareScope);
-          const p = portfolio(
-            {},
-            {
-              storage: `nf-no-stitching-${storage++}`,
-              realRepositories: true,
-              assertNoTear: false,
-              hosts: ['h'],
-              ...(shareScope && { scope: shareScope }),
-            }
-          );
-          const entries = known ? [h, r0] : [h];
-          await p.runInit(entries);
-          await p.runDynamic(r1);
-          expect(rowsOf(p, 'r1')).toEqual(['17.1.1', '17.1.0']);
-
-          p.reload();
-          const map = await p.runInit();
-          const faults = pageFaults({
-            importMap: map,
-            entries: [...entries, r1],
-            hosts: ['h'],
-            importsOf: importsFrom({}),
-          });
-          expect(faults).toEqual({});
-        });
-
-    // r1's feature copy is strict at `~17.1.0` while r0's 17.1.0 row was stored at `^17.1.0`, so storing it
-    // throws after the 17.1.1 copy was stored.
-    it('rolls back the copy it stored before a later copy is refused', async () => {
-      const r0 = denseLib('r0', '17.1.0', '^17.1.0');
-      const r1 = entry(
-        'r1',
-        { ...loose(LIB, '17.1.1', '^17.1.0'), entries: { [LIB]: file(LIB) } },
-        { ...strictTilde(LIB, '17.1.0'), entries: { [FEATURE]: file(FEATURE) } }
-      );
-      const p = portfolio(
-        {},
-        { storage: `nf-no-stitching-${storage++}`, realRepositories: true, assertNoTear: false }
-      );
-      await p.runInit([r0]);
-      p.config.strict.strictExternalSameVersionCompatibility = true;
-
-      await expect(p.runDynamic(r1)).rejects.toThrow("Could not process remote 'r1'");
-      expect(rowsOf(p, 'r1')).toEqual([]);
-      expect(rowsOf(p, 'r0')).toEqual(['17.1.0']);
-    });
-  });
 });
 
 // A runtime load refuses a strict copy only where a cold init keeping the committed builds refuses it: in the
@@ -1347,22 +1045,6 @@ describe('a strict runtime load refuses only what a cold init keeping the commit
       own: [PX, PY],
       elected: true,
     },
-    // As above, but the map serves p/x at 1.0.0, the tag a's root sets as serving build: p/x's own election would
-    // pick b's 2.1.0, which r1's `^2.0.0` accepts.
-    "a rejected file of its own external at the serving build's tag, beside a specifier the map lacks":
-      {
-        init: [
-          entry('a', flat(P, '1.0.0', '~1.0.0'), flat(PX, '1.0.0', '~1.0.0')),
-          entry('b', flat(PX, '2.1.0', '~2.1.0')),
-        ],
-        load: entry(
-          'r1',
-          flat(PX, '2.0.0', '^2.0.0', { strict: true }),
-          flat(PY, '2.0.0', '~2.0.0')
-        ),
-        hosts: [],
-        own: [PX, PY],
-      },
   };
   for (const [name, c] of Object.entries(loads))
     for (const strict of [true, false])
@@ -1397,21 +1079,17 @@ describe('a strict runtime load refuses only what a cold init keeping the commit
         load: entry('r1', flat(P, '1.1.0', '~1.1.0', { strict: true, with: [PX] })),
         hosts: ['h'],
       },
-    'a flat secondary the map serves at a tag it rejects': {
-      init: [entry('h', flat(P, '1.0.0', '^1.0.0'), flat(PX, '1.0.0', '^1.0.0'))],
-      load: entry('r1', flat(P, '1.0.0', '^1.0.0'), flat(PX, '2.0.0', '^2.0.0', { strict: true })),
-      hosts: ['h'],
-    },
     // decide-serving-builds refuses it: r1 would otherwise run p/x from h, at the serving tag.
     'a rejected file at the serving tag of a remote the map otherwise serves whole': {
       init: [entry('h', flat(P, '2.0.0', '^2.0.0', { with: [PX] }))],
-      load: entry('r1', flat(PX, '1.0.0', '~1.0.0', { strict: true })),
+      load: entry('r1', listing([PX], { pool: false, ...at('1.0.0'), strict: true })),
       hosts: ['h'],
     },
-    // determine elects the newest tag for p/x, which r1 rejects, whatever r1 ships beside it.
+    // determine elects the newest tag for p, which r1 rejects, whatever r1 ships beside it. r1's p/y record was
+    // lenient in 4.x; one record per package takes p/x's strict range.
     'a rejected file of its own external at the newest tag, under latestSharedExternal': {
-      init: [entry('a', flat(P, '2.0.0', '^2.0.0'), flat(PX, '2.0.0', '^2.0.0'))],
-      load: entry('r1', flat(PX, '1.0.0', '~1.0.0', { strict: true }), flat(PY, '1.0.0', '~1.0.0')),
+      init: [entry('a', flat(P, '2.0.0', '^2.0.0', { with: [PX] }))],
+      load: entry('r1', listing([PX, PY], { pool: false, ...at('1.0.0'), strict: true })),
       hosts: [],
       latest: true,
     },
@@ -1422,21 +1100,6 @@ describe('a strict runtime load refuses only what a cold init keeping the commit
       load: entry('r1', flat(P, '2.1.0', '~2.1.0', { strict: true, with: [PX] })),
       hosts: [],
     },
-    // The pool refuses any strict rejection.
-    'a pooled copy, at a tag other than the serving tag': {
-      init: [
-        entry(
-          'h',
-          shared(CORE, { version: '1.0.0', range: '^1.0.0' }),
-          shared(SUB, { version: '2.0.0', range: '^2.0.0' })
-        ),
-      ],
-      load: entry(
-        'r1',
-        shared(CORE, { version: '1.0.0', range: '~1.0.0', strict: true, entrypoints: [SUB] })
-      ),
-      hosts: ['h'],
-    },
   };
   for (const [name, c] of Object.entries(refusals))
     it(`refuses ${name}, as a cold init does`, async () => {
@@ -1444,7 +1107,8 @@ describe('a strict runtime load refuses only what a cold init keeping the commit
       expect(await loaded(c, true)).toEqual({ threw: "NFError: Could not process remote 'r1'" });
     });
 
-  // A pooled dense copy rejected on its secondary: the old text named the copy's package and the host's range.
+  // A dense copy rejected on its secondary, listed first: the old text named the copy's package and the host's
+  // range.
   it("names the rejected specifier at the tag the map serves it and the loading copy's range", async () => {
     const p = portfolio(
       {},
@@ -1456,17 +1120,10 @@ describe('a strict runtime load refuses only what a cold init keeping the commit
       }
     );
     await p.runInit([
-      entry(
-        'h',
-        shared(CORE, { version: '1.0.0', range: '^1.0.0' }),
-        shared(SUB, { version: '2.0.0', range: '^2.0.0' })
-      ),
+      entry('h', shared(CORE, { version: '2.0.0', range: '^2.0.0', entrypoints: [SUB] })),
     ]);
     await p.runDynamic(
-      entry(
-        'r1',
-        shared(CORE, { version: '1.0.0', range: '~1.0.0', strict: true, entrypoints: [SUB] })
-      )
+      entry('r1', listing([SUB, CORE], { version: '1.0.0', range: '~1.0.0', strict: true }))
     );
     expect(p.config.log.warn).toHaveBeenCalledWith(
       8,

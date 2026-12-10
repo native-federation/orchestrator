@@ -181,19 +181,6 @@ describe('claimTable', () => {
       expect(table.duplicates).toEqual(new Set([other]));
       expect(readable(table.claims)).toEqual({ fw: 'fw@1.0.0:r2' });
     });
-
-    it('publishes both share rows of a serving host that ships the package at two tags', () => {
-      const host = (entry: string, tag: string) => ({
-        ...version('share', [copy('r1', [entry])], tag),
-        host: true,
-      });
-      const table = claimTable([
-        ['fw', served('r1', host('fw', '1.0.0'), host('fw/extra', '2.0.0'))],
-      ]);
-
-      expect(table.duplicates.size).toBe(0);
-      expect(readable(table.claims)).toEqual({ fw: 'fw@1.0.0:r1', 'fw/extra': 'fw@2.0.0:r1' });
-    });
   });
 
   it('ignores scope rows', () => {
@@ -281,20 +268,6 @@ describe('claims grouped by package', () => {
     expect(buckets(table.claims)).toEqual({
       '@a/b': ['@a/b@1.0.0', '@a/b/x@1.0.0'],
       '@a/bc': ['@a/bc@1.0.0'],
-    });
-  });
-
-  // A host can ship a package's entrypoints at two tags with no root; the first claim sets a root-less load's
-  // serving tag, so the bucket must keep the table's order across tags.
-  it('keeps table order across tags in a root-less package', () => {
-    const table = claimTable([
-      ['@x/a/s2', external(version('share', [copy('h', ['@x/a/s2'])], '2.0.0'))],
-      ['@x/a/s1', external(version('share', [copy('h', ['@x/a/s1'])], '1.0.0'))],
-      ['@x/a/s3', external(version('share', [copy('h', ['@x/a/s3'])], '2.0.0'))],
-    ]);
-
-    expect(buckets(table.claims)).toEqual({
-      '@x/a': ['@x/a/s2@2.0.0', '@x/a/s1@1.0.0', '@x/a/s3@2.0.0'],
     });
   });
 

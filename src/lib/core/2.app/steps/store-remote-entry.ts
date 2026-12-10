@@ -44,7 +44,7 @@ export type SharedExternalHandler = (
 export type SharedExternalContext = {
   tag: string;
   remote: SharedVersionMeta;
-  readRecord: () => SharedExternal;
+  record: SharedExternal;
   scopeType: 'global' | 'strict' | 'shareScope';
   assertSameVersionCompatibility: (matchingVersion: SharedVersion) => void;
   write: () => void;
@@ -108,9 +108,7 @@ export function createStoreRemoteEntry(
     tag: string
   ): void {
     const { packageName, entries } = sharedInfo;
-    // Split records (#134) never share an entrypoint, so keying a root-less one by its first keeps them all.
-    const key = packageName in entries ? packageName : (Object.keys(entries)[0] ?? packageName);
-    ports.scopedExternalsRepo.addExternal(remoteEntry.name, key, {
+    ports.scopedExternalsRepo.addExternal(remoteEntry.name, packageName, {
       tag,
       chunks: sharedInfo.chunks,
       entries,
@@ -155,18 +153,14 @@ export function createStoreRemoteEntry(
       ...(sharedInfo.dev ? { dev: true as const } : {}),
     };
 
-    // Read on first use: a runtime load stores its copies only after deciding them all, and an entry may list
-    // one external twice (one row per tag).
-    let stored: SharedExternal | undefined;
-    const readRecord = (): SharedExternal =>
-      (stored ??= ports.sharedExternalsRepo
-        .tryGet(sharedInfo.packageName, sharedInfo.shareScope)
-        .get() ?? { dirty: false, versions: [] });
+    const record = ports.sharedExternalsRepo
+      .tryGet(sharedInfo.packageName, sharedInfo.shareScope)
+      .get() ?? { dirty: false, versions: [] };
 
     return {
       tag,
       remote,
-      readRecord,
+      record,
       scopeType,
       assertSameVersionCompatibility(matchingVersion: SharedVersion): void {
         if (!remote.strictVersion) return;
@@ -188,10 +182,8 @@ export function createStoreRemoteEntry(
         ports.sharedExternalsRepo.addOrUpdate(
           sharedInfo.packageName,
           {
-            ...readRecord(),
-            versions: readRecord().versions.sort((a, b) =>
-              ports.versionCheck.compare(b.tag, a.tag)
-            ),
+            ...record,
+            versions: record.versions.sort((a, b) => ports.versionCheck.compare(b.tag, a.tag)),
           },
           sharedInfo.shareScope
         );

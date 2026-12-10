@@ -12,7 +12,7 @@ import {
   followServingBuild,
   loadSplitsPackage,
   packagesOf,
-  SCANNED_SURFACES_PER_TAG,
+  SCANNED_SURFACES,
   servingBuildOf,
   shareServingCopies,
   strictObjectorOf,
@@ -230,24 +230,6 @@ describe('servingBuildOf', () => {
       expect(
         serving(['fw', pooled(undefined, version('share', [copy('y', ['fw']), copy('x', ['fw'])]))])
       ).toEqual<ServingBuild>({ remote: 'x', tag: '1.0.0' });
-    });
-
-    // `split` ships `fw` in two records at one tag (#133), so its width is both records': 3 over `a`'s 2. Reading
-    // only its first record gives 1, and `a` would win.
-    it('counts every record of a build split across bundles', () => {
-      const result = serving([
-        'fw',
-        pooled(
-          'elsewhere',
-          version('share', [
-            copy('split', ['fw/l']),
-            copy('a', ['fw', 'fw/h']),
-            copy('split', ['fw', 'fw/h']),
-          ])
-        ),
-      ]);
-
-      expect(result).toEqual<ServingBuild>({ remote: 'split', tag: '1.0.0' });
     });
 
     it("takes the root's build when the winner ships only a declared secondary beside it", () => {
@@ -501,81 +483,6 @@ describe('servingBuildOf', () => {
     });
   });
 
-  // r1 ships fw/a at 1.0.0 and fw/b at 2.0.0; no one build serves both.
-  describe('a remote that ships the package at two tags', () => {
-    const r1 = (action: SharedVersionAction, entry: string, tag: string) =>
-      version(action, [copy('r1', [entry])], tag);
-    const r2 = (entry: string) => version('share', [copy('r2', [entry])], '2.1.0');
-
-    it('is no serving candidate', () => {
-      // Both cost the same, so only the guard keeps r1, which sorts first, from serving.
-      const result = serving([
-        'fw',
-        external(r1('share', 'fw/a', '1.0.0'), r2('fw/b'), r1('skip', 'fw/b', '2.0.0')),
-      ]);
-
-      expect(result).toEqual<ServingBuild>({ remote: 'r2', tag: '2.1.0' });
-    });
-
-    it('falls back although the serving build covers every specifier it ships', () => {
-      const externals: [ExternalName, SharedExternal][] = [
-        ['fw/a', external(r2('fw/a'), r1('skip', 'fw/a', '1.0.0'))],
-        ['fw/b', external(r2('fw/b'), r1('skip', 'fw/b', '2.0.0'))],
-      ];
-
-      expect(fallbacksOf(externals, { remote: 'r2', tag: '2.1.0' }, accepts)).toEqual(['r1']);
-    });
-
-    it('leaves the package without a serving build when no other remote ships it', () => {
-      const result = serving(
-        ['fw/a', external(r1('share', 'fw/a', '1.0.0'))],
-        ['fw/b', external(r1('share', 'fw/b', '2.0.0'))]
-      );
-
-      expect(result).toBeUndefined();
-    });
-  });
-
-  // The host serves fw at 1.0.0 and fw/sub at 2.0.0; r1's copy ships both at 1.0.0, so the host covers
-  // its fw/sub only at the host's other tag.
-  describe("a copy that a two-tag host covers only at the host's other tag", () => {
-    const externals = (
-      strictVersion: boolean,
-      requiredVersion = '^1.0.0'
-    ): [ExternalName, SharedExternal][] => [
-      [
-        'fw',
-        external(
-          version(
-            'share',
-            [
-              copy('host', ['fw']),
-              copy('r1', ['fw', 'fw/sub'], { strictVersion, requiredVersion }),
-            ],
-            '1.0.0',
-            true
-          )
-        ),
-      ],
-      ['fw/sub', external(version('share', [copy('host', ['fw/sub'])], '2.0.0', true))],
-    ];
-    const host: ServingBuild = { remote: 'host', tag: '1.0.0' };
-
-    it('falls back when it is strict, as a runtime load of it does', () => {
-      expect(fallbacksOf(externals(true), host, accepts)).toEqual(['r1']);
-    });
-
-    it('follows the host when it is loose', () => {
-      expect(fallbacksOf(externals(false), host, accepts)).toEqual([]);
-    });
-
-    // r1's `*` accepts the host's fw/sub at 2.0.0, so it runs the host's files as a runtime load of it does.
-    it("follows the host when it is strict and its range accepts the host's other tag", () => {
-      expect(fallbacksOf(externals(true, '*'), host, accepts)).toEqual([]);
-      expect(strictObjectorOf(externals(true, '*'), host, accepts)).toBeUndefined();
-    });
-  });
-
   // a serves fw at 1.0.0; b skipped onto c's fw/a 2.1.0, which its `^2.0.0` accepts, but a's fw/a 1.0.0 is
   // what serves it once that row follows the serving tag.
   describe('a strict copy whose range rejects the serving tag', () => {
@@ -660,19 +567,6 @@ describe('servingBuildOf', () => {
 
     expect(tie('m', 'k')).toEqual<ServingBuild>({ remote: 'k', tag: '2.0.0' });
     expect(tie('k', 'm')).toEqual<ServingBuild>({ remote: 'k', tag: '1.0.0' });
-  });
-
-  // A host leading share rows at two tags is a candidate at each, and with no other consumer the two rank equal
-  // down to the name. The pick keeps the first in record order, as the stable sort it replaced did.
-  it('keeps the first of two equally ranked candidates of one remote', () => {
-    const hostAt = (...tags: string[]) =>
-      serving([
-        'fw',
-        external(...tags.map(tag => version('share', [copy('h', ['fw'])], tag, true))),
-      ]);
-
-    expect(hostAt('2.0.0', '1.0.0')).toEqual<ServingBuild>({ remote: 'h', tag: '2.0.0' });
-    expect(hostAt('1.0.0', '2.0.0')).toEqual<ServingBuild>({ remote: 'h', tag: '1.0.0' });
   });
 
   it('never serves a copy pooling placed on another build', () => {
@@ -796,14 +690,14 @@ describe('costTable', () => {
     return Array.from({ length: count }, (_, i) => secondaries.filter((_, bit) => i & (1 << bit)));
   };
 
-  // Every subset of the secondaries gives twice as many distinct surfaces at one tag as the scanned list holds,
+  // Every subset of the secondaries gives twice as many distinct surfaces as the scanned list holds,
   // so pricing runs the sorted-key path past it as well; sized from the cap so raising it keeps that coverage.
   // The second-to-last build repeats a surface tolled past the list, the last one on it. Strict consumers at an
   // older tag make the tolls differ by surface.
   it('prices every build as a fresh table would, past the scanned surfaces too', () => {
-    const subsets = subsetsOf(2 * SCANNED_SURFACES_PER_TAG);
-    const candidates = [...subsets, subsets[SCANNED_SURFACES_PER_TAG + 4]!, subsets[3]!].map(
-      (ships, i) => copy(`r${String(i).padStart(2, '0')}`, ['fw', ...ships])
+    const subsets = subsetsOf(2 * SCANNED_SURFACES);
+    const candidates = [...subsets, subsets[SCANNED_SURFACES + 4]!, subsets[3]!].map((ships, i) =>
+      copy(`r${String(i).padStart(2, '0')}`, ['fw', ...ships])
     );
     const strict = { strictVersion: true, requiredVersion: '~0.9.0' };
     const record: [ExternalName, SharedExternal][] = [
@@ -828,79 +722,6 @@ describe('costTable', () => {
     expect(priced).toEqual(builds.map(build => costTable(consumers, accepts)(build)));
     expect(new Set(priced.map(cost => JSON.stringify(cost))).size).toBeGreaterThan(1);
   });
-
-  // Hosts are exempt from shipsTwoTags, so a host leading share rows at two tags publishes a surface that mixes
-  // them. h1 and h2 ship fw and fw/a at 2.0.0 but swap which one comes from the 1.0.0 row; only h1 serves fw at
-  // 2.0.0, which strict s1 rejects. Sharing a toll on specifiers alone would price h2 as h1.
-  it('tolls surfaces with the same specifiers at different tags apart', () => {
-    const strict = { strictVersion: true, requiredVersion: '^1.0.0' };
-    const record: [ExternalName, SharedExternal][] = [
-      [
-        'fw',
-        external(
-          version('share', [copy('h1', ['fw'])], '2.0.0', true),
-          version('share', [copy('h2', ['fw'])], '1.0.0', true),
-          version('skip', [copy('s1', ['fw'], strict)], '1.0.1')
-        ),
-      ],
-      [
-        'fw/a',
-        external(
-          version('share', [copy('h2', ['fw/a'])], '2.0.0', true),
-          version('share', [copy('h1', ['fw/a'])], '1.0.0', true)
-        ),
-      ],
-    ];
-    const consumers = consumersOf(record);
-    const builds = ['h1', 'h2'].map(remote => ({ remote, tag: '2.0.0' }));
-
-    const shared = costTable(consumers, accepts);
-    const priced = builds.map(build => shared(build));
-
-    expect(priced).toEqual(builds.map(build => costTable(consumers, accepts)(build)));
-    expect(priced[0]).not.toEqual(priced[1]);
-  });
-
-  // A host leading share rows at 2.0.0 and 1.0.0 publishes both rows' copies whichever tag it serves, first in
-  // record order, so its two builds have the very same surface. Strict s1 takes 2.0.0 but not 1.0.0, so only at
-  // 1.0.0 does it run off the map and download its own build: the same surface tolls differently per tag.
-  // Scanned, this pins the per-tag buckets; past the cap (`fill` builds with surfaces of their own at each tag
-  // first), that the lookup key holds the tag. servingBuildOf reaches the scanned case, pricing a host's builds
-  // at two tags, but never the past-the-cap one: it prices one host build per tag, and without a host no two
-  // builds at different tags share a surface. That case pins costTable's own contract, as the test above does.
-  for (const fill of [0, SCANNED_SURFACES_PER_TAG])
-    it(`tolls one surface apart per tag (${fill === 0 ? 'scanned' : 'past the scanned surfaces'})`, () => {
-      const fillers = subsetsOf(fill);
-      const at = (prefix: string) =>
-        fillers.map((ships, i) => copy(`${prefix}${i}`, ['fw', ...ships]));
-      const record: [ExternalName, SharedExternal][] = [
-        [
-          'fw',
-          external(
-            version(
-              'skip',
-              [copy('s1', ['fw'], { strictVersion: true, requiredVersion: '^2.0.0' })],
-              '2.0.1'
-            ),
-            version('share', [copy('h', ['fw', 'fw/z']), ...at('p')], '2.0.0', true),
-            version('share', [copy('h', ['fw', 'fw/z']), ...at('q')], '1.0.0', true)
-          ),
-        ],
-      ];
-      const consumers = consumersOf(record);
-      const builds = [
-        ...fillers.map((_, i) => ({ remote: `p${i}`, tag: '2.0.0' })),
-        ...fillers.map((_, i) => ({ remote: `q${i}`, tag: '1.0.0' })),
-        { remote: 'h', tag: '2.0.0' },
-        { remote: 'h', tag: '1.0.0' },
-      ];
-
-      const shared = costTable(consumers, accepts);
-      const priced = builds.map(build => shared(build));
-
-      expect(priced).toEqual(builds.map(build => costTable(consumers, accepts)(build)));
-      expect(priced.at(-2)).not.toEqual(priced.at(-1));
-    });
 });
 
 describe('shareServingCopies', () => {
@@ -926,16 +747,6 @@ describe('shareServingCopies', () => {
     expect(testing.versions[1]!.host).toBe(false);
   });
 
-  // A host that ships the package at two tags serves both.
-  it("shares the serving build's skipped copy at another tag too, and the host keeps leading it", () => {
-    const elsewhere = external(version('skip', [copy('serving', ['fw/testing'])], '1.0.0', true));
-
-    shareServingCopies(elsewhere, toServing);
-
-    expect(shape(elsewhere)).toEqual(['1.0.0:share:[serving]']);
-    expect(elsewhere.versions[0]!.host).toBe(true);
-  });
-
   it('leaves a skipped copy at a tag with a share row, and an external without the copy, alone', () => {
     const shared = external(
       version('share', [copy('other', ['fw/testing'])], '2.0.0'),
@@ -948,31 +759,6 @@ describe('shareServingCopies', () => {
     shareServingCopies(without, toServing);
 
     expect([shared, without]).toEqual(before);
-  });
-});
-
-describe('shareServingCopies of a serving build split across bundles', () => {
-  // The serving build ships the package at one tag in two records (#133), another copy stored between them.
-  // The import map publishes the first copy listing a specifier, so both records must lead the share row.
-  it('puts every record of the serving build in front of the row', () => {
-    const record = external(
-      version(
-        'skip',
-        [
-          copy('serving', ['fw/testing']),
-          copy('other', ['fw/testing', 'fw/testing/l']),
-          copy('serving', ['fw/testing/l']),
-        ],
-        '2.0.0'
-      )
-    );
-
-    shareServingCopies(record, { remote: 'serving', tag: '2.0.0' });
-
-    expect(
-      record.versions[0]!.remotes.map(r => `${r.name}:${Object.keys(r.entries).join(',')}`)
-    ).toEqual(['serving:fw/testing', 'serving:fw/testing/l', 'other:fw/testing,fw/testing/l']);
-    expect(record.versions[0]!.action).toBe('share');
   });
 });
 
@@ -1054,16 +840,6 @@ describe('followServingBuild', () => {
       copy: expect.objectContaining({ name: 'first' }),
       tag: '3.0.0',
     });
-  });
-
-  // A host that ships the package at two tags serves both.
-  it('leaves a share row the serving build leads at another tag untouched', () => {
-    const own = external(version('share', [copy('serving', ['fw/testing'])], '1.0.0', true));
-    const before = structuredClone(own);
-
-    followServingBuild(own, toServing, accepts);
-
-    expect(own).toEqual(before);
   });
 
   it('leaves share rows at the serving tag, and skip and scope rows, untouched', () => {
