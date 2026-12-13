@@ -79,6 +79,23 @@ for (const shim of [false, true]) {
   });
 }
 
+// The control: without the converter the recorded entries are skipped, which pins that the harness serves them
+// in their 4.x shape. If it ever served the converted document instead, the tests above would stay green while
+// the converter no longer ran in the page.
+test('skips the recorded remotes without the converter and still loads the v5 one', async ({
+  nf,
+}) => {
+  const remotes = fleet();
+  await nf.init(remotes, { pooling: false });
+
+  const warns = await nf.warns();
+  for (const [name, key] of exposedOf(remotes.slice(0, 3))) {
+    expect(warns.filter(warn => warn.includes(name))).not.toEqual([]);
+    await expect(nf.load(name, key)).rejects.toThrow();
+  }
+  expect((await nf.load('team/v5', EXPOSED)).remote).toBe('team/v5');
+});
+
 test('boots the fleet through quickstart-v4.mjs', async ({ nf, page }) => {
   const errors = watchErrors(page);
   const remotes = fleet();
