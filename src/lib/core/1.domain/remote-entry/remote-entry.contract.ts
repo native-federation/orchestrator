@@ -9,7 +9,7 @@ import type {
 
 type RawRemoteEntry = WireFederationInfo;
 
-// next.2 types admit flat records and any $version; past normalizeRemoteEntry's gate an entry is v5.
+// next.3 types admit flat records and any $version; past normalizeRemoteEntry's gate an entry is v5.
 type FederationInfo = Omit<WireFederationInfo, '$version' | 'shared'> & {
   $version: 'v5';
   shared: DenseSharedInfo[];
