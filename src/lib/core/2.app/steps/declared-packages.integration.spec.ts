@@ -353,7 +353,8 @@ describe('dense records that share a specifier', () => {
   it('keeps a host that a merge places at two tags out of the serving candidates too', async () => {
     // The shell keys `t` and `t/sort` apart at two versions and mfe's one record merges them: the host ships the
     // package at 2.0.0 and 1.0.0. As a candidate it shared one tag and left its `t/sort` at the other mapped
-    // nowhere; excluded, it runs the package from its own build and mfe serves it.
+    // nowhere; excluded, it runs the package from its own build. The host held the only root share row, so no
+    // build serves the package and mfe runs its own too.
     // The portfolio's tag-based oracle reads the shell's own two tags as a split; `pages` still asserts no tear.
     const { init } = await pages(
       [
@@ -363,7 +364,23 @@ describe('dense records that share a specifier', () => {
       { assertNoTear: false }
     );
 
+    expect(init.imports).toEqual({});
     expect(scopeOf(init, 'shell')).toEqual({ [T]: at('shell', T), [SORT]: at('shell', SORT) });
+    expect(scopeOf(init, 'mfe')).toEqual({ [T]: at('mfe', T), [SORT]: at('mfe', SORT) });
+  });
+
+  it('lets a build at two tags follow a serving build that is not the host', async () => {
+    // As the follow case above, without a host: other's one record merges mfe's `t` and `t/sort`, and other
+    // serves the package; mfe's loose copies follow it.
+    const { init, load } = await pages([
+      entry('other', lib(T, { with: [SORT] })),
+      entry('mfe', lib(T), lib(SORT, { version: '2.0.0' })),
+    ]);
+
+    expect(init.imports).toMatchObject({ [T]: at('other', T), [SORT]: at('other', SORT) });
+    expect(scopeOf(init, 'mfe')).toEqual({});
+    expect(load.actions[T]!.action).toBe('skip');
+    expect(load.actions[SORT]!.action).toBe('skip');
   });
 
   it('keeps a build that a merge places at two tags out of the serving candidates', async () => {
