@@ -10,20 +10,28 @@ import {
 } from './membership';
 
 // buildPools reads only the external name and each remote's name + pool label — one skip version suffices.
-const ext = (remotes: { remote: string; pool?: string }[]): SharedExternal => ({
+// A copy lists the external's own name unless `entries` says otherwise: a record that lists an entrypoint
+// another record is named by joins the two into one package.
+type Copy = { remote: string; pool?: string; entries?: string[] };
+const ext = (name: string, remotes: Copy[]): SharedExternal => ({
   dirty: false,
   versions: [
     {
       tag: '1.0.0',
       host: false,
       action: 'skip',
-      remotes: remotes.map(r => mockVersionRemote(r.remote, 'x', { pool: r.pool })),
+      remotes: remotes.map(r =>
+        mockVersionRemote(r.remote, name, {
+          pool: r.pool,
+          ...(r.entries && { entries: Object.fromEntries(r.entries.map(e => [e, `${e}.js`])) }),
+        })
+      ),
     },
   ],
 });
 
-const scope = (entries: Record<string, { remote: string; pool?: string }[]>): shareScope =>
-  Object.fromEntries(Object.entries(entries).map(([name, rs]) => [name, ext(rs)]));
+const scope = (entries: Record<string, Copy[]>): shareScope =>
+  Object.fromEntries(Object.entries(entries).map(([name, rs]) => [name, ext(name, rs)]));
 
 const shape = (pools: Map<PoolName, PoolMember[]>): [PoolName, string[]][] =>
   [...pools.entries()].map(([name, members]) => [name, members.map(m => m.name)]);
@@ -129,13 +137,15 @@ describe('buildPools', () => {
   });
 
   describe('secondary entrypoints follow their package', () => {
-    // A flat build that labels only the package would otherwise leave its entrypoints out of pooling —
-    // measured as a torn @ng/core.
+    // A build that declares an entrypoint apart, unlabelled, would otherwise leave it out of the pool of the
+    // package another build ships it in — measured as a torn @ng/core.
     it('pulls an unlabelled entrypoint into its labelled package’s pool', () => {
       const { pools } = buildPools(
         scope({
-          '@ng/core': [{ remote: 'mfe1', pool: 'ng' }],
-          '@ng/core/primitives/di': [{ remote: 'mfe1' }],
+          '@ng/core': [
+            { remote: 'mfe1', pool: 'ng', entries: ['@ng/core', '@ng/core/primitives/di'] },
+          ],
+          '@ng/core/primitives/di': [{ remote: 'mfe2' }],
           '@design/ui': [{ remote: 'mfe1', pool: 'ng' }],
         })
       );
@@ -146,24 +156,28 @@ describe('buildPools', () => {
     // that tears when one remote's `@ng/forms` is served beside another's `@ng/forms/signals`.
     it('pools an entrypoint with its package across remotes, unscoped names included', () => {
       const { pools } = buildPools(
-        scope({ rxjs: [{ remote: 'mfe1' }], 'rxjs/operators': [{ remote: 'mfe2', pool: 'rx' }] })
+        scope({
+          rxjs: [{ remote: 'mfe1', entries: ['rxjs', 'rxjs/operators'] }],
+          'rxjs/operators': [{ remote: 'mfe2', pool: 'rx' }],
+        })
       );
       expect(shape(pools)).toEqual([['rx', ['rxjs', 'rxjs/operators']]]);
     });
 
-    // A package can ship entrypoints only (`@m/material/table`, no root external): its entrypoints still join
-    // through the package, or a labelled one would pool while its unlabelled sibling stays out, and the two
-    // externals of one package would get two serving builds.
+    // A package can ship entrypoints only (`@m/material` lists no root): its entrypoints still join through
+    // the package, or a labelled one would pool while its unlabelled sibling stays out, and the two externals of
+    // one package would get two serving builds.
     it('pools the entrypoints of a package that has no root external', () => {
       const { pools } = buildPools(
         scope({
           '@m/material/table': [{ remote: 'w', pool: 'ng' }],
           '@ng/forms': [{ remote: 'w', pool: 'ng' }],
           '@m/material/button': [{ remote: 'x' }],
+          '@m/material': [{ remote: 'y', entries: ['@m/material/table', '@m/material/button'] }],
         })
       );
       expect(shape(pools)).toEqual([
-        ['ng', ['@m/material/button', '@m/material/table', '@ng/forms']],
+        ['ng', ['@m/material', '@m/material/button', '@m/material/table', '@ng/forms']],
       ]);
     });
 
@@ -226,10 +240,10 @@ describe('buildPools', () => {
     const input = scope({
       '@ng/forms': [{ remote: 'b', pool: ' ng' }],
       '@ng/core': [
-        { remote: 'a', pool: 'ng' },
+        { remote: 'a', pool: 'ng', entries: ['@ng/core', '@ng/core/testing'] },
         { remote: 'b', pool: 'ui' },
       ],
-      '@ng/core/testing': [{ remote: 'a' }],
+      '@ng/core/testing': [{ remote: 'c' }],
       lonely: [{ remote: 'a', pool: 'typo' }],
       plain: [{ remote: 'a' }],
     });
@@ -258,7 +272,7 @@ describe('pooledPackagesWith', () => {
         tag: '9.0.0',
         host: false,
         action: 'scope',
-        remotes: [mockVersionRemote('loader', 'x', { pool })],
+        remotes: [mockVersionRemote('loader', name, { pool })],
       });
     }
     return out;
@@ -284,8 +298,8 @@ describe('pooledPackagesWith', () => {
       copies: [{ name: 'p', pool: 'fw' }],
       pooled: ['p', 'q'],
     },
-    'an unlabelled flat secondary turns a lone label of its package into a pool': {
-      record: scope({ p: [{ remote: 'a', pool: 'fw' }] }),
+    'an unlabelled declared secondary turns a lone label of its package into a pool': {
+      record: scope({ p: [{ remote: 'a', pool: 'fw', entries: ['p', 'p/y'] }] }),
       copies: [{ name: 'p/y' }],
       pooled: ['p'],
     },
@@ -295,7 +309,7 @@ describe('pooledPackagesWith', () => {
       pooled: ['q', 'r'],
     },
     'pool results without a label pool nothing': {
-      record: { p: { ...ext([{ remote: 'a' }]), poolName: 'fw', poolWinner: 'a' } },
+      record: { p: { ...ext('p', [{ remote: 'a' }]), poolName: 'fw', poolWinner: 'a' } },
       copies: [{ name: 'p' }],
       pooled: [],
     },
@@ -315,7 +329,9 @@ describe('pooledPackagesWith', () => {
       pooled: ['p', 'q'],
     },
     'a rootless package pools through its owner': {
-      record: scope({ '@x/a/s1': [{ remote: 'a', pool: 'fw' }] }),
+      record: scope({
+        '@x/a': [{ remote: 'a', pool: 'fw', entries: ['@x/a/s1', '@x/a/s2'] }],
+      }),
       copies: [{ name: '@x/a/s2' }],
       pooled: ['@x/a'],
     },
@@ -339,7 +355,7 @@ describe('pooledPackagesWith', () => {
     });
 });
 
-describe('a dense library deeper than its npm name', () => {
+describe('a declared library deeper than its npm name', () => {
   // Declared libraries under one npm name: the label on `@s/c/t` pools it with `@s/fw`, not `@s/c/u`.
   const library = (name: string, pool?: string): SharedExternal => ({
     dirty: false,
@@ -348,7 +364,7 @@ describe('a dense library deeper than its npm name', () => {
         tag: '1.0.0',
         host: false,
         action: 'share',
-        remotes: [{ ...mockVersionRemote('a', name, { pool }), dense: true }],
+        remotes: [mockVersionRemote('a', name, { pool })],
       },
     ],
   });

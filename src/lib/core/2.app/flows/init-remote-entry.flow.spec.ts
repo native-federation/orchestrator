@@ -1,7 +1,6 @@
 import { createInitRemoteEntryFlow } from './init-remote-entry.flow';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createFederationResult } from 'lib/core/5.di/federation-result.factory';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
 import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
@@ -47,15 +46,30 @@ const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = 
     ...o,
   }) as unknown as RemoteEntry;
 
+// Owner chunks on the exposed module, so a refused load has chunks to leave behind.
+const withChunks = (chunk: string): Partial<RemoteEntry> => ({
+  exposes: [
+    {
+      key: './Cmp',
+      outFileName: 'cmp.js',
+      chunks: { [`@flow-chunk/${chunk}`]: { file: `${chunk}.js`, initial: true } },
+    },
+  ],
+});
+
 // r1 accepts the shared 'a' but refuses 'b': '^2.0.0' with strictVersion cannot take the shared 1.0.0.
 const refused = () =>
-  entry('r1', [shared('a', '1.0.0', '^1.0.0'), shared('b', '2.0.0', '^2.0.0')], {
-    chunks: { 'browser-shared': ['chunk-r1.js'] },
-  });
+  entry(
+    'r1',
+    [shared('a', '1.0.0', '^1.0.0'), shared('b', '2.0.0', '^2.0.0')],
+    withChunks('chunk-r1')
+  );
 const corrected = () =>
-  entry('r1', [shared('a', '1.0.0', '^1.0.0'), shared('b', '1.0.0', '^1.0.0')], {
-    chunks: { 'browser-shared': ['chunk-r1.js'] },
-  });
+  entry(
+    'r1',
+    [shared('a', '1.0.0', '^1.0.0'), shared('b', '1.0.0', '^1.0.0')],
+    withChunks('chunk-r1')
+  );
 
 // Every refusal sits on the last external, after one that joins a shared version, one that adds a new
 // external and a scoped one, so each kind of write has had its chance to land.
@@ -68,7 +82,7 @@ const refusedOn = (last: DenseSharedInfo) => () =>
       shared('e', '1.0.0', '^1.0.0', { singleton: false }),
       last,
     ],
-    { chunks: { 'browser-shared': ['chunk-r1.js'] } }
+    withChunks('chunk-r1')
   );
 
 describe('init-remote-entry flow: a failed load', () => {
@@ -94,7 +108,6 @@ describe('init-remote-entry flow: a failed load', () => {
       remoteInfoRepo: createRemoteInfoRepository(storage),
       scopedExternalsRepo: createScopedExternalsRepository(storage),
       sharedExternalsRepo: createSharedExternalsRepository(storage),
-      sharedChunksRepo: createChunkRepository(storage),
       versionCheck: createVersionCheck(),
     };
     served = {};
@@ -113,7 +126,7 @@ describe('init-remote-entry flow: a failed load', () => {
             shared('b', '1.0.0', '^1.0.0'),
             shared('c', '1.0.0', '^1.0.0'),
           ],
-          { chunks: { 'browser-shared': ['chunk-r0.js'] } }
+          withChunks('chunk-r0')
         ),
       ])
       .then(drivers.poolSharedExternals)
@@ -127,7 +140,6 @@ describe('init-remote-entry flow: a failed load', () => {
       shared: adapters.sharedExternalsRepo.getFromScope(undefined),
       remotes: adapters.remoteInfoRepo.getAll(),
       scoped: adapters.scopedExternalsRepo.getAll(),
-      chunks: ['r0', 'r1'].map(r => adapters.sharedChunksRepo.tryGet(r, 'browser-shared').get()),
     });
   const stored = () => structuredClone(storageRef);
 
@@ -344,7 +356,6 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
       remoteInfoRepo: createRemoteInfoRepository(storage),
       scopedExternalsRepo: createScopedExternalsRepository(storage),
       sharedExternalsRepo: createSharedExternalsRepository(storage),
-      sharedChunksRepo: createChunkRepository(storage),
       versionCheck: createVersionCheck(),
     };
     served = {};

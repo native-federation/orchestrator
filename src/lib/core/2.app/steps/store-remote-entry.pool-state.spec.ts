@@ -37,6 +37,7 @@ describe('store-remote-entry: pool results on write', () => {
 
   const entry = (name: keyof typeof SCOPE): RemoteEntry =>
     ({
+      $version: 'v5',
       name,
       url: `${SCOPE[name]}remoteEntry.json`,
       exposes: [],

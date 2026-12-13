@@ -32,7 +32,7 @@ export type CoherenceInput = {
   /** The no-tear check's only exemption: a host cannot be repointed onto another build. */
   hosts?: RemoteName[];
   /** Whether a copy's files import its build's internal chunks; none do when left out. */
-  isChunked?: (remote: RemoteName, bundle: string | undefined) => boolean;
+  isChunked?: (remote: RemoteName, specifier: Specifier) => boolean;
   /** The package each specifier runs in across the whole share scope (`packageOfInScope`), not just the pool. */
   packageOf: PackageOf;
 };
@@ -41,11 +41,7 @@ export const packageOfInScope = (record: shareScope): PackageOf =>
   packageOfAsShipped(
     Object.entries(record).flatMap(([packageName, external]) =>
       external.versions.flatMap(version =>
-        version.remotes.map(meta => ({
-          packageName,
-          dense: meta.dense,
-          specifiers: Object.keys(meta.entries),
-        }))
+        version.remotes.map(meta => ({ packageName, specifiers: Object.keys(meta.entries) }))
       )
     )
   );
@@ -289,10 +285,13 @@ function indexFiles({ members, scopeUrls, isChunked = () => false }: CoherenceIn
         if (scopeUrl === undefined) continue;
         let own = ships.get(meta.name);
         if (!own) ships.set(meta.name, (own = new Set()));
-        const chunked = isChunked(meta.name, meta.bundle);
         for (const [specifier, file] of Object.entries(meta.entries)) {
           own.add(specifier);
-          files.set(_path.join(scopeUrl, file), { owner: meta.name, tag: version.tag, chunked });
+          files.set(_path.join(scopeUrl, file), {
+            owner: meta.name,
+            tag: version.tag,
+            chunked: isChunked(meta.name, specifier),
+          });
         }
       }
   return { ships, files };

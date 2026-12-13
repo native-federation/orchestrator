@@ -7,6 +7,8 @@ import { Optional } from 'lib/utils/optional';
 import { RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
+import { mockFederationInfo_MFE2 } from 'lib/testing/domain/remote-entry/federation-info.mock';
+import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import {
   mockScopeUrl_HOST,
   mockScopeUrl_MFE1,
@@ -17,6 +19,15 @@ import {
   mockRemoteEntry_MFE1,
   mockRemoteEntry_MFE2,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
+
+const thrown = (fn: () => unknown): unknown => {
+  try {
+    fn();
+  } catch (e) {
+    return e;
+  }
+  throw new Error('expected a throw');
+};
 
 describe('createGetRemoteEntries', () => {
   let getRemoteEntries: ForGettingRemoteEntries;
@@ -303,7 +314,6 @@ describe('createGetRemoteEntries', () => {
       expect(vi.mocked(adapters.scopedExternalsRepo.remove).mock.calls.map(([n]) => n)).toEqual(
         names
       );
-      expect(vi.mocked(adapters.sharedChunksRepo.remove).mock.calls.map(([n]) => n)).toEqual(names);
       if (names.length === 0)
         expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
       else
@@ -385,7 +395,6 @@ describe('createGetRemoteEntries', () => {
       expect(adapters.remoteInfoRepo.commit).not.toHaveBeenCalled();
       expect(adapters.scopedExternalsRepo.commit).not.toHaveBeenCalled();
       expect(adapters.sharedExternalsRepo.commit).not.toHaveBeenCalled();
-      expect(adapters.sharedChunksRepo.commit).not.toHaveBeenCalled();
     });
   });
 
@@ -435,6 +444,44 @@ describe('createGetRemoteEntries', () => {
         "Could not fetch remote 'team/mfe1'.",
         expect.any(NFError)
       );
+    });
+
+    // An old remote with no converter set: the provider's gate throws and the existing policy applies.
+    describe('an unconverted old remote', () => {
+      const { $version: _, ...v4 } = mockFederationInfo_MFE2();
+      const legacy = v4 as { $version?: string };
+      const gateError = () =>
+        thrown(() =>
+          normalizeRemoteEntry(legacy, `${mockScopeUrl_MFE2()}remoteEntry.json`, config)
+        );
+
+      beforeEach(() => {
+        adapters.remoteEntryProvider.provide = vi.fn(async (url: string) =>
+          url.startsWith(mockScopeUrl_MFE1())
+            ? mockRemoteEntry_MFE1()
+            : normalizeRemoteEntry(legacy, url, config)
+        );
+      });
+
+      it('is skipped with the fetch warning when strictRemoteEntry is false', async () => {
+        config.strict.strictRemoteEntry = false;
+
+        await expect(getRemoteEntries(mockManifest())).resolves.toEqual([mockRemoteEntry_MFE1()]);
+
+        expect(config.log.warn).toHaveBeenCalledWith(
+          1,
+          "Could not fetch remote 'team/mfe2'. skipping init.",
+          gateError()
+        );
+      });
+
+      it('throws when strictRemoteEntry is true', async () => {
+        config.strict.strictRemoteEntry = true;
+
+        await expect(getRemoteEntries(mockManifest())).rejects.toEqual(
+          new NFError("Could not fetch remote 'team/mfe2'", gateError() as NFError)
+        );
+      });
     });
 
     it('should throw error when manifest provider fails', async () => {

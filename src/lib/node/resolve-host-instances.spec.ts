@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { DenseSharedInfo, FederationInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
 import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for-providing-remote-entries.port';
 import { resolveHostInstances } from './resolve-host-instances';
@@ -195,27 +195,28 @@ describe('resolveHostInstances', () => {
 
     await resolveHostInstances({ load }, deps);
 
-    expect(load.mock.calls.map(([s]) => s)).toEqual(['@angular/core', '@angular/core/rxjs-interop']);
+    expect(load.mock.calls.map(([s]) => s)).toEqual([
+      '@angular/core',
+      '@angular/core/rxjs-interop',
+    ]);
   });
-  it('bridges a flat singleton record by its own specifier once it is normalized', async () => {
-    const { shared: records } = normalizeRemoteEntry(
-      {
-        name: 'host',
-        exposes: [],
-        shared: [
-          {
-            packageName: 'rxjs',
-            outFileName: 'rxjs.js',
-            singleton: true,
-            strictVersion: false,
-            requiredVersion: '^7.0.0',
-            version: '7.8.0',
-          },
-        ],
-      },
-      './remoteEntry.json',
-      mockConfig()
-    );
+  it('bridges a singleton record by its own specifier once it is normalized', async () => {
+    const raw: FederationInfo = {
+      $version: 'v5',
+      name: 'host',
+      exposes: [],
+      shared: [
+        {
+          packageName: 'rxjs',
+          entries: { rxjs: 'rxjs.js' },
+          singleton: true,
+          strictVersion: false,
+          requiredVersion: '^7.0.0',
+          version: '7.8.0',
+        },
+      ],
+    };
+    const { shared: records } = normalizeRemoteEntry(raw, './remoteEntry.json', mockConfig());
     const { deps } = makeDeps(records);
     const load = vi.fn(async (s: string) => ({ name: s }));
 

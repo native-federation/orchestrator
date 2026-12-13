@@ -36,13 +36,13 @@ describe('pooling properties: twin loads (generated portfolios)', { timeout: TIM
     [112, undefined],
     [113, 'team'],
   ] as const)
-    it(`twin with flat and dense builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
+    it(`twin with declared and undeclared builds in one pool, ${shareScope ?? 'global'} share scope`, () =>
       run(
         offset,
         twinArbitrary({
           maxRemotes: 12,
           labelNoise: true,
-          flat: true,
+          dense: true,
           ...(shareScope && { shareScope }),
         }),
         50,
@@ -52,7 +52,7 @@ describe('pooling properties: twin loads (generated portfolios)', { timeout: TIM
 
 describe('pooling properties: twin counterexamples', () => {
   const remote = (
-    flat: boolean,
+    dense: boolean,
     pool: {
       major: number;
       minor: number;
@@ -61,7 +61,7 @@ describe('pooling properties: twin counterexamples', () => {
       range: string;
     },
     extraRange: 'caret' | 'tilde' = 'tilde'
-  ) => ({ pools: [pool], strictVersion: false, extra: null, extraRange, relabel: null, flat });
+  ) => ({ pools: [pool], strictVersion: false, extra: null, extraRange, relabel: null, dense });
 
   // Reduced from 'subpool' reds at seeds 1–4. r0 and r1 ship @p0/m0/sub at 17.0.1 under ^17
   // ranges; the host r2 publishes 18.0.1 for the whole pool. Init keeps r0's build as a subpool for r0 and r1
@@ -83,12 +83,12 @@ describe('pooling properties: twin counterexamples', () => {
     expect((await twinGate(spec, 0)).reds).toEqual([]);
   });
 
-  // r0 is a flat 18.0.0 build (@p0/m1 and @p0/m1/sub each a package of its own);
-  // r1 a dense 18.2.0 build shipping only @p0/m1/sub under ^18. At init r1 skips onto the map, which serves
+  // r0 is an 18.0.0 build declaring @p0/m1 and @p0/m1/sub each a package of its own;
+  // r1 an undeclared 18.2.0 build shipping only @p0/m1/sub under ^18. At init r1 skips onto the map, which serves
   // @p0/m1/sub from r0, although the shared @p0/m1 18.2.0 lacks /sub. A clone of r1 loaded at runtime is
   // served by the map as r1 is.
-  const m1 = (flat: boolean, minor: number, members: (string | null)[]) =>
-    remote(flat, { major: 1, minor, patch: 0, members, range: 'major' }, 'caret');
+  const m1 = (dense: boolean, minor: number, members: (string | null)[]) =>
+    remote(dense, { major: 1, minor, patch: 0, members, range: 'major' }, 'caret');
   const sfGlobal = {
     poolSizes: [3],
     strict: false,

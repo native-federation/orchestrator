@@ -3,6 +3,7 @@ import { sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 /**
  * Runs in the page. Nothing here substitutes for a part of the library: the import map is applied by
@@ -12,11 +13,6 @@ import type { NativeFederationResult } from 'lib/core/init-federation.contract';
  */
 
 export type BootOptions = {
-  /**
-   * `feature.convertFlatSharedInfo`: regroup a flat `shared` array back into one external per package
-   * (`densifyExternals`) instead of leaving one external per entrypoint. No effect on a dense entry.
-   */
-  flatSharedInfo?: boolean;
   namespace?: string;
   /** Serve this URL as the host remote entry (`hostRemoteEntry`). */
   host?: string;
@@ -25,6 +21,8 @@ export type BootOptions = {
   /** Route the import map through es-module-shims in shim mode instead of a native import map. */
   shim?: boolean;
   manifestUrl?: string;
+  /** Convert remotes built with Native Federation 4 (`convertLegacyRemoteEntryFn`). */
+  v4?: boolean;
 };
 
 export type Session = {
@@ -54,13 +52,11 @@ const options = (o: BootOptions) => ({
     error: (_step: number, msg: string) => session.errors.push(msg),
   },
   logLevel: 'debug' as const,
-  feature: {
-    convertFlatSharedInfo: o.flatSharedInfo ?? false,
-  },
   ...(o.shim ? useShimImportMap({ shimMode: true }) : {}),
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
   ...(o.host ? { hostRemoteEntry: o.host } : {}),
+  ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 
 const api = {
@@ -95,6 +91,15 @@ const api = {
       exposedModule
     );
     return { remote: module.remote, seen: module.seen };
+  },
+
+  /** Load a remote's exposed module and run its `lazy()`, which imports its lazy chunks by map key. */
+  lazy: async (remoteName: string, exposedModule: string) => {
+    const module = await app!.loadRemoteModule<{ lazy: () => Promise<string[]> }>(
+      remoteName,
+      exposedModule
+    );
+    return module.lazy();
   },
 
   /**

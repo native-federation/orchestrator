@@ -300,7 +300,7 @@ test.describe('the flag: what it does not change', () => {
     // rule exists to prevent, so closing it here is the rule working, not the argument weakening.
     //
     // What partial labelling still leaves is the gap below: the shared set straddles two majors, with
-    // four members published on the previous line beside the rest on the current one. Any consumer that
+    // three packages published on the previous line beside the rest on the current one. Any consumer that
     // binds a 21 member against a 22 one gets a mixed runtime, which is what scope labelling closes.
     await nf.init(CAPTURED_SEVEN.map(fixture), { pooling: false, namespace: 'partial' });
 
@@ -312,7 +312,6 @@ test.describe('the flag: what it does not change', () => {
     );
     expect(Object.keys(partialTags).filter(name => partialTags[name]!.startsWith('21.'))).toEqual([
       '@angular/animations',
-      '@angular/animations/browser',
       '@angular/compiler',
       '@angular/platform-browser-dynamic',
     ]);
@@ -330,7 +329,7 @@ test.describe('the flag: what it does not change', () => {
     // for one of them — host code, or a remote that does not declare the whole family — gets the mix.
     // The reachable version of that crash is the fourth test in the block above.
     //
-    // With scope labelling on, the same portfolio publishes one major: the four 21-line members leave the
+    // With scope labelling on, the same portfolio publishes one major: the three 21-line packages leave the
     // shared set with the islanded remote that solely provided them, rather than staying shareable
     // beside a 22 family.
     await nf.init(CAPTURED_SEVEN.map(fixture), { namespace: 'auto' });

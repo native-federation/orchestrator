@@ -61,7 +61,6 @@ describe('createProcessDynamicRemoteEntry', () => {
 
       expect(adapters.remoteInfoRepo.remove).not.toHaveBeenCalled();
       expect(adapters.scopedExternalsRepo.remove).not.toHaveBeenCalled();
-      expect(adapters.sharedChunksRepo.remove).not.toHaveBeenCalled();
       expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
     });
 
@@ -76,7 +75,6 @@ describe('createProcessDynamicRemoteEntry', () => {
 
       expect(adapters.remoteInfoRepo.remove).not.toHaveBeenCalled();
       expect(adapters.scopedExternalsRepo.remove).not.toHaveBeenCalled();
-      expect(adapters.sharedChunksRepo.remove).not.toHaveBeenCalled();
       expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
     });
 
@@ -90,7 +88,6 @@ describe('createProcessDynamicRemoteEntry', () => {
 
       expect(adapters.remoteInfoRepo.remove).not.toHaveBeenCalled();
       expect(adapters.scopedExternalsRepo.remove).not.toHaveBeenCalled();
-      expect(adapters.sharedChunksRepo.remove).not.toHaveBeenCalled();
       expect(adapters.sharedExternalsRepo.removeFromAllScopes).not.toHaveBeenCalled();
     });
   });

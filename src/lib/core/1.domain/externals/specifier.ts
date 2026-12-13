@@ -36,14 +36,13 @@ export function packageOfIn(
   const { find, union } = unionFind();
   const shortest = new Map<ExternalName, ExternalName>();
   for (const [name, copy] of copiesIn(scope, loading)) {
-    const anchor = anchorOf(name, copy);
     for (const specifier in copy.entries) {
       const best = shorter(
-        shortest.get(find(anchor)) ?? anchor,
+        shortest.get(find(name)) ?? name,
         shortest.get(find(specifier)) ?? specifier
       );
-      union(anchor, specifier);
-      shortest.set(find(anchor), best);
+      union(name, specifier);
+      shortest.set(find(name), best);
     }
   }
   // An unlisted specifier joins whatever its npm name joined.
@@ -57,19 +56,15 @@ const shorter = (a: ExternalName, b: ExternalName): ExternalName =>
   b.length < a.length || (b.length === a.length && compareStrings(b, a) < 0) ? b : a;
 
 function declaresLibrary(scope: DeepReadonly<shareScope>, loading: readonly StoredCopy[]): boolean {
-  const isLibrary = (name: ExternalName, copies: readonly DeepReadonly<SharedVersionMeta>[]) =>
-    npmPackageOf(name) !== name && copies.some(copy => copy.dense);
+  const isLibrary = (name: ExternalName) => npmPackageOf(name) !== name;
   return (
-    loading.some(([name, copy]) => isLibrary(name, [copy])) ||
-    Object.entries(scope).some(([name, external]) =>
-      external.versions.some(version => isLibrary(name, version.remotes))
+    loading.some(([name]) => isLibrary(name)) ||
+    Object.entries(scope).some(
+      ([name, external]) =>
+        isLibrary(name) && external.versions.some(version => version.remotes.length > 0)
     )
   );
 }
-
-// A flat copy declares no package, so it is at least its npm package.
-const anchorOf = (name: ExternalName, copy: DeepReadonly<SharedVersionMeta>): ExternalName =>
-  copy.dense ? name : npmPackageOf(name);
 
 function* copiesIn(
   scope: DeepReadonly<shareScope>,

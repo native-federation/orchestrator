@@ -10,12 +10,11 @@ describe('eagerPreloadUrls', () => {
   const copy = (
     scopeUrl: string,
     entryFiles: string[],
-    chunkFiles?: string[],
-    bundleName = 'lib'
+    chunkFiles: string[]
   ): PreloadCandidate => ({
     scopeUrl,
     entryFiles,
-    ...(chunkFiles && { bundle: { name: bundleName, chunkFiles } }),
+    chunkFiles,
   });
 
   it('includes a served copy with its chunks, from imports and scopes', () => {
@@ -46,30 +45,16 @@ describe('eagerPreloadUrls', () => {
     expect(eagerPreloadUrls(map, [lib, lib])).toEqual(['http://r1/lib.js', 'http://r1/chunk-L.js']);
   });
 
-  // `every` holds for no entries at all; such a copy must not bring its bundle's chunks on its own.
+  // `every` holds for no entries at all; such a copy must not bring its chunks on its own.
   it('skips a copy without entries', () => {
     expect(eagerPreloadUrls(map, [copy('http://r1/', [], ['chunk-L.js'])])).toEqual([]);
   });
 
-  // Flat chunking (no denseChunking) stores no chunk list per bundle: docs/config.md says only entries then.
-  it('preloads only the entries of a copy whose bundle has no chunk list', () => {
+  // `initialChunkFiles` passes only `initial` rows, so a copy whose chunks are all lazy brings none.
+  it('preloads only the entries of a copy with no initial chunk rows', () => {
     expect(eagerPreloadUrls(map, [copy('http://r1/', ['lib.js'], [])])).toEqual([
       'http://r1/lib.js',
     ]);
-  });
-
-  // Two served copies of one remote built in one bundle: the bundle's chunks are listed once, after the first.
-  it("adds a shared bundle's chunks once, for the first served copy", () => {
-    const both = {
-      imports: { a: 'http://r1/a.js', b: 'http://r1/b.js' },
-    };
-
-    expect(
-      eagerPreloadUrls(both, [
-        copy('http://r1/', ['a.js'], ['chunk-1.js', 'chunk-2.js'], 'shared'),
-        copy('http://r1/', ['b.js'], ['chunk-1.js', 'chunk-2.js'], 'shared'),
-      ])
-    ).toEqual(['http://r1/a.js', 'http://r1/chunk-1.js', 'http://r1/chunk-2.js', 'http://r1/b.js']);
   });
 
   // The common case, nobody opted in: the map is never read, so its URL set is never built.

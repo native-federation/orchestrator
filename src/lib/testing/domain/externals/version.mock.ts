@@ -26,7 +26,7 @@ export const mockVersionRemote = (
   requiredVersion: options.requiredVersion || '~2.1.0',
   strictVersion: options.strictVersion ?? true,
   cached: options.cached ?? false,
-  bundle: options.bundle,
+  ...(options.chunks ? { chunks: options.chunks } : {}),
   pool: options.pool,
   servedBy: options.servedBy,
   entries: options.entries ?? { [external]: options.file ?? `${external}.js` },
@@ -34,8 +34,7 @@ export const mockVersionRemote = (
 
 type mockSharedVersionOptions = {
   remotes:
-    | string[]
-    | Record<string, Partial<SharedVersionMeta> & { host?: boolean; file?: string }>;
+    string[] | Record<string, Partial<SharedVersionMeta> & { host?: boolean; file?: string }>;
   host?: boolean;
   action?: SharedVersionAction;
 };

@@ -19,7 +19,6 @@ const STORAGE_KEYS = {
   remotes: 'remotes',
   sharedExternals: 'shared-externals',
   scopedExternals: 'scoped-externals',
-  sharedChunks: 'shared-chunks',
   cacheState: 'cache-state',
 } as const;
 

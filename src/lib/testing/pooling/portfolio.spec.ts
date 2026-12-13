@@ -1,5 +1,6 @@
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
-import { portfolio } from './portfolio';
+import { portfolio, publishesChunks } from './portfolio';
+import { CHUNK_PREFIX } from './generate-portfolio';
 
 /**
  * The harness itself: its oracle must be armed in every mode, or a fixture passes while tearing a remote.
@@ -46,5 +47,24 @@ describe('portfolio harness', () => {
     p.adapters.sharedExternalsRepo.addOrUpdate('@fw/router', router, undefined);
 
     await expect(p.runInit()).rejects.toThrow(/__GLOBAL__\|fw/);
+  });
+
+  // The no-tear oracle's `isChunked`: an owner's chunks are its own record's, while a chunk pseudo-external is
+  // imported by every file of its build.
+  it('reads chunked specifiers off the published entry', () => {
+    const chunked = {
+      ...shared('@fw/core', '1.0.0'),
+      chunks: { [`${CHUNK_PREFIX}/core-main`]: { file: 'chunk-C1.js', initial: true as const } },
+    };
+    const owned = entry('a', chunked, shared('@fw/router', '1.0.0'));
+    const flat = entry('b', shared('@fw/router', '1.0.0'), {
+      ...shared(`${CHUNK_PREFIX}/chunk-x`, '1.0.0'),
+      entries: { [`${CHUNK_PREFIX}/chunk-x`]: 'chunk-x.js' },
+    });
+
+    expect(publishesChunks(owned, '@fw/core')).toBe(true);
+    expect(publishesChunks(owned, '@fw/router')).toBe(false);
+    expect(publishesChunks(flat, '@fw/router')).toBe(true);
+    expect(publishesChunks(undefined, '@fw/core')).toBe(false);
   });
 });

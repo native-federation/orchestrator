@@ -24,6 +24,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
 
 ```json
 {
+  "$version": "v5",
   "name": "team/mfe1",
   "exposes": [
     {
@@ -34,7 +35,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
   "shared": [
     {
       "packageName": "dep-a",
-      "outFileName": "dependency-a.js",
+      "entries": { "dep-a": "dependency-a.js" },
       "requiredVersion": "~2.1.0",
       "singleton": false,
       "strictVersion": true,
@@ -42,18 +43,16 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
     },
     {
       "packageName": "dep-b",
-      "outFileName": "dependency-b.js",
+      "entries": { "dep-b": "dependency-b.js" },
       "requiredVersion": "~2.1.0",
       "singleton": true,
       "strictVersion": true,
       "version": "2.1.2",
-      "bundle": "browser-dep-b"
+      "chunks": {
+        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
+      }
     }
-  ],
-  "chunks": {
-    "browser-dep-b": ["chunk-ABCD1234.js"],
-    "mapping-or-exposed": []
-  }
+  ]
 }
 ```
 
@@ -63,7 +62,7 @@ These properties are very important for the orchestrator, here is what they mean
 - **singleton:** Should the orchestrator share this external with other remotes or use it only for this remote?
 - **strictVersion:** Does the remote accept versions of this external that are outside of the accepted range (requiredVersion).
 - **version:** The version of the external.
-- **bundle:** (Optional) name of the internal chunk bundle this external belongs to, resolved via the `chunks` map on the same remoteEntry. See [Shared Chunks](./architecture.md#shared-chunks) for details.
+- **chunks:** (Optional) the internal chunks this external's files import, mapped in the scope of the remote that built them. See [Owner chunks](./architecture.md#owner-chunks) for details.
 
 ## Understanding Import Maps
 
@@ -232,9 +231,7 @@ The resolver treats the whole `entries` map as one shared external: version nego
 package, and every specifier in `entries` follows the winning version's placement — scoped, shareScope,
 global, or the skip/override redirect. When a shared version wins, its serving build's `entries` publish, so
 every secondary entrypoint that build ships resolves to the same build as its primary (see
-[Copies of one version](#copies-of-one-version) for the version's other copies). (Older/flat remote
-builds emit one `SharedInfo` per specifier; set [`feature.convertFlatSharedInfo`](./config.md#modeConfig) to
-group them at runtime.)
+[Copies of one version](#copies-of-one-version) for the version's other copies).
 
 #### The basis of a version
 
@@ -282,9 +279,9 @@ the basis; the strict scope and the claims follow it, the serving build follows 
 
 #### One build per package
 
-A package is its primary external plus any flat secondary externals (`@angular/core/testing` reported as an
-external of its own). The primary is the external named after the package, as long as it ships that root: a
-dense build names the record of secondaries it does not declare by npm name (`@angular/material` listing only
+A package is its primary external plus any externals named by a secondary specifier (`@angular/core/testing`
+declared as a package of its own). The primary is the external named after the package, as long as it ships that
+root: a build names the record of secondaries it does not declare by npm name (`@angular/material` listing only
 `@angular/material/sort`), and such a record is no primary. Per share scope — global and each named shareScope —
 every package is served from **one build**, picked after the shared versions are determined and stored as
 `servingBuild` on every external of the package in that scope. A dynamic load that opens a package the committed
@@ -292,13 +289,14 @@ map does not serve stores the loaded remote as its serving build, as an election
 init](#scope-and-dynamic-init)).
 
 Which specifiers make up a package follows the records the builds publish. A record's name and the specifiers it
-lists are one package, as are a flat entry and its npm name; records that share any of these merge, named by the
-shortest name among them. A specifier no record lists goes where its npm name went. So `@angular/core/testing`
-belongs to `@angular/core`, flat or dense, while a build that declares `.package('@shared/components/table')`
-and `.package('@shared/components/collapse')` (`mappingsFromWorkspace()` in core 4.9+, with `denseExternals`)
-publishes two records, which are two packages. A build that ships them together, flat or dense under
-`@shared/components`, merges both into `@shared/components`. Each build declares for itself, so remotes can
-disagree: an estate that moves to `.package()` one remote at a time runs older builds beside newer ones.
+lists are one package, as are a record named by a secondary specifier and its npm name; records that share any of
+these merge, named by the shortest name among them. A specifier no record lists goes where its npm name went. So
+`@angular/core/testing` belongs to `@angular/core`, declared or listed as an entry, while a build that declares
+`.package('@shared/components/table')` and `.package('@shared/components/collapse')` (`mappingsFromWorkspace()` in
+core 4.9+, with `denseExternals`) publishes two records, which are two packages. A build that ships them together
+under `@shared/components`, as a converted v4 build that declares nothing does, merges both into
+`@shared/components`. Each build declares for itself, so remotes can disagree: an estate that moves to `.package()`
+one remote at a time runs older builds beside newer ones.
 
 Per share scope every copy counts, whichever row or tag it sits in. A runtime load counts its own copies too, so a
 load whose records merge packages never takes them from two builds: it follows the build that serves them all,
@@ -316,22 +314,21 @@ belongs in a mapping.
   entrypoints across the package's externals, then the name that sorts first), and it has no serving build only
   when no such copy is left.
 - An **unpooled** package ranks the copies that publish their own files in its primary's share rows, or in
-  every share row of its externals when the primary has none (a package can ship secondary entrypoints only),
-  leaving out a remote that ships the package at two tags unless it is the host:
+  every share row of its externals when the primary has none (a package can ship secondary entrypoints only):
   1. **host** — the shell's build.
   2. **fewest extra downloads** — one for the build itself unless its copies of the package are all cached,
      plus one for every other remote that would run its own build of the package (a copy in a `scope` row, a
      `strictVersion` copy whose range rejects the tag, or a fallback, key 3) unless that remote's copies are all
      cached.
   3. **fewest fallbacks** — the remotes that ship a specifier of the package outside the candidate's copies at
-     its tag, that would run one external of the package from a `scope` row and another from the map, or that
-     ship the package at two tags; each runs the whole package from its own build (see
+     its tag, or that would run one external of the package from a `scope` row and another from the map; each
+     runs the whole package from its own build (see
      [Entrypoint coverage and tearing](#entrypoint-coverage-and-tearing)).
   4. **primary's basis** — the basis of the primary's share row.
   5. **name** — code-unit order, so the choice never depends on the order remotes register in.
 
 Every specifier the serving build ships is served from it, also when another external of the package lists it:
-with a dense `@angular/core` and a flat `@angular/core/testing` at the same tag, `@angular/core/testing` comes
+with an `@angular/core` record and a declared `@angular/core/testing` at the same tag, `@angular/core/testing` comes
 from the serving build, not from whichever external the record lists first. A share row of an external whose
 name another external already serves at the same tag publishes nothing, and is not reported as a second
 shared version; only a share row at another tag is.
@@ -342,16 +339,11 @@ the serving tag, once the remotes the serving build does not cover have moved to
 [`strict.strictExternalCompatibility`](./config.md#modeConfig), as in
 [Determine Shared Versions](#determine-shared-versions). A pooled package keeps the rows its election placed.
 
-A remote can ship one package at two tags: sharedMappings that carry versions of their own (`@org/shared/ui` 1.0.0
-beside `@org/shared/util` 2.0.0), or npm secondaries that a wildcard export stamps with the range's version beside
-the installed root (`17.1.0` beside `17.1.1`). Its build cannot serve both tags as one, so in an unpooled package
-such a remote is no candidate and never follows another build: it runs the whole package from its own build. When
-that leaves no candidate, nothing serves the package globally and every remote with a copy of it on the map runs
-its own build. The host is the exception whenever it is a candidate (it has a copy in the primary's share rows, or
-the primary has none): it serves every tag it ships, globally, and is never scoped. Its share rows at other tags
-stay shared, and a remote whose specifiers its copies cover follows it. A `strictVersion` copy whose range rejects
-a host file it would take at a tag other than the serving tag runs the package from its own build instead, as a
-runtime load of it does.
+Core 5 writes one record per package, at one tag, and
+[`convertV4RemoteEntry`](./config.md#remotes-built-with-native-federation-4) normalises older entries to that
+shape. A declared-package merge across builds can still place one build at two tags: two packages it declares apart
+that another build's record joins. Such a build, the host included, is no serving candidate: it follows the
+build that serves the package, or runs the package from its own build when none does.
 
 Deciding the serving build is the second election stage, after the version election: `dirty` marks an external
 the version election must take again, and `undecidedScopes` (in the `cache-state` storage key) marks a share scope
@@ -408,8 +400,8 @@ entrypoint without its root (see
 [When the host's build lacks an entrypoint](#when-the-hosts-build-lacks-an-entrypoint)).
 mfe-b above runs both specifiers from its own build: its copies move to `scope` rows at 20.1.0, and mfe-a's build
 keeps serving everyone else. The same holds within one version: a copy of the shared tag that ships an
-entrypoint the serving copy lacks runs its package from its own build too. So does a remote whose flat
-secondary external is scoped, say because its `strictVersion` range rejects that external's tag: it runs the
+entrypoint the serving copy lacks runs its package from its own build too. So does a remote whose external named
+by a secondary specifier is scoped, say because its `strictVersion` range rejects that external's tag: it runs the
 primary from its own build as well, even where the serving build ships both. A shared file of another package can
 still bind the shared copy of a package the remote runs from its own build (see
 [Declare the coupling you actually have](#declare-the-coupling-you-actually-have)).
@@ -417,14 +409,14 @@ still bind the shared copy of a package the remote runs from its own build (see
 The `strict` scope elects no serving build, yet within each tag of a package the same rule holds. The basis of the
 root's `share` row at that tag serves the package, or the basis of the package's first row there when no build
 ships the root at that tag. A remote whose copies declare a specifier that build lacks at that tag runs the package
-from its own build. Each tag is judged alone, so no copy is ever refused here: a strict copy's range is its own tag.
-The basis favours the host and copies a committed map already serves, so a warm page can serve a tag from another
-build than a cold page would; either way each remote runs the package from one build. Unlike a serving build
-elsewhere, the basis is not ranked by how many remotes fall back: where flat copies tie on coverage the name
-decides, so a remote can run its own build that another copy's build would have covered. Row order is what a
-runtime load leaves in place, which keeps the serving build put while the page runs. Nothing elects in the
-`strict` scope: neither determine nor the serving-build step touches it, so every tag keeps its `share` row, also
-after an override evicts a copy.
+from its own build. Each tag is judged alone, so no copy is ever refused here: a strict copy's range is its own
+tag. The basis favours the host and copies a committed map already serves, so a warm page can serve a tag from
+another build than a cold page would; either way each remote runs the package from one build. Unlike a serving
+build elsewhere, the basis is not ranked by how many remotes fall back: where copies of externals named by a
+secondary specifier tie on coverage the name decides, so a remote can run its own build that another copy's build
+would have covered. Row order is what a runtime load leaves in place, which keeps the serving build put while the
+page runs. Nothing elects in the `strict` scope: neither determine nor the serving-build step touches it, so every
+tag keeps its `share` row, also after an override evicts a copy.
 
 **Inside a pool the unit is the family.** Pooling tests coverage **per specifier**, and a remote no build
 covers takes its whole family from its own build (see [How pooling resolves](#how-pooling-resolves)): leaving
@@ -788,7 +780,7 @@ are elected by pooling alone; the per-external resolver leaves them untouched (s
 | **pool** | The externals of one share scope that labels connect, a secondary entrypoint joining its package. Named after the label most of its copies declare and stored as `poolName`. |
 | **family** | A pool's members seen as one unit: the coupled packages (`@framework/*`) that must move together. A remote's family is the members it ships; it **serves its own family** when it runs its own build for all of them. "Pool" names the grouping, "family" what it holds. |
 | **member** | An external in a pool. |
-| **copy** | One remote's entry for one member at one version (a `SharedVersionMeta` in the record). A build that splits a member across bundles has several copies at that version, one per record. |
+| **copy** | One remote's entry for one member at one version (a `SharedVersionMeta` in the record). |
 | **row** | One of an external's `versions` in the record: a tag, an action (`share`, `skip` or `scope`) and the copies that take it. Pooling writes one row per `(tag, action)` (see [How the verdicts land](#how-the-verdicts-land-in-the-record-and-the-map)). |
 | **build** | Everything one remote ships in a pool, as *specifier → tag*. Builds are the election's candidates: each remote ends up on the global map, in a subpool, or on its own build. |
 | **global map** | The pool's specifiers in `imports`; a named shareScope has no `imports` of its own, so there each remote's own scope maps those files. A remote **resolves globally** when it runs those files. Not the global *scope* (`__GLOBAL__`): every pooled scope, named ones included, has its own global map. |
@@ -852,8 +844,8 @@ whatever the version metadata says. Nothing reads tag *distance*: the election r
 cannot carry the promise, since a minor line is a convention each vendor picks.
 
 Pooling runs per share scope, per pool; the `strict` scope is never pooled. Everything it compares is keyed
-by **specifier**, never by external name: a flat build declares `@framework/core/testing` as an external of
-its own where a dense one lists it as an entry of `@framework/core`, so names cannot be compared.
+by **specifier**, never by external name: one build declares `@framework/core/testing` as an external of its
+own where another lists it as an entry of `@framework/core`, so names cannot be compared.
 
 **1. Builds.** Each remote's build is one candidate: a map *specifier → tag* of everything it ships in the
 pool. Two notions are read off it for every other remote R:
@@ -893,12 +885,12 @@ keeps a subpool, and the record pooling rewrites changes that order, so a re-ele
 builds. Rounds repeat while some build serves at least two; earlier rounds never change. A subpool runs its
 build's files through scopes (`servedBy`).
 
-**4. Extension.** A package the winner does not ship at all is published globally when every remote outside
-round 1 that agrees with the coverage, and whose files would resolve globally, ships it at one tag. Under a host,
-a remote that agrees with the coverage but waits in a subpool whose build does not then offers the packages no
-such remote offered, so the subpool it waited in does not keep it off the host's runtime; a contributor's offer
-wins at any tag. Offers of a package at one tag publish one covering copy: the one containing the most of the
-others, then the widest, then the name that sorts first; offers at two tags publish nothing.
+**4. Extension.** A package the winner does not ship at all is published globally when every remote outside round 1
+that agrees with the coverage, and whose files would resolve globally, ships it at one tag. Under a host, a remote
+that agrees with the coverage but waits in a subpool whose build does not then offers the packages no such remote
+offered, so the subpool it waited in does not keep it off the host's runtime; a contributor's offer wins at any
+tag. Offers of a package at one tag publish one covering copy: the one containing the most of the others, then the
+widest, then the name that sorts first; offers of a package from several remotes at two tags publish nothing.
 A build's files resolve globally when it runs every member it ships from the global map: a file's own imports
 resolve in its owner's scope, so a file of a build that serves any member itself binds that build's copy for
 whoever takes it. Every remote the extended global tags now serve moves onto the global map, in a subpool or
@@ -998,8 +990,8 @@ that merely repeats the global mapping is not emitted, and each URL keeps the ha
 the file.
 
 `generate-import-map` publishes each serving build's copy, and the `share` rows of an external without one in
-record order, so flat and dense builds of one specifier cannot race on external order. A `skip` copy publishes
-nothing, nor does a copy carrying a `servedBy`: it runs another build.
+record order, so builds that declare a specifier as a package and builds that list it as an entry cannot race on
+external order. A `skip` copy publishes nothing, nor does a copy carrying a `servedBy`: it runs another build.
 
 Pools are re-elected per **scope**, and every member of a re-elected pool is written back: pooling's election
 plan (`planElection`) re-elects every pool of a scope with any dirty external, so pooling never reads back half
@@ -1020,10 +1012,10 @@ island (`incompatible`) and, under `strictExternalCompatibility`, refused — a 
 while a coverage miss is a statement about what nobody built.
 
 **Label the whole family.** A member left unlabelled pools only if some *other* remote labels it, or as an
-entrypoint of a labelled package, and the failure is quiet: the member is still shared, just no longer
-coordinated with the family. A build that emits flat entries makes this easy to get wrong — `@framework/core`
-and `@framework/core/primitives/di` are two externals, and labelling only the first leaves the second relying
-on the package edge rather than on your label.
+entrypoint of a labelled package, and the failure is quiet: the member is still shared, just no longer coordinated
+with the family. A build that declares its secondary entrypoints as packages makes this easy to get wrong —
+`@framework/core` and `@framework/core/primitives/di` are two externals, and labelling only the first leaves the
+second relying on the package edge rather than on your label.
 
 **A label decides what a remote runs on its own build.** A remote the elected build does not cover runs its
 whole family from its own build: coherent, but on its own runtime, a second framework instance beside the
@@ -1153,9 +1145,9 @@ both the initial pipeline and dynamic init (`initRemoteEntry`). Init skips a sco
 warm init that changes no remote does no pooling work at all; the dynamic pass skips a scope whose record holds
 no `pool` label and no stored pool result.
 
-**A load takes each package whole.** Before pooling, `update-cache` decides each package the loaded remote
-shares — a dense root and its flat secondaries together, per share scope — from what the committed map serves of
-it in that scope, read as the map was generated (the serving build's copy, see
+**A load takes each package whole.** Before pooling, `update-cache` decides each package the loaded remote shares —
+its root's record and any record named by a secondary specifier together, per share scope — from what the committed
+map serves of it in that scope, read as the map was generated (the serving build's copy, see
 [Copies of one version](#copies-of-one-version)):
 
 - **The map serves none of it:** the remote's build opens it (`share`) and becomes its serving build.
@@ -1168,7 +1160,7 @@ it in that scope, read as the map was generated (the serving build's copy, see
 
 A rejecting range warns, and under `strictExternalCompatibility` fails the load, only where a cold init that kept
 the builds the committed map serves would refuse it: the package is in a pool once the load's copies are stored (a
-label that joins no other external forms no pool, as at init; a dense build ships each record as one external), the
+label that joins no other external forms no pool, as at init; a build ships each record as one external), the
 file is at the serving tag of a package the map would otherwise serve the remote wholly from one build, or the file
 is of the copy's own external at the tag that external's own election would keep with the remote in it (a host's
 row, or under `latestSharedExternal` the newest tag), or of the copy's own external where no tag pleases every
@@ -1287,8 +1279,8 @@ flowchart TD
 
 ### Dynamic Init Actions
 
-Each package the loaded remote shares gets one of these actions during dynamic init, taken by every external of
-the package (a dense root and its flat secondaries) in that scope:
+Each package the loaded remote shares gets one of these actions during dynamic init, taken by every external of the
+package (its root's record and any record named by a secondary specifier) in that scope:
 
 | Action    | Description                                                                                                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1791,8 +1783,7 @@ When a remote is marked for override by the orchestrator (`override: true`), the
 ```mermaid
 flowchart TD
     A[Remote marked as override] --> B[Remove from RemoteInfo cache]
-    B --> B2[Remove from SharedChunks cache]
-    B2 --> C[Remove from ScopedExternals cache]
+    B --> C[Remove from ScopedExternals cache]
     C --> D[Remove from SharedExternals cache (all scopes)]
     D --> E[Add new RemoteInfo to cache]
     E --> F[Process new externals normally]
@@ -1802,9 +1793,9 @@ flowchart TD
     G -->|singleton: false| I[Add to ScopedExternals]
 ```
 
-Each of those is a whole-remote removal, never a merge with what the replacement declares — a build that
-stops chunking a bundle omits the key rather than sending an empty list, so a per-bundle replace would
-leave the old chunk files mapped.
+Each of those is a whole-remote removal, never a merge with what the replacement declares. An owner's chunks are
+stored on its copy or module, so they go with it, and the replacement's maps are stored as received: no chunk file
+of the old build stays mapped.
 
 Removing the host's copy also clears `SharedVersion.host`. On a flagged version `remotes[0]` is the host's
 copy, which is both what the import map publishes and what gives the version precedence; leaving the flag

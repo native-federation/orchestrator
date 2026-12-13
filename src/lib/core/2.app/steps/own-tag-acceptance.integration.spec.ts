@@ -115,6 +115,7 @@ describe('a copy accepts its own version (integration)', () => {
   describe('dynamic init', () => {
     const entryB = (names: string[]): RemoteEntry =>
       ({
+        $version: 'v5',
         name: 'team/mfe-b',
         url: 'http://mfe-b/remoteEntry.json',
         exposes: [],

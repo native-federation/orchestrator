@@ -11,16 +11,12 @@ import { createNoopSSE } from './adapters/noop-sse';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
 import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 
 import { createConfigHandlers } from 'lib/core/5.di/config.factory';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
 import { createInitRemoteEntryFlow } from 'lib/core/2.app/flows/init-remote-entry.flow';
 import { INIT_FLOW_FACTORY } from 'lib/core/5.di/init.factory';
-import {
-  createFederationResult,
-  createStateDump,
-} from 'lib/core/5.di/federation-result.factory';
+import { createFederationResult, createStateDump } from 'lib/core/5.di/federation-result.factory';
 import { useNodeImportMap } from './use-node';
 import { resolveHostInstances, type HostInstancesOption } from './resolve-host-instances';
 import { normalizeHostRemoteEntry } from './utils/to-url';
@@ -64,7 +60,6 @@ const buildNodeAdapters = (config: ConfigContract): DrivingContract => ({
   remoteInfoRepo: createRemoteInfoRepository(config),
   scopedExternalsRepo: createScopedExternalsRepository(config),
   sharedExternalsRepo: createSharedExternalsRepository(config),
-  sharedChunksRepo: createChunkRepository(config),
   browser: createBrowser(config),
   sse: createNoopSSE(),
 });

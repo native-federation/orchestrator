@@ -1,7 +1,4 @@
-import {
-  ExposesInfo,
-  DenseSharedInfo,
-} from 'lib/core/1.domain/remote-entry/remote-entry.contract';
+import { ExposesInfo, DenseSharedInfo } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import { mockExposedModuleA, mockExposedModuleB, mockExposedModuleC } from './exposes-info.mock';
 import {
   mockSharedInfoA,
@@ -19,6 +16,7 @@ export const mockFederationInfo = (
   name: string,
   o: { exposes: ExposesInfo[]; shared: DenseSharedInfo[] }
 ) => ({
+  $version: 'v5' as const,
   name,
   exposes: o.exposes,
   shared: o.shared,

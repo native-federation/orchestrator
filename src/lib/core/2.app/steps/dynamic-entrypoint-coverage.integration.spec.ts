@@ -52,7 +52,7 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
 
   // What `init-remote-entry.flow` runs for a remote loaded at runtime, minus pooling.
   const join = (entry: RemoteEntry): Promise<ImportMap> =>
-    createUpdateCache(config, adapters)(entry).then(createConvertToImportMap(config, adapters));
+    createUpdateCache(config, adapters)(entry).then(createConvertToImportMap(config));
 
   const withSub = (version: 'v2_1_1' | 'v2_1_2') =>
     mockSharedInfoA[version]({ entries: { 'dep-a': 'dep-a.js', 'dep-a/sub': 'dep-a-sub.js' } });

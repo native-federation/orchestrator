@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import type { ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import { labelSharedInfoByNpmScope } from 'lib/testing/pooling/label-by-npm-scope';
 import {
   emittedUrls,
@@ -55,6 +56,7 @@ async function init(names: string[]) {
     storage: globalThisStorageEntry,
     storageNamespace: ns,
     logger: { debug: () => {}, warn: () => {}, error: () => {} },
+    convertLegacyRemoteEntryFn: convertV4RemoteEntry,
   });
 
   const maps = document.head.querySelectorAll('script[type="importmap"]');

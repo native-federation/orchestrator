@@ -11,7 +11,7 @@ import {
   type Specifier,
 } from 'lib/core/1.domain/externals/specifier';
 import { compareStrings } from 'lib/utils/compare-strings';
-import { toChunkImport } from '@softarc/native-federation/domain';
+import { isChunkRecord } from './generate-portfolio';
 
 type Url = string;
 
@@ -34,23 +34,21 @@ export type PageInput = {
   importsOf?: ImportsOf;
 };
 
-// `pkg` is undefined for a flat `@nf-internal/` chunk, which carries no one package.
+// `pkg` is undefined for a flat chunk record, which carries no one package.
 type PageFile = {
   build: RemoteName;
   pkg: Specifier | undefined;
   isChunk: boolean;
   // Its entrypoints import chunks of their build.
-  bundleChunked: boolean;
+  chunked: boolean;
   root: boolean;
   imports: Specifier[];
 };
 
-const isInternal = (name: string) => name.startsWith('@nf-internal/');
+type ShippedCopy = { packageName: ExternalName; specifiers: Specifier[] };
 
-type ShippedCopy = { packageName: ExternalName; dense?: boolean; specifiers: Specifier[] };
-
-// The package each specifier runs in as its builds bundled it: a dense copy's entries are its `packageName`'s, any
-// other copy's the npm name's, and where builds disagree the packages join. Named by its shortest member.
+// The package each specifier runs in as its builds bundled it: a copy's entries are its `packageName`'s, and
+// where builds disagree the packages join. Named by its shortest member.
 export function packageOfAsShipped(copies: Iterable<ShippedCopy>): PackageOf {
   const parent = new Map<string, string>();
   const find = (name: string): string => {
@@ -68,9 +66,8 @@ export function packageOfAsShipped(copies: Iterable<ShippedCopy>): PackageOf {
     if (keepX) parent.set(y, x);
     else parent.set(x, y);
   };
-  for (const { packageName, dense, specifiers } of copies)
-    for (const specifier of specifiers)
-      union(specifier, dense ? packageName : npmPackageOf(specifier));
+  for (const { packageName, specifiers } of copies)
+    for (const specifier of specifiers) union(specifier, packageName);
   return specifier => find(parent.has(specifier) ? specifier : npmPackageOf(specifier));
 }
 
@@ -81,14 +78,10 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
   const shippedIn = new Map<string, ShippedCopy[]>();
   for (const entry of entries)
     for (const info of entry.shared) {
-      if (isInternal(info.packageName)) continue;
+      if (isChunkRecord(info.packageName)) continue;
       const scope = info.shareScope ?? GLOBAL_SCOPE;
       const copies = shippedIn.get(scope) ?? shippedIn.set(scope, []).get(scope)!;
-      copies.push({
-        packageName: info.packageName,
-        dense: info.dense,
-        specifiers: Object.keys(info.entries),
-      });
+      copies.push({ packageName: info.packageName, specifiers: Object.keys(info.entries) });
     }
   const packageOfByScope = new Map(
     [...shippedIn].map(([scope, copies]) => [scope, packageOfAsShipped(copies)])
@@ -96,20 +89,18 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
   for (const entry of entries) {
     const scopeUrl = scopeUrls[entry.name] ?? new URL('./', entry.url).href;
     const at = (file: string) => new URL(file, scopeUrl).href;
-    const flat = entry.shared.filter(info => isInternal(info.packageName));
-    const shared = entry.shared.filter(info => !isInternal(info.packageName));
+    const flat = entry.shared.filter(info => isChunkRecord(info.packageName));
+    const shared = entry.shared.filter(info => !isChunkRecord(info.packageName));
     const ships = shared.flatMap(info => Object.keys(info.entries));
     for (const info of shared) {
       const packageOf = packageOfByScope.get(info.shareScope ?? GLOBAL_SCOPE)!;
-      const bundleChunks = (info.bundle && entry.chunks?.[info.bundle]) || [];
-      // A flat chunk without a bundle is read as imported by every file of its build.
+      const ownChunks = Object.entries(info.chunks ?? {});
+      // A flat chunk record is read as imported by every file of its build.
       const chunks = [
-        ...bundleChunks.map(toChunkImport),
-        ...flat
-          .filter(chunk => chunk.bundle === undefined || chunk.bundle === info.bundle)
-          .flatMap(chunk => Object.keys(chunk.entries)),
+        ...ownChunks.map(([key]) => key),
+        ...flat.flatMap(chunk => Object.keys(chunk.entries)),
       ];
-      const bundleChunked = chunks.length > 0;
+      const chunked = chunks.length > 0;
       for (const [specifier, file] of Object.entries(info.entries)) {
         const pkg = packageOf(specifier);
         // Which siblings it really imports is unknown, so every one its build ships counts; a root the build
@@ -118,24 +109,22 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
           ...ships.filter(sibling => sibling !== specifier && packageOf(sibling) === pkg),
           ...importsOf(entry.name, specifier),
         ];
-        const root = info.dense
-          ? specifier === info.packageName
-          : npmPackageOf(specifier) === specifier;
+        const root = specifier === info.packageName;
         files.set(at(file), {
           build: entry.name,
           pkg,
           isChunk: false,
-          bundleChunked,
+          chunked,
           root,
           imports: [...imports, ...chunks],
         });
         // A chunk holds the package's internals, so it imports what its entrypoints import.
-        for (const chunk of bundleChunks)
+        for (const [, { file: chunk }] of ownChunks)
           files.set(at(chunk), {
             build: entry.name,
             pkg,
             isChunk: true,
-            bundleChunked,
+            chunked,
             root: false,
             imports,
           });
@@ -147,7 +136,7 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
           build: entry.name,
           pkg: undefined,
           isChunk: true,
-          bundleChunked: true,
+          chunked: true,
           root: false,
           imports: [],
         });
@@ -251,7 +240,7 @@ export type PageTear = PageFaults & {
 };
 
 // Per package, per build the walk reaches: whether it is chunked, and every edge that reached it.
-type Builds = Map<Specifier, Map<RemoteName, { bundleChunked: boolean; reaches: Reach[] }>>;
+type Builds = Map<Specifier, Map<RemoteName, { chunked: boolean; reaches: Reach[] }>>;
 
 // `remote`'s walk counted per package (builds reached, builds whose internals load) and per specifier (URLs).
 function tally(
@@ -266,17 +255,16 @@ function tally(
   const internals = new Map<Specifier, Set<RemoteName>>();
   const builds: Builds = new Map();
   for (const { specifier, hit, file, via } of edges) {
-    if (!isInternal(specifier)) add(urls, specifier, hit.url);
+    if (!isChunkRecord(specifier)) add(urls, specifier, hit.url);
     if (file?.pkg !== undefined && !packages.has(specifier)) packages.set(specifier, file.pkg);
     if (file?.isChunk && via?.pkg !== undefined && !via.isChunk)
       add(internals, via.pkg, file.build);
     if (file?.pkg === undefined || file.isChunk) continue;
-    if (file.root && !file.bundleChunked) add(internals, file.pkg, file.build);
+    if (file.root && !file.chunked) add(internals, file.pkg, file.build);
     let byBuild = builds.get(file.pkg);
     if (!byBuild) builds.set(file.pkg, (byBuild = new Map()));
     let build = byBuild.get(file.build);
-    if (!build)
-      byBuild.set(file.build, (build = { bundleChunked: file.bundleChunked, reaches: [] }));
+    if (!build) byBuild.set(file.build, (build = { chunked: file.chunked, reaches: [] }));
     build.reaches.push(reachOf(file, via, hit));
   }
   return { builds, internals, urls, packages, unresolved };
@@ -292,9 +280,7 @@ function faultsOf(
       .filter(([pkg]) => !skip.has(pkg))
       .map(([pkg, byBuild]) => [
         pkg,
-        new Set(
-          [...byBuild].map(([build, { bundleChunked }]) => (bundleChunked ? `${build}*` : build))
-        ),
+        new Set([...byBuild].map(([build, { chunked }]) => (chunked ? `${build}*` : build))),
       ])
   );
   return nonEmpty({

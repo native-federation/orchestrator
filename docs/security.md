@@ -170,16 +170,22 @@ These three layers form a trust chain: pinning the manifest pins which `remoteEn
 
 ### Module & chunk integrity (import map)
 
-When `@softarc/native-federation` is built with `features.integrityHashes: true`, the generated `remoteEntry.json` carries a top-level `integrity` map keyed by `outFileName`:
+When `@softarc/native-federation` is built with `features.integrityHashes: true`, the generated `remoteEntry.json` carries a top-level `integrity` map keyed by file name:
 
 ```json
 {
+  "$version": "v5",
   "name": "team/mfe1",
   "exposes": [{ "key": "./Button", "outFileName": "button.js" }],
   "shared": [
-    { "packageName": "react", "outFileName": "react.js", "version": "18.2.0", … }
+    {
+      "packageName": "react",
+      "entries": { "react": "react.js" },
+      "version": "18.2.0",
+      "chunks": { "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true } },
+      …
+    }
   ],
-  "chunks": { "browser-react": ["chunk-ABCD1234.js"] },
   "integrity": {
     "button.js": "sha384-…",
     "react.js": "sha384-…",

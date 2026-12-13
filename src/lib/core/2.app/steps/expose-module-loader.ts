@@ -32,7 +32,7 @@ export function createExposeModuleLoader(
       config.log.debug(6, `Loading initialized module '${remoteModuleUrl}'`);
 
       // The import fetches the module itself in the same tick; listing it again would only add a link.
-      preload(() => ports.remoteInfoRepo.getModuleChunkUrls(remoteName, exposedModule));
+      preload(() => ports.remoteInfoRepo.getModuleInitialChunkUrls(remoteName, exposedModule));
       return ports.browser.importModule(remoteModuleUrl) as Promise<TModule>;
     } catch (error) {
       config.log.error(6, `Failed to load module ${_path.join(remoteName, exposedModule)}: `, {
@@ -54,7 +54,10 @@ export function createExposeModuleLoader(
         config.log.debug(6, `Nothing to preload for '${remoteName}/${exposedModule}'.`);
         return [];
       }
-      return [url.get()!, ...ports.remoteInfoRepo.getModuleChunkUrls(remoteName, exposedModule)];
+      return [
+        url.get()!,
+        ...ports.remoteInfoRepo.getModuleInitialChunkUrls(remoteName, exposedModule),
+      ];
     });
 
   return () => Promise.resolve({ loadRemoteModule, preloadRemoteModule });

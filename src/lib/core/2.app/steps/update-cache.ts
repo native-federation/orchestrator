@@ -54,11 +54,7 @@ export function createUpdateCache(
   config: LoggingConfig & ModeConfig,
   ports: Pick<
     DrivingContract,
-    | 'remoteInfoRepo'
-    | 'sharedExternalsRepo'
-    | 'scopedExternalsRepo'
-    | 'sharedChunksRepo'
-    | 'versionCheck'
+    'remoteInfoRepo' | 'sharedExternalsRepo' | 'scopedExternalsRepo' | 'versionCheck'
   >
 ): ForUpdatingCache {
   const storeRemoteEntry = createStoreRemoteEntry(config, ports, 8);
@@ -251,8 +247,8 @@ export function createUpdateCache(
     const tags = [ctx.tag, ...versions.map(v => v.tag)];
     if (!tags.some(tag => strict.every(s => accepts(tag, s.tag, s.copy.requiredVersion))))
       return true;
-    const host = versions.find(v => v.host);
-    if (host) return host.tag === claim.tag;
+    // The host's row wins its external's election, so a claim of that external sits at the host's tag.
+    if (versions.some(v => v.host)) return true;
     if (!config.profile.latestSharedExternal) return false;
     return tags.every(tag => ports.versionCheck.compare(claim.tag, tag) >= 0);
   }

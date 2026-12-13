@@ -13,7 +13,7 @@ import {
   SpecifierTags,
 } from 'lib/core/1.domain/externals/specifier';
 import * as _path from 'lib/utils/path';
-import { type Build, buildOf, type Copy, recordsByRemote } from './builds';
+import { type Build, buildOf, type Copy, recordByRemote } from './builds';
 import type { PoolMember } from './membership';
 import { agrees, unwitnessedGap } from './rules';
 
@@ -46,8 +46,7 @@ type MapCover = {
 
 type MappedFiles = { covered: Set<Specifier>; override: Record<Specifier, string> };
 
-// One member the remote ships, with its action and what the map would serve of it. A build split across
-// bundles ships the member in several records at one tag, so `entries` joins them (#133).
+// One member the remote ships, with its action and what the map would serve of it.
 type Coverable = MappedFiles & {
   member: PoolMember;
   action: LoadActions[string];
@@ -192,10 +191,10 @@ export type CoverResult =
   { covers: MapCover[] } | { unmapped: RemoteName } | { gap: Specifier } | { bound: Binding };
 
 // `covered` is per external, but the map serves by specifier: an entrypoint another member ships as a package
-// of its own (flat vs dense) is served all the same. A named scope has no `imports` to inherit, so the remote's
-// own scope maps each such specifier to the file the committed map serves it from, replacing the resolver's
-// override. Covering fails, and the remote serves the pool itself, when it would reach one specifier at two
-// files (`bound`) or take a copy whose package the map serves only in part (`gap`).
+// of its own is served all the same. A named scope has no `imports` to inherit, so the remote's own scope maps
+// each such specifier to the file the committed map serves it from, replacing the resolver's override. Covering
+// fails, and the remote serves the pool itself, when it would reach one specifier at two files (`bound`) or
+// take a copy whose package the map serves only in part (`gap`).
 export function coverFromMap(
   remote: RemoteName,
   mine: readonly PoolMember[],
@@ -206,14 +205,11 @@ export function coverFromMap(
   const files: Coverable[] = [];
   for (const member of mine) {
     const action = actions[member.name]!;
-    const copies = recordsByRemote(member).get(remote);
-    if (!copies) continue;
+    const record = recordByRemote(member).get(remote);
+    if (!record) continue;
 
-    // First record wins, as in the import map.
-    const entries: Record<Specifier, string> = {};
-    for (const { meta } of copies)
-      for (const [specifier, file] of Object.entries(meta.entries)) entries[specifier] ??= file;
-    const inShareRow = copies.some(({ version }) => version.action === 'share');
+    const { entries } = record.meta;
+    const inShareRow = record.version.action === 'share';
     const mapped = mapFiles(entries, view, policy, action);
     if ('unmapped' in mapped) return mapped;
     files.push({ member, action, entries, inShareRow, ...mapped });

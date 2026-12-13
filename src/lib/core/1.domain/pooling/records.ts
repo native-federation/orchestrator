@@ -55,8 +55,8 @@ export function memberRecord(
       else place(version.tag, 'scope', { ...meta, poolCause: placement.cause });
     }
 
-  // The winner's copies lead their row, every record of a split build (#133): `remotes[0]` is the basis, and
-  // the import map publishes the first copy listing a specifier. Stable, so ties keep their stored order.
+  // The winner's copy leads its row: `remotes[0]` is the basis, and the import map publishes the first copy
+  // listing a specifier. Stable, so ties keep their stored order.
   const rank = (name: RemoteName) => (name === pool.winner ? 0 : claimsGlobally(name) ? 1 : 2);
   const rows = mergeRows(placed, winnerRow);
   for (const row of rows) row.remotes.sort((a, b) => rank(a.name) - rank(b.name));

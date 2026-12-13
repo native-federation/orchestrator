@@ -1,9 +1,10 @@
 import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import { toChunkImport, CHUNK_PREFIX } from '@softarc/native-federation/domain';
-import type { RemoteEntry } from 'lib/core/1.domain';
-import { bundlesOf, entrypointsOf, peersOf } from './portfolio';
+import type { ChunkMap, RemoteEntry } from 'lib/core/1.domain';
+import { checkV5Entry } from 'lib/testing/v5-entry';
+import { isV4ChunkPseudoExternal, peersOf, recordedDocumentOf } from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -38,14 +39,20 @@ export type Portfolio = {
 
 const js = (body: string): File => ({ type: 'text/javascript', body });
 
+// v5 builds import every chunk by its map key, never relatively.
+const initialKeys = (chunks: ChunkMap | undefined) =>
+  Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [key] : []));
+const lazyKeys = (chunks: ChunkMap | undefined) =>
+  Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [] : [key]));
+
 /**
  * An external's file. Every copy records itself in `__nfCopies` on evaluation, which is how a spec
  * asks "how many builds of @angular/core did this page actually instantiate?" — the question the
  * import map exists to answer and that map JSON alone cannot.
  *
- * When the external declares a `bundle`, the file imports that bundle's chunks the way a real built
- * external does — so a deduped external drags its provider's chunk graph along, resolved against the
- * provider's scope rather than the consumer's.
+ * The file imports the `initial` rows of its own `chunks` by map key, the way a built external does —
+ * so a deduped external drags its provider's chunk graph along, resolved against the provider's scope
+ * rather than the consumer's.
  *
  * `peers` are the specifiers this external's own code imports, and they are the reason a leaf fixture
  * cannot see a torn subpool: the importer is *this* file's origin, so the peer resolves in the
@@ -57,12 +64,14 @@ const externalModule = (
   pkg: string,
   version: string,
   entrypoint: string,
-  chunks: string[],
+  chunks: ChunkMap | undefined,
   peers: string[]
 ) => {
   const alias = (i: number) => `_p${i}`;
   return js(
-    chunks.map(chunk => `import ${JSON.stringify(toChunkImport(chunk))};`).join('\n') +
+    initialKeys(chunks)
+      .map(key => `import ${JSON.stringify(key)};`)
+      .join('\n') +
       '\n' +
       peers
         .map((peer, i) => `import { __id as ${alias(i)} } from ${JSON.stringify(peer)};`)
@@ -79,22 +88,42 @@ const externalModule = (
 /**
  * A remote's exposed module. It *statically imports every entrypoint its own remoteEntry declares*,
  * so loading it asserts the contract that a remote can resolve everything it shares, and reports
- * which build each specifier landed on — global for a dedup, its own for an island.
+ * which build each specifier landed on — global for a dedup, its own for an island. Its `initial`
+ * chunks are static imports; its lazy ones are imported only when `lazy()` is called, as a route would.
  */
-const exposedModule = (entry: RemoteEntry, chunks: readonly string[] = []) => {
+const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
   const specifiers = entry.shared
-    .filter(shared => !shared.packageName.startsWith(`${CHUNK_PREFIX}/`))
-    .flatMap(shared => Object.keys(entrypointsOf(shared)));
+    .filter(shared => !isV4ChunkPseudoExternal(shared))
+    .flatMap(shared => Object.keys(shared.entries));
   const alias = (i: number) => `_${i}`;
   return js(
-    // Relative, as a build writes an exposed module's static chunks: the `initial` rows of `exposes[].chunks`.
-    chunks.map(chunk => `import ${JSON.stringify(`./${chunk}`)};\n`).join('') +
+    initialKeys(chunks)
+      .map(key => `import ${JSON.stringify(key)};\n`)
+      .join('') +
       specifiers.map((s, i) => `import * as ${alias(i)} from ${JSON.stringify(s)};`).join('\n') +
       `\nexport const remote = ${JSON.stringify(entry.name)};\n` +
+      `export const lazy = () => Promise.all([${lazyKeys(chunks)
+        .map(key => `import(${JSON.stringify(key)})`)
+        .join(', ')}]).then(chunks => chunks.map(chunk => chunk.__id));\n` +
       `export const seen = {\n` +
       specifiers.map((s, i) => `  ${JSON.stringify(s)}: ${alias(i)}.__id,`).join('\n') +
       `\n};\n`
   );
+};
+
+// A recorded entry's hashes are of placeholder content, so the browser would refuse the generated files.
+const withServedIntegrity = (document: Record<string, unknown>, files: Site) => {
+  const integrity = document['integrity'] as Record<string, string> | undefined;
+  if (!integrity) return document;
+  const hashOf = (file: string) => {
+    const served = files.get(`/${file}`);
+    if (!served) throw new Error(`integrity lists ${file}, which the entry never serves`);
+    return `sha384-${createHash('sha384').update(served.file.body).digest('base64')}`;
+  };
+  return {
+    ...document,
+    integrity: Object.fromEntries(Object.keys(integrity).map(file => [file, hashOf(file)])),
+  };
 };
 
 const pathOf = (url: string) => new URL(url).pathname;
@@ -110,22 +139,17 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
   for (const entry of entries) {
     const host = hostOf(entry.url);
     const files = site(host);
-    // Known in both chunking shapes: dense declares a `chunks` property, flat declares the chunks as
-    // pseudo-externals and the harness keeps the bundle map on the side (see `bundlesOf`).
-    const bundles = bundlesOf(entry);
-
     // The served entry is the recorded document: no `url`, since the provider adds that on fetch.
     const { url: _url, ...document } = entry as RemoteEntry & Record<string, unknown>;
-    files.set(pathOf(entry.url), {
-      kind: 'entry',
-      file: { type: 'application/json', body: JSON.stringify(document) },
-    });
+    const body = JSON.stringify(document);
+    const problems = checkV5Entry(JSON.parse(body));
+    if (problems.length > 0)
+      throw new Error(`${entry.url} is not a v5 remoteEntry:\n${problems.join('\n')}`);
 
     for (const shared of entry.shared) {
-      // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`,
-      // so `nf.downloads()` counts the same things whichever shape declared it.
-      if (shared.packageName.startsWith(`${CHUNK_PREFIX}/`)) continue;
-      for (const [pkg, file] of Object.entries(entrypointsOf(shared)))
+      // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
+      if (isV4ChunkPseudoExternal(shared)) continue;
+      for (const [pkg, file] of Object.entries(shared.entries))
         files.set(`/${file}`, {
           kind: 'external',
           file: externalModule(
@@ -133,31 +157,27 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
             shared.packageName,
             shared.version ?? '0.0.0',
             pkg,
-            shared.bundle ? (bundles[shared.bundle] ?? []) : [],
+            shared.chunks,
             peersOf(shared)
           ),
         });
     }
 
-    for (const exposed of entry.exposes ?? [])
+    for (const exposed of entry.exposes)
       files.set(`/${exposed.outFileName}`, {
         kind: 'module',
-        file: exposedModule(
-          entry,
-          Object.values(exposed.chunks ?? {}).flatMap(c => (c.initial ? [c.file] : []))
-        ),
+        file: exposedModule(entry, exposed.chunks),
       });
 
     // A chunk carries `__id` like an external does, so `nf.resolve` can report which origin a chunk
     // specifier resolved to — the question the per-origin chunk mapping exists to answer.
     const chunkFiles = new Set([
-      ...Object.values(bundles).flat(),
-      ...(entry.exposes ?? []).flatMap(exposed =>
-        Object.values(exposed.chunks ?? {}).map(c => c.file)
+      ...[...entry.shared, ...entry.exposes].flatMap(owner =>
+        Object.values(owner.chunks ?? {}).map(chunk => chunk.file)
       ),
       ...entry.shared
-        .filter(shared => shared.packageName.startsWith(`${CHUNK_PREFIX}/`))
-        .flatMap(shared => Object.values(entrypointsOf(shared))),
+        .filter(isV4ChunkPseudoExternal)
+        .flatMap(shared => Object.values(shared.entries)),
     ]);
     for (const chunk of chunkFiles)
       files.set(`/${chunk}`, {
@@ -166,6 +186,14 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
           `export const __chunk = true;\nexport const __id = ${JSON.stringify(`${host}|${chunk}`)};\n`
         ),
       });
+
+    files.set(pathOf(entry.url), {
+      kind: 'entry',
+      file: {
+        type: 'application/json',
+        body: JSON.stringify(withServedIntegrity(recordedDocumentOf(entry) ?? document, files)),
+      },
+    });
   }
 
   return {
@@ -186,7 +214,7 @@ export type Harness = {
   close: () => Promise<void>;
 };
 
-export const startServer = async (boot: string): Promise<Harness> => {
+export const startServer = async (boot: string, quickstartV4: string): Promise<Harness> => {
   const shims = readFileSync(SHIMS, 'utf8');
   let portfolio = EMPTY;
   const requests: Request[] = [];
@@ -204,6 +232,16 @@ export const startServer = async (boot: string): Promise<Harness> => {
       `<script src="/nfo-e2e.js"></script></head><body></body></html>`,
   });
 
+  // The page a quickstart-v4.mjs user writes, plus a registry stub that records what is registered.
+  const quickstartPage = () => ({
+    type: 'text/html',
+    body:
+      `<!doctype html><html><head><meta charset="utf-8"><title>nfo e2e quickstart-v4</title>` +
+      `<script type="application/json" id="mfe-manifest">${JSON.stringify(portfolio.manifest)}</script>` +
+      `<script>globalThis.__NF_REGISTRY__ = { register: name => (globalThis.__registered ??= []).push(name) };</script>` +
+      `<script type="module" src="/quickstart-v4.mjs"></script></head><body></body></html>`,
+  });
+
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? PAGE_HOST}`);
     const host = url.host;
@@ -216,6 +254,9 @@ export const startServer = async (boot: string): Promise<Harness> => {
     };
 
     if (host === PAGE_HOST) {
+      if (url.pathname === '/' && url.searchParams.get('quickstart') === 'v4')
+        return send(quickstartPage(), 'page');
+      if (url.pathname === '/quickstart-v4.mjs') return send(js(quickstartV4), 'page');
       if (url.pathname === '/')
         return send(
           page(url.searchParams.get('shim') === '1', url.searchParams.get('overrides') !== '0'),

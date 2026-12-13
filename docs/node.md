@@ -136,6 +136,22 @@ Anything in `options` overrides the default. The `NativeFederationResult`
 returned is identical to the browser one — `loadRemoteModule`, `load`,
 `preloadRemoteModule` (a no-op unless you pass a `preloadModulesFn`), `initRemoteEntry`, `as<T>()`, `config`, and `adapters`.
 
+### Remotes built with Native Federation 4
+
+Pass `convertV4RemoteEntry` as `convertLegacyRemoteEntryFn` to load remotes built with Native
+Federation 4, as in the browser (see
+[Remotes built with Native Federation 4](./config.md#remotes-built-with-native-federation-4)). The
+converter has no runtime imports, so the same `/v4` entry point serves node and the browser.
+
+```ts
+import { initNodeFederation } from '@softarc/native-federation-orchestrator/node';
+import { convertV4RemoteEntry } from '@softarc/native-federation-orchestrator/v4';
+
+await initNodeFederation('./dist/browser/federation.manifest.json', {
+  convertLegacyRemoteEntryFn: convertV4RemoteEntry,
+});
+```
+
 ## How the loader works
 
 `initNodeFederation` registers a customization hook (an ESM

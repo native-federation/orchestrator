@@ -67,6 +67,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
 
 ```json
 {
+  "$version": "v5",
   "name": "shopping-cart",
   "exposes": [
     { "key": "./CartButton", "outFileName": "cart-button.js" },
@@ -75,26 +76,26 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
   "shared": [
     {
       "packageName": "react",
-      "outFileName": "react.js",
+      "entries": { "react": "react.js" },
       "version": "18.2.0",
       "requiredVersion": "^18.0.0",
       "singleton": true,
       "strictVersion": true,
-      "bundle": "browser-react"
+      "chunks": {
+        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
+      }
     }
-  ],
-  "chunks": {
-    "browser-react": ["chunk-ABCD1234.js"]
-  }
+  ]
 }
 ```
 
 **Specification:**
 
+- **$version**: The format of the file; core 5 writes `"v5"`
 - **name**: The name of the remote
 - **exposes**: Available components for consumption
 - **shared**: Dependencies that can be shared with other micro frontends, also referred to as "externals".
-- **chunks**: Optional map of bundle names to the internal chunk files that back those bundles. Used to wire up internal imports so that shared externals resolve their transitive chunks without duplicate downloads (see [Shared Chunks](#shared-chunks)).
+- **chunks** (on an exposed module or a shared package): Optional. The internal chunks that owner's files import, keyed by the name they import them by (see [Owner chunks](#owner-chunks)).
 
 ### 3. Optimized Dependency Resolution
 
@@ -154,14 +155,13 @@ The remoteEntry.json file contains comprehensive metadata about a micro frontend
 ```mermaid
 classDiagram
     FederationInfo *-- ExposesInfo
-    FederationInfo *-- SharedInfo
     FederationInfo *-- DenseSharedInfo
 
     class FederationInfo {
+        $version?: string
         name: string
         exposes: ExposesInfo[]
-        shared: (SharedInfo | DenseSharedInfo)[]
-        chunks?: Map<.string, string[]>
+        shared: DenseSharedInfo[]
         integrity?: Map<.string, string>
         buildNotificationsEndpoint?: string
     }
@@ -172,22 +172,18 @@ classDiagram
         element?: string
         dev?: object
     }
-    class SharedInfo{
+    class DenseSharedInfo{
         singleton: boolean
         strictVersion: boolean
         requiredVersion: string
         version?: string
         packageName: string
-        outFileName: string
+        entries: Map<.string, string>
         shareScope?: string
         pool?: string
-        bundle?: string
+        chunks?: Map<.string, ChunkFile>
         preload?: true
         dev?: object
-    }
-    class DenseSharedInfo{
-        SharedInfo without outFileName
-        entries: Map<.string, string>
     }
 ```
 
@@ -195,6 +191,7 @@ classDiagram
 
 ```json
 {
+  "$version": "v5",
   "name": "team/remote1",
   "exposes": [{ "key": "./comp-a", "outFileName": "component-a.js" }],
   "shared": [
@@ -204,8 +201,10 @@ classDiagram
       "strictVersion": false,
       "singleton": true,
       "packageName": "dep-a",
-      "outFileName": "dep-a.js",
-      "bundle": "browser-dep-a"
+      "entries": { "dep-a": "dep-a.js" },
+      "chunks": {
+        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
+      }
     },
     {
       "version": "4.5.6",
@@ -213,13 +212,9 @@ classDiagram
       "strictVersion": true,
       "singleton": false,
       "packageName": "dep-b",
-      "outFileName": "dep-b.js"
+      "entries": { "dep-b": "dep-b.js" }
     }
   ],
-  "chunks": {
-    "browser-dep-a": ["chunk-ABCD1234.js"],
-    "mapping-or-exposed": []
-  },
   "integrity": {
     "component-a.js": "sha384-…",
     "dep-a.js": "sha384-…",
@@ -229,7 +224,7 @@ classDiagram
 }
 ```
 
-The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by `outFileName`. The orchestrator resolves these to absolute URLs and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
+The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves these to absolute URLs and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
 
 #### Shared External Properties
 
@@ -241,35 +236,26 @@ The optional `integrity` map (added by `@softarc/native-federation` when built w
 | singleton       | Allows the dependency to be shared and used by other remotes that need it.                                                                                        |
 | shareScope      | Allows for sharing dependencies in a specific group instead of globally, allowing for clusters of shared externals. the `"strict"` shareScope is a special scope. |
 | packageName     | Dependency identifier for resolution                                                                                                                              |
-| outFileName     | File path relative to the micro frontend's scope                                                                                                                  |
-| entries         | Dense form only, instead of `outFileName`: every specifier of the package the build ships, mapped to its file                                                      |
+| entries         | Every specifier of the package the build ships, mapped to its file path relative to the micro frontend's scope                                                     |
 | pool            | Optional pool label: externals with the same label are resolved as one family (see [Pooling](#pooling))                                                           |
 | preload         | Optional: preload this external's files once the import map is committed (see [Preloading](./config.md#preloading))                                              |
-| bundle          | Optional name of the internal chunk bundle this external belongs to. Resolves via the `chunks` map on the same remoteEntry (see [Shared Chunks](#shared-chunks)). |
+| chunks          | Optional: the internal chunks this package's files import (see [Owner chunks](#owner-chunks))                                                                      |
 | dev             | Optional development configuration containing entryPoint information                                                                                              |
 
-#### <a id="shared-chunks"></a> Shared Chunks
+#### <a id="owner-chunks"></a> Owner chunks
 
-When `@softarc/native-federation` builds a remote it may split the shared externals (and exposed modules) into several internal chunks for code-sharing reasons. These chunks don't correspond to an npm package name, but the shared externals still need to resolve imports into them.
-
-The `chunks` map on the remoteEntry.json links a logical **bundle name** (e.g. `browser-angular_common`) to the list of chunk files that make up that bundle:
+When `@softarc/native-federation` builds a remote it may split shared packages and exposed modules into internal chunks. A chunk has no npm package name, yet the files that import it do so by a bare name (by default under `@nf-internal/`, a prefix each build can set). So every owner, an exposed module or a shared package, lists the chunks its files import in its own `chunks` map: the import name, the file, and `initial: true` for the chunks its files import statically. The map is core's; the orchestrator reads its keys as they are, never deriving one from a file name.
 
 ```json
 {
   "chunks": {
-    "browser-angular_common": ["chunk-KNRTCTBX.js"],
-    "browser-angular_core": [
-      "chunk-LMMPSTGA.js",
-      "chunk-EFELGE5F.js"
-    ],
-    "mapping-or-exposed": []
+    "@nf-internal/chunk-KNRTCTBX": { "file": "chunk-KNRTCTBX.js", "initial": true },
+    "@nf-internal/chunk-LMMPSTGA": { "file": "chunk-LMMPSTGA.js" }
   }
 }
 ```
 
-Each shared external that belongs to a bundle references it through its `bundle` property (e.g. `"bundle": "browser-angular_common"`). During import-map generation the orchestrator looks up the chunk files for every bundle referenced by a shared or scoped external on that remote and adds them to the remote's scope as `@nf-internal/<chunk-name>` entries, so the bundled code can resolve its internal imports against the remote that actually served them.
-
-The `mapping-or-exposed` bundle is always implicitly registered for every remote, it contains chunks shared between the exposed modules and the mappings (shared externals) of a single remote.
+Wherever the import map serves an owner's files, it maps every row of that owner's map in the scope of the remote that built them, with that remote's integrity hashes. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that served them. Only the `initial` rows are preloaded (see [Preloading](./config.md#preloading)).
 
 ### Understanding the stored remoteEntries
 
@@ -297,7 +283,7 @@ classDiagram
     class RemoteModule{
         moduleName: string
         file: string
-        chunks?: string[]
+        chunks?: Map<.string, ChunkFile>
     }
 ```
 
@@ -356,9 +342,8 @@ classDiagram
         strictVersion: boolean
         cached: boolean
         name: string
-        bundle?: string
+        chunks?: Map<.string, ChunkFile>
         pool?: string
-        dense?: true
         servedBy?: string
         poolCause?: 'incompatible'|'uncovered'
         preload?: true
@@ -373,14 +358,14 @@ classDiagram
     class ScopedVersion{
         tag: string
         entries: Map<.string, string>
-        bundle?: string
+        chunks?: Map<.string, ChunkFile>
         preload?: true
     }
 ```
 
 #### Example Cached Externals
 
-`entries` maps every specifier a copy ships to its file. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
+`entries` maps every specifier a copy ships to its file, and `chunks` is the owner's map as received. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
 
 ```json
 {
@@ -399,7 +384,10 @@ classDiagram
                 "name": "team/mfe1",
                 "requiredVersion": "~1.2.1",
                 "strictVersion": false,
-                "cached": true
+                "cached": true,
+                "chunks": {
+                  "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
+                }
               },
               {
                 "entries": { "dep-a": "dep-a.js" },
@@ -494,7 +482,7 @@ The final import map provides the browser with optimized module resolution instr
       "dep-b": "https://example.org/mfe1/dep-b.js",
       "dep-c": "https://example.org/mfe1/dep-c.js",
 
-      // Chunks backing the bundles referenced by this remote's shared externals
+      // The chunks of the copies this remote serves, mfe1's dep-a here
       "@nf-internal/chunk-ABCD1234": "https://example.org/mfe1/chunk-ABCD1234.js"
     },
     "https://example.org/mfe2/": {

@@ -620,76 +620,26 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
   });
 
   describe('Storing bundles chunks', () => {
-    it('should not call sharedChunksRepo when remoteEntry has no chunks', async () => {
-      const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [],
-      });
-
-      await updateCache(remoteEntry);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).not.toHaveBeenCalled();
-    });
-
-    it('should store chunks for multiple bundles', async () => {
-      const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [],
-        chunks: {
-          shared: ['chunk-ABC.js'],
-          vendor: ['chunk-DEF.js', 'chunk-GHI.js'],
-        },
-      });
-
-      await updateCache(remoteEntry);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledTimes(2);
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'shared', [
-        'chunk-ABC.js',
-      ]);
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'vendor', [
-        'chunk-DEF.js',
-        'chunk-GHI.js',
-      ]);
-    });
-
-    it('should log debug message with bundles names when chunks exist', async () => {
-      const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [],
-        exposes: [],
-        chunks: {
-          shared: ['chunk-ABC.js'],
-          vendor: ['chunk-DEF.js', 'chunk-GHI.js'],
-        },
-      });
-
-      await updateCache(remoteEntry);
-
-      expect(config.log.debug).toHaveBeenCalledWith(
-        8,
-        'Adding chunks for remote "team/mfe1", bundles: [shared, vendor]'
-      );
-    });
-
-    it('should add a shared external with bundle ref', async () => {
+    it("should store a shared copy's chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
+      const chunks = {
+        '@mfe1-chunk/abc': { file: 'chunk-ABC.js', initial: true as const },
+        '@mfe1-chunk/lazy': { file: 'chunk-LAZY.js' },
+      };
 
       const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [mockSharedInfoA.v2_1_1({ bundle: 'shared' })],
+        shared: [mockSharedInfoA.v2_1_1({ chunks })],
         exposes: [],
-        chunks: { shared: ['chunk-ABC.js'] },
       });
 
       await updateCache(remoteEntry);
-
-      expect(adapters.sharedChunksRepo.addOrReplace).toHaveBeenCalledWith('team/mfe1', 'shared', [
-        'chunk-ABC.js',
-      ]);
 
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledWith(
         'dep-a',
         mockExternal.shared(
           [
             mockVersion_A.v2_1_1({
-              remotes: { 'team/mfe1': { cached: true, bundle: 'shared' } },
+              remotes: { 'team/mfe1': { cached: true, chunks } },
               action: 'share',
             }),
           ],

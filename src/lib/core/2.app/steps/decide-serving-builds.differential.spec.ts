@@ -32,7 +32,7 @@ describe(
           portfolioArbitrary({
             maxRemotes: 10,
             labelNoise: true,
-            flat: true,
+            dense: true,
             chunks: true,
             latestSharedExternal: true,
             ...(shareScope === undefined ? {} : { shareScope }),

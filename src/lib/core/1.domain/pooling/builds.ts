@@ -13,7 +13,7 @@ import {
 } from 'lib/core/1.domain/externals/specifier';
 import type { PoolMember } from './membership';
 
-// Keyed by specifier so flat and dense builds of one package compare.
+// Keyed by specifier so builds that split one package into different records compare.
 
 export type Copy = {
   member: ExternalName;
@@ -35,36 +35,30 @@ export type Build = {
 export function copiesByRemote(members: readonly PoolMember[]): Map<RemoteName, Copy[]> {
   const shipped = new Map<RemoteName, Copy[]>();
   for (const member of members)
-    for (const [remote, records] of recordsByRemote(member)) {
+    for (const [remote, { version, meta }] of recordByRemote(member)) {
       let copies = shipped.get(remote);
       if (!copies) shipped.set(remote, (copies = []));
-      for (const { version, meta } of records)
-        copies.push({
-          member: member.name,
-          tag: version.tag,
-          requiredVersion: meta.requiredVersion,
-          strict: meta.strictVersion,
-          host: version.host && meta === version.remotes[0],
-          specifiers: Object.keys(meta.entries),
-        });
+      copies.push({
+        member: member.name,
+        tag: version.tag,
+        requiredVersion: meta.requiredVersion,
+        strict: meta.strictVersion,
+        host: version.host && meta === version.remotes[0],
+        specifiers: Object.keys(meta.entries),
+      });
     }
   return shipped;
 }
 
 // One record the remote ships for the member, with the row it sits in.
-export type RemoteRecord = DeepReadonly<{ version: SharedVersion; meta: SharedVersionMeta }>;
+type RemoteRecord = DeepReadonly<{ version: SharedVersion; meta: SharedVersionMeta }>;
 
-// A build ships a member at one tag, so a record at a second tag is one it cannot produce; the first tag wins
-// whole, so a build never covers a specifier at a tag it does not ship. Several records at that tag are one
-// build split across bundles, each its own copy (#133).
-export function recordsByRemote(member: PoolMember): Map<RemoteName, RemoteRecord[]> {
-  const records = new Map<RemoteName, RemoteRecord[]>();
+// A build ships a member in one record, so a second one is a record it cannot produce: the first wins whole.
+export function recordByRemote(member: PoolMember): Map<RemoteName, RemoteRecord> {
+  const records = new Map<RemoteName, RemoteRecord>();
   for (const version of member.external.versions)
-    for (const meta of version.remotes) {
-      const mine = records.get(meta.name);
-      if (!mine) records.set(meta.name, [{ version, meta }]);
-      else if (mine[0]!.version.tag === version.tag) mine.push({ version, meta });
-    }
+    for (const meta of version.remotes)
+      if (!records.has(meta.name)) records.set(meta.name, { version, meta });
   return records;
 }
 

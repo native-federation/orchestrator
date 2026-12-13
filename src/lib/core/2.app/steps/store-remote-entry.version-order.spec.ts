@@ -56,7 +56,13 @@ describe('store-remote-entry: written version order', () => {
     });
 
   const entry = (name: keyof typeof SCOPE, shared: DenseSharedInfo[]): RemoteEntry =>
-    ({ name, url: `${SCOPE[name]}remoteEntry.json`, exposes: [], shared }) as RemoteEntry;
+    ({
+      $version: 'v5',
+      name,
+      url: `${SCOPE[name]}remoteEntry.json`,
+      exposes: [],
+      shared,
+    }) as RemoteEntry;
 
   const storedTags = (shareScope?: string) =>
     adapters.sharedExternalsRepo.getFromScope(shareScope)['dep-a']!.versions.map(v => v.tag);
@@ -112,10 +118,10 @@ describe('store-remote-entry: written version order', () => {
 
   describe('dynamic path (update-cache)', () => {
     it('keeps the order when a later remote adds an older tag', async () => {
-      await createProcessRemoteEntries(config, adapters)([
-        entry('team/mfe-a', [dep('2.2.0')]),
-        entry('team/mfe-b', [dep('2.1.3')]),
-      ]);
+      await createProcessRemoteEntries(
+        config,
+        adapters
+      )([entry('team/mfe-a', [dep('2.2.0')]), entry('team/mfe-b', [dep('2.1.3')])]);
 
       await createUpdateCache(config, adapters)(entry('team/mfe-c', [dep('2.1.2')]));
 
@@ -124,10 +130,10 @@ describe('store-remote-entry: written version order', () => {
     });
 
     it('keeps the order when a later remote adds a newer tag', async () => {
-      await createProcessRemoteEntries(config, adapters)([
-        entry('team/mfe-a', [dep('2.1.2')]),
-        entry('team/mfe-b', [dep('2.1.3')]),
-      ]);
+      await createProcessRemoteEntries(
+        config,
+        adapters
+      )([entry('team/mfe-a', [dep('2.1.2')]), entry('team/mfe-b', [dep('2.1.3')])]);
 
       await createUpdateCache(config, adapters)(entry('team/mfe-c', [dep('2.2.0')]));
 

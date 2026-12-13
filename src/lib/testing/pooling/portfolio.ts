@@ -20,7 +20,6 @@ import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/sha
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
 import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createChunkRepository } from 'lib/core/3.adapters/storage/chunk.repository';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
@@ -29,6 +28,9 @@ import { hasPoolResults } from 'lib/core/1.domain/pooling/pool-state';
 import { auditDecideWrites } from 'lib/testing/decide-write-audit';
 import { emittedUrls, tearsByPool, withLabelledPools } from './no-tear';
 import { type CopySpec, storedRecord, version } from './portfolio-fixtures';
+import { isChunkRecord } from './generate-portfolio';
+import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 export type { CopySpec };
 
@@ -85,6 +87,14 @@ export type DynamicLoad = {
   merged: ImportMap;
 };
 
+// A record with chunks marks its own specifiers; chunk pseudo-externals (flat chunking) mark the whole remote.
+export const publishesChunks = (entry: RemoteEntry | undefined, specifier: string): boolean =>
+  !!entry?.shared.some(
+    s =>
+      isChunkRecord(s.packageName) ||
+      (specifier in s.entries && Object.keys(s.chunks ?? {}).length > 0)
+  );
+
 export const portfolio = (
   scopeUrls: Record<RemoteName, string>,
   {
@@ -127,11 +137,9 @@ export const portfolio = (
     if (realRepositories) {
       adapters.remoteInfoRepo = createRemoteInfoRepository(storageConfig);
       adapters.scopedExternalsRepo = createScopedExternalsRepository(storageConfig);
-      adapters.sharedChunksRepo = createChunkRepository(storageConfig);
     } else {
       adapters.remoteInfoRepo.getAll = vi.fn(() => ({}));
       adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
-      adapters.sharedChunksRepo.tryGet = vi.fn(() => Optional.empty<string[]>());
       adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
         name in scopeUrls
           ? Optional.of({ scopeUrl: scopeUrls[name]!, exposes: [] } as RemoteInfo)
@@ -142,12 +150,18 @@ export const portfolio = (
     adapters.manifestProvider = {
       provide: manifest => Promise.resolve(manifest as FederationManifest),
     };
+    config.convertLegacyRemoteEntryFn = convertV4RemoteEntry;
     adapters.remoteEntryProvider = {
       provide: url => {
         const entry = published.get(url.split('?')[0]!);
-        return entry
-          ? Promise.resolve(structuredClone(entry))
-          : Promise.reject(new Error(`404 - ${url}`));
+        if (!entry) return Promise.reject(new Error(`404 - ${url}`));
+        const fetched = structuredClone(entry);
+        // Only a declared v4 entry is converted: hand-written entries without `$version` keep every record.
+        return Promise.resolve(
+          (fetched.$version as string) === 'v4'
+            ? normalizeRemoteEntry(fetched, entry.url, config)
+            : fetched
+        );
       },
     };
     // The flows end by installing their map: that is the map a test reads.
@@ -239,15 +253,9 @@ export const portfolio = (
       : withLabelledPools(stored());
 
   // Read off what the test published, never through the repositories pooling reads, so the oracle cannot share
-  // its blind spot: a bundle with chunks, or a remote with `@nf-internal/` externals (flat chunking).
-  const isChunked = (remote: RemoteName, bundle: string | undefined): boolean => {
-    const entry = latest.get(remote);
-    if (!entry) return false;
-    return (
-      (bundle !== undefined && (entry.chunks?.[bundle]?.length ?? 0) > 0) ||
-      entry.shared.some(s => s.packageName.startsWith('@nf-internal/'))
-    );
-  };
+  // its blind spot.
+  const isChunked = (remote: RemoteName, specifier: string): boolean =>
+    publishesChunks(latest.get(remote), specifier);
 
   const assertNoTear = (importMap: ImportMap) => {
     if (!checkTear) return;
@@ -365,7 +373,6 @@ export const portfolio = (
     adapters.remoteInfoRepo.commit();
     adapters.scopedExternalsRepo.commit();
     adapters.sharedExternalsRepo.commit();
-    adapters.sharedChunksRepo.commit();
     ({ config, adapters, drivers } = wire(clearStorage));
     writes = 0;
     page = undefined;

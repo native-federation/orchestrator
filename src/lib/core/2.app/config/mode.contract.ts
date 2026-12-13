@@ -1,4 +1,4 @@
-import type { RemoteEntry } from 'lib/core/1.domain';
+import type { FederationInfo, RemoteEntry } from 'lib/core/1.domain';
 
 export type ModeProfileConfig = {
   latestSharedExternal: boolean;
@@ -9,10 +9,6 @@ export type ModeProfileConfig = {
   mergeManifests?: boolean;
   /** @deprecated Use `devtools.preferDevBuilds`. */
   enableDebugging?: boolean;
-};
-
-export type ModeFeatureConfig = {
-  convertFlatSharedInfo: boolean;
 };
 
 export type ModeDevtoolsConfig = {
@@ -32,8 +28,8 @@ export type ModeStrictnessConfig = {
 export type ModeConfig = {
   strict: ModeStrictnessConfig;
   profile: ModeProfileConfig;
-  feature: ModeFeatureConfig;
   devtools: ModeDevtoolsConfig;
+  convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
 };
 
 export type ModeOptions = {
@@ -47,8 +43,10 @@ export type ModeOptions = {
     /** @deprecated Removed in 4.8.0 and ignored: a package always runs from one build. */
     scopeUncoveredEntrypoints?: boolean;
   };
-  feature?: Partial<ModeFeatureConfig>;
   devtools?: Partial<ModeDevtoolsConfig>;
+  convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
 };
 
 export type TransformRemoteEntry = (entry: RemoteEntry) => RemoteEntry | Promise<RemoteEntry>;
+
+export type ConvertLegacyRemoteEntry = (legacy: { $version?: string }) => FederationInfo;

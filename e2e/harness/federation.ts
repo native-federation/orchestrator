@@ -15,12 +15,12 @@ import { type GroupTear, tearsByPool } from 'lib/testing/pooling/no-tear';
 
 const HERE = __dirname;
 
-const bundleBoot = async () => {
+const bundle = async (entry: string, format: 'iife' | 'esm') => {
   const out = await build({
-    entryPoints: [resolve(HERE, 'boot.ts')],
+    entryPoints: [resolve(HERE, entry)],
     bundle: true,
     write: false,
-    format: 'iife',
+    format,
     platform: 'browser',
     target: 'chrome120',
     alias: { lib: resolve(HERE, '../../src/lib') },
@@ -63,6 +63,11 @@ export type Tear = GroupTear;
 export type Federation = {
   /** Serve these entries and run a full init over a manifest containing them. One page load. */
   init: (remotes: RemoteEntry[], opts?: InitOptions) => Promise<void>;
+  /**
+   * Serve these entries and boot the page through `src/scripts/quickstart-v4.ts` instead of the e2e boot;
+   * resolves once it registered `orch.init-ready`. The page then has only `window.loadRemoteModule`.
+   */
+  quickstartV4: (remotes: RemoteEntry[]) => Promise<void>;
   /** Load a remote at runtime, after the map is committed (needs `shim: true` to be observable). */
   initRemoteEntry: (url: string) => Promise<void>;
 
@@ -75,6 +80,8 @@ export type Federation = {
   load: (remoteName: string, exposedModule?: string) => Promise<Loaded>;
   /** `preloadRemoteModule`. */
   preload: (remoteName: string, exposedModule?: string) => Promise<void>;
+  /** Load the exposed module and import its lazy chunks; returns the `__id` of each. */
+  lazy: (remoteName: string, exposedModule?: string) => Promise<string[]>;
   loadAll: () => Promise<Record<string, Loaded>>;
   /** What `specifier` resolves to for code served from `scopeUrl`. */
   resolve: (specifier: string, scopeUrl: string) => Promise<string>;
@@ -100,6 +107,7 @@ export type Federation = {
 
   warns: () => Promise<string[]>;
   debugs: () => Promise<string[]>;
+  errors: () => Promise<string[]>;
   /**
    * Every remote the stored record keeps off an elected build, read live from the last init's namespace,
    * so verdicts a later `initRemoteEntry` writes are included: `<remote> incompatible` / `<remote>
@@ -121,7 +129,7 @@ export type Federation = {
   store: (namespace?: string) => Promise<SharedExternals>;
 };
 
-type Worker = { harness: Harness; boot: string };
+type Worker = { harness: Harness; boot: string; quickstartV4: string };
 
 const call = <T>(page: Page, method: string, ...args: unknown[]): Promise<T> =>
   page.evaluate(
@@ -135,11 +143,15 @@ const call = <T>(page: Page, method: string, ...args: unknown[]): Promise<T> =>
   ) as Promise<T>;
 
 export const test = base.extend<{ nf: Federation }, Worker>({
-  boot: [async ({}, use) => use(await bundleBoot()), { scope: 'worker' }],
+  boot: [async ({}, use) => use(await bundle('boot.ts', 'iife')), { scope: 'worker' }],
+  quickstartV4: [
+    async ({}, use) => use(await bundle('../../src/scripts/quickstart-v4.ts', 'esm')),
+    { scope: 'worker' },
+  ],
 
   harness: [
-    async ({ boot }, use) => {
-      const harness = await startServer(boot);
+    async ({ boot, quickstartV4 }, use) => {
+      const harness = await startServer(boot, quickstartV4);
       await use(harness);
       await harness.close();
     },
@@ -215,6 +227,16 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         await call(page, 'init', ...(await boot(remotes, opts)));
       },
 
+      quickstartV4: async remotes => {
+        listed = remotes;
+        mark = harness.requests.length;
+        harness.serve(compile(remotes));
+        await page.goto(`http://${PAGE_HOST}/?quickstart=v4`);
+        await page.waitForFunction(() =>
+          (globalThis as { __registered?: string[] }).__registered?.includes('orch.init-ready')
+        );
+      },
+
       initRemoteEntry: async url => {
         await call(page, 'initRemoteEntry', url);
       },
@@ -229,6 +251,8 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         call<Loaded>(page, 'load', remoteName, exposedModule),
       preload: (remoteName, exposedModule = './comp') =>
         call<void>(page, 'preload', remoteName, exposedModule),
+      lazy: (remoteName, exposedModule = './comp') =>
+        call<string[]>(page, 'lazy', remoteName, exposedModule),
       loadAll: async () => {
         const loaded: Record<string, Loaded> = {};
         for (const entry of listed)
@@ -267,6 +291,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
 
       warns: async () => (await session()).warns,
       debugs: async () => (await session()).debugs,
+      errors: async () => (await session()).errors,
       writes: async () => (await session()).writes,
 
       islands: async () => {

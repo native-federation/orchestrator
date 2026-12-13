@@ -3,12 +3,14 @@ import { resolve } from 'node:path';
 import type { ImportMap } from 'lib/core/1.domain';
 import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
+import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 /**
- * Pins the import map and preloads the 4.x runtime produces for every v4 remoteEntry shape: flat externals
+ * Pins the import map and preloads the 4.x runtime produced for every v4 remoteEntry shape: flat externals
  * with flat or dense chunking (mfe1, mfe2), dense (mfe3..mfe11), and the 4.10 additions (`exposes[].chunks`,
- * `preload`, `integrity`) in the synthetic `legacy/v410` entry. A change to a golden is a change to what a
- * host built against 4.x gets, so each one has to be explained.
+ * `preload`, `integrity`) in the synthetic `legacy/v410` entry. The goldens were recorded on 4.x; the same
+ * entries now reach the v5 runtime through `convertV4RemoteEntry`. A change to a golden is a change to what a
+ * host built against 4.x gets, so each one must cite a `LEGACY_DIFFS` row.
  *
  * Keys are sorted at every level and preload lists are sorted: neither order means anything to the browser,
  * so a golden only changes when a mapping, scope, integrity value or preloaded URL does.
@@ -22,6 +24,51 @@ import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.st
  * - preload: the bundle chunks of an eager `preload: true` record, preloaded only when its build serves.
  */
 const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
+
+/**
+ * Every way the v5 runtime over converted entries may differ from the 4.x goldens, with its cause and the
+ * golden lines it changed when the input switched to the converter. Neither changes a golden: no fixture is
+ * a 4.10 flat-chunking build, and no row reaches the shareScope fallback. Each is pinned instead by the spec
+ * rows it names. Owner chunks, which replaced the bundle join, changed no golden line either.
+ */
+type LegacyDiff = {
+  cause: string;
+  change: string;
+  goldenLines: number;
+  pinnedBy: [file: string, title: string][];
+};
+
+const LEGACY_DIFFS: LegacyDiff[] = [
+  {
+    cause: 'the v4 converter',
+    change:
+      "a 4.10 flat-chunking build's `exposes[].chunks` rows, which 4.x only preloaded, are mapped",
+    goldenLines: 0,
+    pinnedBy: [
+      [
+        'v4/convert-v4-remote-entry.spec.ts',
+        "keeps a 4.10 flat-chunking module's `exposes[].chunks` beside the pseudo-externals",
+      ],
+    ],
+  },
+  {
+    cause: 'owner chunks',
+    change:
+      "a skipped shareScope copy served by the non-strict fallback maps its owner's chunks, on the " +
+      'dynamic path and the init path',
+    goldenLines: 0,
+    pinnedBy: [
+      [
+        'core/2.app/steps/convert-to-import-map.spec.ts',
+        'a shareScope skip without an override (non-strict)',
+      ],
+      [
+        'core/2.app/steps/generate-import-map.chunks.spec.ts',
+        "should map the skip copy's chunks in the init shareScope fallback without an override",
+      ],
+    ],
+  },
+];
 
 type Entry = { name: string; shared: object[]; exposes?: { key: string }[] };
 
@@ -84,7 +131,6 @@ async function pin(keys: string[], dynamic: string[]) {
       storage: globalThisStorageEntry,
       storageNamespace: `nf-legacy-pin-${namespace++}`,
       logger: { debug: () => {}, warn: () => {}, error: () => {} },
-      feature: { convertFlatSharedInfo: true },
       setImportMapFn: async map => {
         maps.push(structuredClone(map));
         return map;
@@ -93,6 +139,7 @@ async function pin(keys: string[], dynamic: string[]) {
         preloaded.push([...urls]);
       },
       loadModuleFn: async () => ({}),
+      convertLegacyRemoteEntryFn: convertV4RemoteEntry,
     }
   );
   for (const k of dynamic) {
@@ -119,6 +166,11 @@ async function pin(keys: string[], dynamic: string[]) {
 
 describe('initFederation (legacy import map pin)', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it.each(LEGACY_DIFFS)('$cause changes $goldenLines golden lines and names its pins', diff => {
+    for (const [file, title] of diff.pinnedBy)
+      expect(readFileSync(resolve(__dirname, '..', file), 'utf8')).toContain(title);
+  });
 
   it.each([
     ['mixed', [...MFES, 'v410'], []],
