@@ -156,7 +156,6 @@ function shareRows(external: DeepReadonly<SharedExternal> | undefined): Row[] {
   return external?.versions.filter(v => v.action === 'share') ?? [];
 }
 
-// Keyed by tag and remote rather than the first row per remote, so record order never decides.
 function buildsOf(
   rows: Row[],
   rootRows: Row[],
@@ -165,10 +164,10 @@ function buildsOf(
   const builds = new Map<string, UnpricedBuild>();
   for (const row of rows)
     for (const copy of row.remotes) {
-      const key = `${row.tag}|${copy.name}`;
-      if (copy.servedBy || builds.has(key) || shipsTwoTags(consumers.get(copy.name)!)) continue;
+      if (copy.servedBy || builds.has(copy.name) || shipsTwoTags(consumers.get(copy.name)!))
+        continue;
       const basis = copy === row.remotes[0];
-      builds.set(key, {
+      builds.set(copy.name, {
         remote: copy.name,
         tag: row.tag,
         host: basis && row.host,
@@ -408,8 +407,8 @@ function rejectsServingTag(
 const rejectsTag = ({ row, copy }: Placed, tag: VersionName, accepts: AcceptsTag): boolean =>
   copy.strictVersion && !accepts(tag, row.tag, copy.requiredVersion);
 
-// A declared-package merge across builds can still place one build at two tags, host included; no row could
-// serve both, so it runs the package from its own build.
+// A declared-package merge across builds can still place one build at two tags, host included; no one row serves
+// both, so it is no candidate.
 const shipsTwoTags = (placed: Placed[]): boolean =>
   placed.some(p => p.row.tag !== placed[0]!.row.tag);
 

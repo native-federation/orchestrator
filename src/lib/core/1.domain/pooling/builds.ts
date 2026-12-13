@@ -35,7 +35,7 @@ export type Build = {
 export function copiesByRemote(members: readonly PoolMember[]): Map<RemoteName, Copy[]> {
   const shipped = new Map<RemoteName, Copy[]>();
   for (const member of members)
-    for (const [remote, { version, meta }] of recordsByRemote(member)) {
+    for (const [remote, { version, meta }] of recordByRemote(member)) {
       let copies = shipped.get(remote);
       if (!copies) shipped.set(remote, (copies = []));
       copies.push({
@@ -51,10 +51,10 @@ export function copiesByRemote(members: readonly PoolMember[]): Map<RemoteName, 
 }
 
 // One record the remote ships for the member, with the row it sits in.
-export type RemoteRecord = DeepReadonly<{ version: SharedVersion; meta: SharedVersionMeta }>;
+type RemoteRecord = DeepReadonly<{ version: SharedVersion; meta: SharedVersionMeta }>;
 
 // A build ships a member in one record, so a second one is a record it cannot produce: the first wins whole.
-export function recordsByRemote(member: PoolMember): Map<RemoteName, RemoteRecord> {
+export function recordByRemote(member: PoolMember): Map<RemoteName, RemoteRecord> {
   const records = new Map<RemoteName, RemoteRecord>();
   for (const version of member.external.versions)
     for (const meta of version.remotes)

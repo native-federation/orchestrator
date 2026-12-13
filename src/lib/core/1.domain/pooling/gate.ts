@@ -13,7 +13,7 @@ import {
   SpecifierTags,
 } from 'lib/core/1.domain/externals/specifier';
 import * as _path from 'lib/utils/path';
-import { type Build, buildOf, type Copy, recordsByRemote } from './builds';
+import { type Build, buildOf, type Copy, recordByRemote } from './builds';
 import type { PoolMember } from './membership';
 import { agrees, unwitnessedGap } from './rules';
 
@@ -205,10 +205,10 @@ export function coverFromMap(
   const files: Coverable[] = [];
   for (const member of mine) {
     const action = actions[member.name]!;
-    const record = recordsByRemote(member).get(remote);
+    const record = recordByRemote(member).get(remote);
     if (!record) continue;
 
-    const entries = record.meta.entries;
+    const { entries } = record.meta;
     const inShareRow = record.version.action === 'share';
     const mapped = mapFiles(entries, view, policy, action);
     if ('unmapped' in mapped) return mapped;

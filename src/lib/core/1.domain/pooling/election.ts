@@ -242,6 +242,7 @@ function packageCopies(
   packageOf: PackageOf
 ): Map<ExternalName, PackageCopy> {
   const packages = new Map<ExternalName, PackageCopy>();
+  // A build a merge places at two tags counts as one copy at its first record's tag.
   for (const copy of copies)
     for (const s of copy.specifiers) {
       const pkg = packageOf(s);
