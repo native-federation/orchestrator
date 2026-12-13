@@ -72,12 +72,13 @@ export function createProcessRemoteEntries(
     {
       tag,
       remote,
-      record: cached,
+      readRecord,
       scopeType,
       assertSameVersionCompatibility,
       write,
     }: SharedExternalContext
   ): void {
+    const cached = readRecord();
     // Resolution is a function of the whole remote set, not of the tag list: a remote joining an
     // existing version can take the basis slot (changing what the version serves) and always adds
     // to `versionDemands` (changing what it accepts). Either way the cached actions are stale.

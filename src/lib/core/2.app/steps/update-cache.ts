@@ -292,7 +292,7 @@ export function createUpdateCache(
   // redirect it to the basis.
   function storeCopy(ctx: SharedExternalContext, action: SharedVersionAction): void {
     const { tag, remote } = ctx;
-    const cached = ctx.record;
+    const cached = ctx.readRecord();
     const shared = cached.versions.find(v => v.tag === tag && v.action === 'share');
     if (shared && action !== 'scope') ctx.assertSameVersionCompatibility(shared);
 

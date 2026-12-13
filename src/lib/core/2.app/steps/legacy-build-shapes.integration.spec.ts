@@ -134,6 +134,31 @@ describe('a v5 entry that lists one package at two tags', () => {
     expect(p.config.log.error).not.toHaveBeenCalled();
   });
 
+  // A runtime load decides every copy before it stores any, so both of mfe's records must land in the one
+  // stored record, as on a cold init. Reading the record before the first write kept only the last copy:
+  // the warm page then mapped `http` without its root. A load elects no serving build, so both rows share.
+  it('stores both copies on a dynamic load, and the next page maps both', async () => {
+    const p = fresh();
+    const other: RemoteEntry = {
+      $version: 'v5',
+      name: 'other',
+      url: 'http://other/remoteEntry.json',
+      exposes: [],
+      shared: [record(CORE, '17.1.1', [CORE])],
+    };
+    await p.runInit([other]);
+    await p.runDynamic(twoTags('mfe'));
+
+    expect(rows(p, COMMON)).toEqual(['17.1.1:share:[mfe]', '17.1.0:share:[mfe]']);
+
+    p.reload();
+    const warm = await p.runInit();
+    expect(warm.scopes?.['http://mfe/']).toEqual({
+      [COMMON]: `http://mfe/${file(COMMON)}`,
+      [HTTP]: `http://mfe/${file(HTTP)}`,
+    });
+  });
+
   // A host at two tags is no serving candidate either: it runs the package from its own build, so `http` is
   // mapped. As a candidate it shared 17.1.1, whose copy lists only the root, and dropped `http` silently.
   it('runs the package from its own build when the build is the host', async () => {
