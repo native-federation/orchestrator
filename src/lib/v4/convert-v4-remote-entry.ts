@@ -113,6 +113,7 @@ function alignPackages(shared: SharedInfo[]): SharedInfo[] {
   });
 }
 
+/** Converts a remoteEntry built with Native Federation 4 into a v5 entry; pass it as `convertLegacyRemoteEntryFn`. */
 export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
   const {
     $version: _version,
