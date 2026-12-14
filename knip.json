@@ -10,7 +10,7 @@
     "src/lib/v4.index.ts",
     "src/lib/node.index.ts",
     "src/scripts/quickstart.ts",
-    "src/scripts/quickstart-v4.ts",
+    "src/scripts/quickstart-v5.ts",
     "src/scripts/init-registry.ts",
     "src/scripts/node-loader.ts"
   ],

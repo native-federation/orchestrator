@@ -81,7 +81,7 @@ jobs:
           echo "tgz=$TGZ" >> "$GITHUB_OUTPUT"
 
           tar -tzf "$TGZ" | sort > out/contents.txt
-          UNEXPECTED=$(grep -vE '^package/(package\.json|README\.md|LICENSE\.md|quickstart\.mjs|init-registry\.mjs|fesm2022/.+|types/.+|node-loader/.+)$' out/contents.txt || true)
+          UNEXPECTED=$(grep -vE '^package/(package\.json|README\.md|LICENSE\.md|quickstart\.mjs|quickstart-v5\.mjs|init-registry\.mjs|fesm2022/.+|types/.+|node-loader/.+)$' out/contents.txt || true)
           if [ -n "$UNEXPECTED" ]; then
             echo "::error::Unexpected files in tarball:"; echo "$UNEXPECTED"; exit 1
           fi

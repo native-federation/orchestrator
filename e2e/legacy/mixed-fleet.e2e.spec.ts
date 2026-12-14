@@ -119,11 +119,11 @@ test('skips the recorded remotes without the converter and still loads the v5 on
   expect((await nf.load('team/v5', EXPOSED)).remote).toBe('team/v5');
 });
 
-test('boots the fleet through quickstart-v4.mjs', async ({ nf, page }) => {
+test('boots the fleet through quickstart.mjs', async ({ nf, page }) => {
   const errors = watchErrors(page);
   const remotes = fleet();
   const servedVersions = watchEntries(page, remotes);
-  await nf.quickstartV4(remotes);
+  await nf.quickstart(remotes);
   expect(await servedVersions()).toEqual(SERVED_VERSIONS);
 
   for (const [name, key] of exposedOf(remotes)) {

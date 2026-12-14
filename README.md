@@ -91,6 +91,8 @@ Your micro frontends are now loaded and ready to use. The runtime handles the wh
 <script src="https://unpkg.com/@softarc/native-federation-orchestrator@4.10.0/quickstart.mjs"></script>
 ```
 
+It also reads remotes built with Native Federation 4. For a page whose remotes are all built with Native Federation 5, `quickstart-v5.mjs` is the same script without the converter.
+
 ## Advanced Usage
 
 The quickstart is intended for experimenting. For production environments it is recommended to use a custom orchestrator based on the vnf library, this gives more control over the initialization process and allows for custom logging implementations like Bugsnag or Sentry rather than the default `consoleLogger`:
