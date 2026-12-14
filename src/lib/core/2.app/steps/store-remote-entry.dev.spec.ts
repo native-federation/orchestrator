@@ -3,7 +3,7 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
  * A dev build marks its shared externals with `dev: { entryPoint }`. Only the mark is kept, as `dev: true`,
- * whether or not `profile.enableDebugging` is on: the entry point is an absolute path on the build machine that
+ * whether or not `devtools.preferDevBuilds` is on: the entry point is an absolute path on the build machine that
  * nothing reads.
  */
 describe('store-remote-entry: dev mark', () => {

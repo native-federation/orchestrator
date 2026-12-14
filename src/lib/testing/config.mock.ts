@@ -27,7 +27,6 @@ export const mockConfig = (): ConfigContract => ({
     skipInvalidExternalVersions: false,
     overrideCachedRemotes: 'always',
     overrideCachedRemotesIfURLMatches: false,
-    enableDebugging: false,
   },
   devtools: { enable: true, preferDevBuilds: false },
 });

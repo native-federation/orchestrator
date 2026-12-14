@@ -59,7 +59,7 @@ describe('basis', () => {
     });
   });
 
-  // `preferDev` is passed only by page-load init with `profile.enableDebugging` on (#118).
+  // `preferDev` is passed only by page-load init with `devtools.preferDevBuilds` on (#118).
   describe('isBetterBasis with preferDev', () => {
     const dev = (name: string, entries: string[], cached = false): SharedVersionMeta => ({
       ...remote(name, entries, cached),
