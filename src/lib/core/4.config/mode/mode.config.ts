@@ -7,9 +7,7 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
   if (!enableDevtools) {
     const ignored = [
       override.devtools?.transformRemoteEntryFn && 'devtools.transformRemoteEntryFn',
-      override.devtools?.preferDevBuilds &&
-        !override.profile?.enableDebugging &&
-        'devtools.preferDevBuilds',
+      override.devtools?.preferDevBuilds && 'devtools.preferDevBuilds',
     ].filter(Boolean);
     if (ignored.length > 0) {
       log?.warn(1, `${ignored.join(' and ')} ignored because devtools.enable is false.`);
@@ -38,10 +36,7 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
     profile: { ...defaultProfile, ...(override.profile ?? {}) },
     devtools: {
       enable: enableDevtools,
-      // The deprecated profile.enableDebugging was the 4.10 switch for dev precedence and keeps working on its own.
-      preferDevBuilds:
-        (enableDevtools && (override.devtools?.preferDevBuilds ?? false)) ||
-        (override.profile?.enableDebugging ?? false),
+      preferDevBuilds: enableDevtools && (override.devtools?.preferDevBuilds ?? false),
       transformRemoteEntryFn: override.devtools?.transformRemoteEntryFn,
     },
     convertLegacyRemoteEntryFn: override.convertLegacyRemoteEntryFn,

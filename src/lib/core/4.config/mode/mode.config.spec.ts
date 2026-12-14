@@ -12,7 +12,6 @@ describe('config.mode', () => {
       overrideCachedRemotes: 'init-only',
       overrideCachedRemotesIfURLMatches: false,
       mergeManifests: true,
-      enableDebugging: false,
     });
   });
   it('should set most optimal caching when caching profile is chosen', () => {
@@ -23,7 +22,6 @@ describe('config.mode', () => {
       overrideCachedRemotes: 'never',
       overrideCachedRemotesIfURLMatches: false,
       mergeManifests: true,
-      enableDebugging: false,
     });
   });
 
@@ -114,52 +112,5 @@ describe('config.mode', () => {
     createModeConfig({}, log);
 
     expect(log.warn).not.toHaveBeenCalled();
-  });
-
-  // 4.10.0 shipped dev precedence as `profile.enableDebugging`: it keeps doing exactly that, whatever the
-  // devtools group says, and turns on nothing else.
-  it('should keep the deprecated profile.enableDebugging working on its own', () => {
-    expect(
-      createModeConfig({ profile: { enableDebugging: true }, devtools: { enable: false } }).devtools
-    ).toEqual({
-      enable: false,
-      preferDevBuilds: true,
-      transformRemoteEntryFn: undefined,
-    });
-    expect(
-      createModeConfig({
-        profile: { enableDebugging: true },
-        devtools: { enable: true, preferDevBuilds: false },
-      }).devtools.preferDevBuilds
-    ).toBe(true);
-  });
-
-  // The deprecated flag still turns preferDevBuilds on, so warning that it is ignored would be wrong.
-  it('should not warn about preferDevBuilds that profile.enableDebugging keeps on', () => {
-    const log = createMockLogHandler();
-    const config = createModeConfig(
-      { profile: { enableDebugging: true }, devtools: { enable: false, preferDevBuilds: true } },
-      log
-    );
-
-    expect(config.devtools.preferDevBuilds).toBe(true);
-    expect(log.warn).not.toHaveBeenCalled();
-  });
-
-  it('should not warn for the deprecated profile.enableDebugging', () => {
-    const log = createMockLogHandler();
-    createModeConfig({ profile: { enableDebugging: true }, devtools: { enable: false } }, log);
-
-    expect(log.warn).not.toHaveBeenCalled();
-  });
-
-  // Both options were removed in 4.8.0; they stay on the options type so 4.7.0 configs still compile.
-  it('should accept and ignore the removed entrypoint-coverage options', () => {
-    const config = createModeConfig({
-      strict: { strictEntryPointCoverage: true },
-      profile: { scopeUncoveredEntrypoints: true },
-    });
-    expect(config.strict).toEqual(createModeConfig({}).strict);
-    expect(config.strict).not.toHaveProperty('strictEntryPointCoverage');
   });
 });

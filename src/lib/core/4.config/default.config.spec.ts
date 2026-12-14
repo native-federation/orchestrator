@@ -58,7 +58,6 @@ describe('DefaultConfig', () => {
           overrideCachedRemotes: 'init-only',
           overrideCachedRemotesIfURLMatches: false,
           mergeManifests: true,
-          enableDebugging: false,
         },
         devtools: { enable: true, preferDevBuilds: false },
       });

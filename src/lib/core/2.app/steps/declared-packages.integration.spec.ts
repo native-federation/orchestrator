@@ -628,9 +628,9 @@ describe('devtools.preferDevBuilds', () => {
     entry('team/mfe1', lib('@s/fw'), devLib(X, o)),
     entry('mfe2', staticLib(X, o)),
   ];
-  const debugging = (enableDebugging: boolean) => {
+  const debugging = (preferDevBuilds: boolean) => {
     const p = fresh(['shell']);
-    p.config.devtools.preferDevBuilds = enableDebugging;
+    p.config.devtools.preferDevBuilds = preferDevBuilds;
     return p;
   };
 
@@ -694,8 +694,8 @@ describe('devtools.preferDevBuilds', () => {
   });
 
   it('leads the strict scope with the dev build', async () => {
-    const leads = async (enableDebugging: boolean) => {
-      const p = debugging(enableDebugging);
+    const leads = async (preferDevBuilds: boolean) => {
+      const p = debugging(preferDevBuilds);
       await p.runInit(entries({ shareScope: 'strict' }));
       return p.adapters.sharedExternalsRepo.getFromScope('strict')[X]!.versions[0]!.remotes[0]!
         .name;
