@@ -292,11 +292,11 @@ initFederation('http://example.org/manifest.json', {
 ```
 
 - It converts every remote whose `$version` is `'v4'` or missing, fetched by `initFederation` or `initRemoteEntry`. Remotes built with Native Federation 5 are not touched, so one manifest can list both.
-- With the [quickstart](./getting-started.md), load `quickstart-v4.mjs` instead of `quickstart.mjs`: it is the same script with the converter set.
+- The [quickstart](./getting-started.md) `quickstart.mjs` already sets the converter. `quickstart-v5.mjs` is the same script without it, for pages whose remotes are all built with Native Federation 5.
 - On node, pass the same option to `initNodeFederation`: see [Node.js usage](./node.md#remotes-built-with-native-federation-4).
 - A custom remote entry provider passed to `INIT_FLOW_FACTORY` replaces the fetch that calls the option: return v5 entries from it, or call `convertV4RemoteEntry` there yourself.
 
-`/v4` and `quickstart-v4.mjs` ship in 5.0 and for all of 5.x.
+`/v4` and the converter in `quickstart.mjs` ship in 5.0 and for all of 5.x.
 
 #### Transforming remote entries
 

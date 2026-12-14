@@ -140,10 +140,10 @@ async function generateBundles() {
       minify: true
     },
 
-    '@softarc/native-federation-orchestrator/quickstart-v4': {
+    '@softarc/native-federation-orchestrator/quickstart-v5': {
       ...baseConfig,
-      entryPoints: [path.join(PATHS.scripts, "quickstart-v4.ts")],
-      outfile: path.join(OUTPUT_PATHS.quickstart, `quickstart-v4.mjs`),
+      entryPoints: [path.join(PATHS.scripts, "quickstart-v5.ts")],
+      outfile: path.join(OUTPUT_PATHS.quickstart, `quickstart-v5.mjs`),
       bundle: true,
       sourcemap: false,
       minify: true
@@ -190,8 +190,8 @@ function generatePackageExports() {
         "default": "./quickstart.mjs"
       },
 
-      "./quickstart-v4.mjs": {
-        "default": "./quickstart-v4.mjs"
+      "./quickstart-v5.mjs": {
+        "default": "./quickstart-v5.mjs"
       },
 
       "./init-registry.mjs": {
@@ -374,7 +374,7 @@ async function setupDistDirectory() {
 
 const V4_DIR = 'src/lib/v4/';
 const V4_ENTRY = `${PACKAGE_NAME}/v4`;
-const MAY_BUNDLE_V4 = [V4_ENTRY, `${PACKAGE_NAME}/quickstart-v4`];
+const MAY_BUNDLE_V4 = [V4_ENTRY, `${PACKAGE_NAME}/quickstart`];
 
 function checkV4Boundary(metafiles) {
   const errors = [];
