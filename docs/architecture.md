@@ -590,7 +590,8 @@ The repository is organized **flow-first**: every published subpath of the packa
 | `…/audit`                                   | `src/lib/audit/`                 | `src/lib/audit.index.ts`    |
 | `…/node`                                    | `src/lib/node/`                  | `src/lib/node.index.ts`     |
 | `…/module-federation`                       | `src/lib/module-federation/`     | `src/lib/module-federation.index.ts` |
-| `…/quickstart.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
+| `…/v4`                                      | `src/lib/v4/`                    | `src/lib/v4.index.ts`       |
+| `…/quickstart.mjs`, `…/quickstart-v5.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
 
 ### Core
 
@@ -618,6 +619,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 - `audit/` — the externals audit (`/audit`). Depends on core's contracts.
 - `node/` — the Node platform (`/node`): fs-based adapters, the node-loader client, and `initNodeFederation()`. Runs core's flows with its own adapters injected.
 - `module-federation/` — the Module Federation bridge (`/module-federation`): `getShared()` reads the stored shared externals into MF share infos. Depends on core's domain and contracts.
+- `v4/` — the Native Federation 4 remoteEntry converter (`/v4`). Depends on core's types only; `build.js` fails if any bundle other than `/v4` and `quickstart.mjs` includes it.
 - `utils/` — small shared helpers (`Optional`, path utils, `cloneEntry`).
 - `testing/` — shared vitest mocks (not published).
 

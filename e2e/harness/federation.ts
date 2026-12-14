@@ -64,10 +64,10 @@ export type Federation = {
   /** Serve these entries and run a full init over a manifest containing them. One page load. */
   init: (remotes: RemoteEntry[], opts?: InitOptions) => Promise<void>;
   /**
-   * Serve these entries and boot the page through `src/scripts/quickstart-v4.ts` instead of the e2e boot;
+   * Serve these entries and boot the page through `src/scripts/quickstart.ts` instead of the e2e boot;
    * resolves once it emitted `orch.init-ready` on `__NF_BUS__`. The page then has only `window.loadRemoteModule`.
    */
-  quickstartV4: (remotes: RemoteEntry[]) => Promise<void>;
+  quickstart: (remotes: RemoteEntry[]) => Promise<void>;
   /** Load a remote at runtime, after the map is committed (needs `shim: true` to be observable). */
   initRemoteEntry: (url: string) => Promise<void>;
 
@@ -129,7 +129,7 @@ export type Federation = {
   store: (namespace?: string) => Promise<SharedExternals>;
 };
 
-type Worker = { harness: Harness; boot: string; quickstartV4: string };
+type Worker = { harness: Harness; boot: string; quickstart: string };
 
 const call = <T>(page: Page, method: string, ...args: unknown[]): Promise<T> =>
   page.evaluate(
@@ -144,14 +144,14 @@ const call = <T>(page: Page, method: string, ...args: unknown[]): Promise<T> =>
 
 export const test = base.extend<{ nf: Federation }, Worker>({
   boot: [async ({}, use) => use(await bundle('boot.ts', 'iife')), { scope: 'worker' }],
-  quickstartV4: [
-    async ({}, use) => use(await bundle('../../src/scripts/quickstart-v4.ts', 'esm')),
+  quickstart: [
+    async ({}, use) => use(await bundle('../../src/scripts/quickstart.ts', 'esm')),
     { scope: 'worker' },
   ],
 
   harness: [
-    async ({ boot, quickstartV4 }, use) => {
-      const harness = await startServer(boot, quickstartV4);
+    async ({ boot, quickstart }, use) => {
+      const harness = await startServer(boot, quickstart);
       await use(harness);
       await harness.close();
     },
@@ -227,11 +227,11 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         await call(page, 'init', ...(await boot(remotes, opts)));
       },
 
-      quickstartV4: async remotes => {
+      quickstart: async remotes => {
         listed = remotes;
         mark = harness.requests.length;
         harness.serve(compile(remotes));
-        await page.goto(`http://${PAGE_HOST}/?quickstart=v4`);
+        await page.goto(`http://${PAGE_HOST}/?quickstart`);
         await page.waitForFunction(() =>
           (globalThis as { __emitted?: string[] }).__emitted?.includes('orch.init-ready')
         );

@@ -214,7 +214,7 @@ export type Harness = {
   close: () => Promise<void>;
 };
 
-export const startServer = async (boot: string, quickstartV4: string): Promise<Harness> => {
+export const startServer = async (boot: string, quickstart: string): Promise<Harness> => {
   const shims = readFileSync(SHIMS, 'utf8');
   let portfolio = EMPTY;
   const requests: Request[] = [];
@@ -232,14 +232,14 @@ export const startServer = async (boot: string, quickstartV4: string): Promise<H
       `<script src="/nfo-e2e.js"></script></head><body></body></html>`,
   });
 
-  // The page a quickstart-v4.mjs user writes, plus a bus stub that records what is emitted.
+  // The page a quickstart.mjs user writes, plus a bus stub that records what is emitted.
   const quickstartPage = () => ({
     type: 'text/html',
     body:
-      `<!doctype html><html><head><meta charset="utf-8"><title>nfo e2e quickstart-v4</title>` +
+      `<!doctype html><html><head><meta charset="utf-8"><title>nfo e2e quickstart</title>` +
       `<script type="application/json" id="mfe-manifest">${JSON.stringify(portfolio.manifest)}</script>` +
       `<script>globalThis.__NF_BUS__ = { emit: channel => (globalThis.__emitted ??= []).push(channel) };</script>` +
-      `<script type="module" src="/quickstart-v4.mjs"></script></head><body></body></html>`,
+      `<script type="module" src="/quickstart.mjs"></script></head><body></body></html>`,
   });
 
   const server: Server = createServer((req, res) => {
@@ -254,9 +254,9 @@ export const startServer = async (boot: string, quickstartV4: string): Promise<H
     };
 
     if (host === PAGE_HOST) {
-      if (url.pathname === '/' && url.searchParams.get('quickstart') === 'v4')
+      if (url.pathname === '/' && url.searchParams.has('quickstart'))
         return send(quickstartPage(), 'page');
-      if (url.pathname === '/quickstart-v4.mjs') return send(js(quickstartV4), 'page');
+      if (url.pathname === '/quickstart.mjs') return send(js(quickstart), 'page');
       if (url.pathname === '/')
         return send(
           page(url.searchParams.get('shim') === '1', url.searchParams.get('overrides') !== '0'),
