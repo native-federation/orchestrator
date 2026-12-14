@@ -65,7 +65,7 @@ export type Federation = {
   init: (remotes: RemoteEntry[], opts?: InitOptions) => Promise<void>;
   /**
    * Serve these entries and boot the page through `src/scripts/quickstart.ts` instead of the e2e boot;
-   * resolves once it registered `orch.init-ready`. The page then has only `window.loadRemoteModule`.
+   * resolves once it emitted `orch.init-ready` on `__NF_BUS__`. The page then has only `window.loadRemoteModule`.
    */
   quickstart: (remotes: RemoteEntry[]) => Promise<void>;
   /** Load a remote at runtime, after the map is committed (needs `shim: true` to be observable). */
@@ -233,7 +233,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         harness.serve(compile(remotes));
         await page.goto(`http://${PAGE_HOST}/?quickstart`);
         await page.waitForFunction(() =>
-          (globalThis as { __registered?: string[] }).__registered?.includes('orch.init-ready')
+          (globalThis as { __emitted?: string[] }).__emitted?.includes('orch.init-ready')
         );
       },
 

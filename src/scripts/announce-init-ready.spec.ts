@@ -13,20 +13,8 @@ describe('announceInitReady', () => {
     vi.unstubAllGlobals();
   });
 
-  it('does nothing when neither the registry nor the bus is on the page', () => {
+  it('does nothing when no bus is on the page', () => {
     expect(() => announceInitReady(loaders)).not.toThrow();
-  });
-
-  it('registers orch.init-ready on the registry', () => {
-    const register = vi.fn();
-    vi.stubGlobal('__NF_REGISTRY__', { register });
-
-    announceInitReady(loaders);
-
-    expect(register).toHaveBeenCalledWith(
-      'orch.init-ready',
-      expect.objectContaining({ loadRemoteModule: loaders.loadRemoteModule })
-    );
   });
 
   // A hand-made stub of the communication package's protocol-1 bus: only emit is used.
@@ -42,24 +30,9 @@ describe('announceInitReady', () => {
     expect(value.loadRemoteModule).toBe(loaders.loadRemoteModule);
   });
 
-  it('announces on both when both are on the page', () => {
-    const register = vi.fn();
-    const emit = vi.fn();
-    vi.stubGlobal('__NF_REGISTRY__', { register });
-    vi.stubGlobal('__NF_BUS__', { protocol: 1, emit });
-
-    announceInitReady(loaders);
-
-    expect(register).toHaveBeenCalledOnce();
-    expect(emit).toHaveBeenCalledOnce();
-  });
-
-  it('ignores a foreign object on __NF_BUS__ and still registers on the registry', () => {
-    const register = vi.fn();
-    vi.stubGlobal('__NF_REGISTRY__', { register });
+  it('ignores a foreign object on __NF_BUS__', () => {
     vi.stubGlobal('__NF_BUS__', {});
 
     expect(() => announceInitReady(loaders)).not.toThrow();
-    expect(register).toHaveBeenCalledOnce();
   });
 });

@@ -97,8 +97,8 @@ Uses the harness. A fleet of `mfe1`, `mfe2` and `legacy/v410` from [`fixtures/`]
 the core 4.x shape they were recorded in, plus a harness-emitted v5 remote, booted with
 `convertLegacyRemoteEntryFn`, so `convertV4RemoteEntry` runs in the page. Every exposed module loads, the v5
 remote's lazy chunk is imported, and each chunk and preloaded file is downloaded once. Runs on native import
-maps and in es-module-shims shim mode, and once through `src/scripts/quickstart.ts`, which must register
-`orch.init-ready`.
+maps and in es-module-shims shim mode, and once through `src/scripts/quickstart.ts`, which must emit
+`orch.init-ready` on `__NF_BUS__`.
 
 ## `sse/` — the build-notification stream
 
