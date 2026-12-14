@@ -4,6 +4,8 @@
 
 This guide demonstrates how to integrate the @softarc/native-federation-orchestrator orchestrator into your application. The orchestrator is used to integrate micro frontends into any HTML page. As expected, the orchestrator uses the [native-federation mental model](https://www.npmjs.com/package/@angular-architects/native-federation) to share dependencies over the micro frontends and load ES modules.
 
+Upgrading from orchestrator 4? See [Migrating to orchestrator 5](./migration-v5.md).
+
 ## Prerequisites
 
 This library is part of the bigger native-federation mental model and covers the integration of remotes (a.k.a. micro frontend) in the shell (a.k.a. host) application. Therefore, this getting-started tutorial assumes:

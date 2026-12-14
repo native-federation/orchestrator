@@ -91,7 +91,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
 
 **Specification:**
 
-- **$version**: The format of the file; core 5 writes `"v5"`
+- **$version**: The format of the file; core 5 writes `"v5"`. An entry with `"v4"` or no `$version` is converted to this shape when it is fetched, by `convertLegacyRemoteEntryFn` (see [Remotes built with Native Federation 4](./config.md#remotes-built-with-native-federation-4)); nothing after the fetch reads the older shape.
 - **name**: The name of the remote
 - **exposes**: Available components for consumption
 - **shared**: Dependencies that can be shared with other micro frontends, also referred to as "externals".

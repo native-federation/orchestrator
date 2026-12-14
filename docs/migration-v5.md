@@ -1,0 +1,98 @@
+[< back](./../README.md)
+
+# Migrating to orchestrator 5
+
+Orchestrator 5 reads the remoteEntry format of Native Federation 5. Remotes built with Native Federation 4 (or 3) keep working through a converter, so you can upgrade the host first and move the remotes over at your own pace.
+
+This page lists what changes and what you have to do. Most hosts need one step or none.
+
+## Who needs to do what
+
+| You …                                                                                                                                     | Do this                                                                                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| load `quickstart.mjs`                                                                                                                     | Nothing: it reads remotes built with Native Federation 4 and 5. If every remote is built with Native Federation 5, you may load `quickstart-v5.mjs` instead (the same script without the converter). |
+| call `initFederation` or `initNodeFederation` and run remotes built with Native Federation 4                                              | Pass `convertLegacyRemoteEntryFn: convertV4RemoteEntry`, see [Reading remotes built with Native Federation 4](#reading-remotes-built-with-native-federation-4).                                      |
+| listen for `orch.init-ready` on `__NF_REGISTRY__`, or use `init-registry.mjs` or `/registry`                                              | Switch to the communication bus, see [The event registry is removed](#the-event-registry-is-removed).                                                                                                |
+| pass `profile.enableDebugging`, `strict.strictEntryPointCoverage`, `profile.scopeUncoveredEntrypoints` or `feature.convertFlatSharedInfo` | Remove or replace them, see [Removed options](#removed-options).                                                                                                                                     |
+| import types from `/sdk` or `/options`, or replace an adapter                                                                             | Check [Type changes](#type-changes-on-sdk-and-options).                                                                                                                                              |
+| keep the cache in `localStorage` or `sessionStorage`, or read it from a tool                                                              | Read [The cache is dropped once](#the-cache-is-dropped-once).                                                                                                                                        |
+
+## Upgrade order: hosts first
+
+An orchestrator 4 host can't read a remote built with Native Federation 5: the remote's chunk imports are missing from the import map, and the first navigation into it fails with "Failed to resolve module specifier". So:
+
+1. Upgrade every host to orchestrator 5, with the converter while any remote is still built with Native Federation 4.
+2. Move the remotes to Native Federation 5, in any order. A manifest can list both kinds: each remote's chunks are mapped under its own scope.
+3. Once no remote is built with Native Federation 4, you may drop the converter (or switch to `quickstart-v5.mjs`).
+
+## Reading remotes built with Native Federation 4
+
+A remoteEntry whose `$version` is `'v4'` or missing was built with Native Federation 4 or older. Orchestrator 5 reads it only through a converter:
+
+- **Quickstart**: `quickstart.mjs` includes the converter. `quickstart-v5.mjs` doesn't.
+- **Library**: import the converter from its own entry point, so a page that doesn't need it doesn't download it:
+
+```typescript
+import { initFederation } from '@softarc/native-federation-orchestrator';
+import { convertV4RemoteEntry } from '@softarc/native-federation-orchestrator/v4';
+
+initFederation('http://example.org/manifest.json', {
+  convertLegacyRemoteEntryFn: convertV4RemoteEntry,
+});
+```
+
+On node, pass the same option to `initNodeFederation` (see [Node.js usage](./node.md#remotes-built-with-native-federation-4)). A custom remote entry provider replaces the fetch that runs the converter: return v5 entries from it, or call `convertV4RemoteEntry` there yourself. More in [Remotes built with Native Federation 4](./config.md#remotes-built-with-native-federation-4).
+
+Without the converter, a remote built with Native Federation 4 fails like a remoteEntry that can't be fetched: it is skipped with a "Could not fetch remote" warning, or the init throws with `strict.strictRemoteEntry`, and `initRemoteEntry` rejects. The error names the remote entry and says it is not v5. A remoteEntry with any other `$version` (for example `'v6'`) is never converted and fails the same way, with or without the converter.
+
+The converter keeps old remotes running as they did on orchestrator 4, with these differences:
+
+- A chunk the old remoteEntry doesn't list can't be mapped. Relative imports between chunks keep working; a bare `@nf-internal/…` import of an unlisted chunk fails at load, as it did on orchestrator 4.
+- A package published as several records in one build (Native Federation 4.9 and 4.10 could split a package, or list two versions of it) becomes one record: it runs at the version and config of the record that holds the package root, and keeps the entry points and chunks of all its records.
+- Remotes built with Native Federation 4.9 or older never published which chunks a module needs first, so only their entry files are preloaded.
+- A remote that publishes its shared packages flat, one record per entry point (`outFileName`), has them grouped by npm name, as `feature.convertFlatSharedInfo: true` did.
+
+The converted entry is stored, so a page that reads it from the cache doesn't convert it again.
+
+`/v4`, the converter option and the converter in `quickstart.mjs` ship for all of 5.x.
+
+## Removed options
+
+| Removed                                                   | Instead                                                                                                                                 |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `profile.enableDebugging`                                 | `devtools.preferDevBuilds`. It needs `devtools.enable`, which is on by default; the old flag worked even with `devtools.enable: false`. |
+| `strict.strictEntryPointCoverage`                         | Nothing: ignored since 4.8.0.                                                                                                           |
+| `profile.scopeUncoveredEntrypoints`                       | Nothing: ignored since 4.8.0.                                                                                                           |
+| `feature.convertFlatSharedInfo` (and the `feature` group) | Nothing: remotes built with Native Federation 5 publish one record per package, and the converter groups older remotes by npm name.     |
+
+TypeScript flags these options. A JavaScript caller that still passes one gets no warning: the option is ignored. In particular, `profile.enableDebugging: true` no longer prefers dev builds; set `devtools.preferDevBuilds: true` instead.
+
+## The event registry is removed
+
+The event registry (`@softarc/native-federation-orchestrator/registry`, `init-registry.mjs` and `window.__NF_REGISTRY__`) is gone. Its replacement is the page-wide bus of [`@softarc/native-federation-communication`](https://github.com/native-federation/communication).
+
+The quickstart no longer registers `orch.init-ready` on `__NF_REGISTRY__`. It emits it on `__NF_BUS__`:
+
+- Load the bus's `init-bus.js` before `quickstart.mjs` and replace `__NF_REGISTRY__.onReady('orch.init-ready', …)` with `__NF_BUS__.on('orch.init-ready', …)`. See [Avoiding race conditions](./getting-started.md#avoiding-race-conditions) for the full page.
+- For your own events, see [Migrating from the registry](https://github.com/native-federation/communication/blob/main/docs/migrating-from-registry.md).
+
+## Type changes on `/sdk` and `/options`
+
+`RemoteEntry` (exported from `/options` for `devtools.transformRemoteEntryFn`, and from `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). A transform sees v5 entries only: an older remote reaches it after the converter. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.
+
+`/sdk` is not covered by semver, but these changes are worth knowing if you replace an adapter or read stored records:
+
+| 4.x                                                          | 5.0                                              |
+| ------------------------------------------------------------ | ------------------------------------------------ |
+| `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package        |
+| `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `chunks`: the owner's chunk map                  |
+| `SharedVersionMeta.dense`                                    | removed                                          |
+| `RemoteModule.chunks` (`string[]`)                           | `ChunkMap`; entries with `initial` are preloaded |
+| `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: chunks are stored with their owner      |
+| `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleInitialChunkUrls`                      |
+
+## The cache is dropped once
+
+The first page load on orchestrator 5 finds a cache written by another version and drops it, so it fetches every remoteEntry again. This only matters if you keep the cache across page loads (`localStorage` or `sessionStorage`); the default `globalThis` storage starts empty on every page anyway.
+
+The stored records carry each owner's `chunks` in place of `bundle`. The `shared-chunks` entry is no longer written or read; an old one stays in `localStorage` or `sessionStorage` until the storage is cleared. A tool that reads the storage should read the keys the [storage descriptor](./config.md#discovering-the-storage-from-tools) lists.

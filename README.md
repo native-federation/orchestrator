@@ -131,6 +131,7 @@ const HeaderComponent = await loadRemoteModule('team/mfe2', './Header');
 | [🖥️ Node.js (server-side) usage](https://github.com/native-federation/orchestrator/blob/main/docs/node.md)    | SSR / Node entry, loader hook, migration guide  |
 | [🏗️ Architecture](https://github.com/native-federation/orchestrator/blob/main/docs/architecture.md)           | Understanding the native federation domain      |
 | [⚙️ Configuration](https://github.com/native-federation/orchestrator/blob/main/docs/config.md)                | Complete configuration reference                |
+| [⬆️ Migrating to v5](https://github.com/native-federation/orchestrator/blob/main/docs/migration-v5.md)        | Upgrading from orchestrator 4                   |
 | [🔄 Version Resolution](https://github.com/native-federation/orchestrator/blob/main/docs/version-resolver.md) | How dependency conflicts are resolved           |
 | [🔒 Security & Trusted Types](https://github.com/native-federation/orchestrator/blob/main/docs/security.md)   | CSP setup and the built-in Trusted Types policy |
 | [🌉 Module Federation](https://github.com/native-federation/orchestrator/blob/main/docs/module-federation.md) | Share singletons with webpack Module Federation |
