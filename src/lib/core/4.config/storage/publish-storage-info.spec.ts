@@ -260,11 +260,4 @@ describe('createConfigHandlers: publishing the descriptor', () => {
 
     expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
-
-  // profile.enableDebugging only ever governed dev precedence (#118), not the descriptor.
-  it('does not publish for the deprecated profile.enableDebugging when devtools are disabled', () => {
-    createConfigHandlers({ profile: { enableDebugging: true }, devtools: { enable: false } });
-
-    expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
-  });
 });

@@ -7,8 +7,6 @@ export type ModeProfileConfig = {
   overrideCachedRemotesIfURLMatches: boolean;
   cacheTag?: string;
   mergeManifests?: boolean;
-  /** @deprecated Use `devtools.preferDevBuilds`. */
-  enableDebugging?: boolean;
 };
 
 export type ModeDevtoolsConfig = {
@@ -33,16 +31,8 @@ export type ModeConfig = {
 };
 
 export type ModeOptions = {
-  strict?:
-    | (Partial<ModeStrictnessConfig> & {
-        /** @deprecated Removed in 4.8.0 and ignored: a package always runs from one build. */
-        strictEntryPointCoverage?: boolean;
-      })
-    | boolean;
-  profile?: Partial<ModeProfileConfig> & {
-    /** @deprecated Removed in 4.8.0 and ignored: a package always runs from one build. */
-    scopeUncoveredEntrypoints?: boolean;
-  };
+  strict?: Partial<ModeStrictnessConfig> | boolean;
+  profile?: Partial<ModeProfileConfig>;
   devtools?: Partial<ModeDevtoolsConfig>;
   convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
 };
