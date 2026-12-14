@@ -587,11 +587,10 @@ The repository is organized **flow-first**: every published subpath of the packa
 | `@softarc/native-federation-orchestrator`   | `src/lib/core/`                  | `src/lib/index.ts`          |
 | `…/sdk`                                     | `src/lib/core/` (re-export view) | `src/lib/sdk.index.ts`      |
 | `…/options`                                 | `src/lib/core/` (config surface) | `src/lib/options.index.ts`  |
-| `…/registry`                                | `src/lib/registry/`              | `src/lib/registry.index.ts` |
 | `…/audit`                                   | `src/lib/audit/`                 | `src/lib/audit.index.ts`    |
 | `…/node`                                    | `src/lib/node/`                  | `src/lib/node.index.ts`     |
 | `…/module-federation`                       | `src/lib/module-federation/`     | `src/lib/module-federation.index.ts` |
-| `…/quickstart.mjs`, `…/init-registry.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
+| `…/quickstart.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
 
 ### Core
 
@@ -616,7 +615,6 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 
 ### Flows and platforms
 
-- `registry/` — the standalone event registry (`/registry`). Imports nothing but `lib/utils` directly.
 - `audit/` — the externals audit (`/audit`). Depends on core's contracts.
 - `node/` — the Node platform (`/node`): fs-based adapters, the node-loader client, and `initNodeFederation()`. Runs core's flows with its own adapters injected.
 - `module-federation/` — the Module Federation bridge (`/module-federation`): `getShared()` reads the stored shared externals into MF share infos. Depends on core's domain and contracts.
@@ -630,7 +628,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 Enforced by ESLint (`no-restricted-imports` in `eslint.config.js`):
 
 1. Internal code never imports a `*.index.ts` barrel — those are for package consumers only. Import the concrete module instead.
-2. `registry`, `audit`, `node` and `module-federation` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
+2. `audit`, `node` and `module-federation` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
 3. `core/1.domain` is pure: it imports nothing from core's outer layers (`2.app`, `3.adapters`, `4.config`, `5.di`). Logging and storage stay with the caller: a domain function returns what the step should log or write (for example `buildPools` returns the externals whose pool label joined nothing, and the pooling step logs them).
 4. Only `core/5.di` imports the pipeline steps (`core/2.app/steps/**`), which it wires into the flows. Everything else, flows and adapters included, reaches a step through its driver port. `src/lib/testing` is exempt, since the test harness runs the real steps.
 5. A step never imports another step, i.e. any module `5.di` wires (`init.factory.ts`). Steps share code through `1.domain`, or through a template that is not itself a step, such as `store-remote-entry` (used by `process-remote-entries` and `update-cache`) or `apply-winner` (used by `determine-shared-externals` and `decide-serving-builds`).

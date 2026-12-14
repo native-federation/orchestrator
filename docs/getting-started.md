@@ -181,7 +181,7 @@ Custom browser events are unfortunately vulnerable to unwanted race conditions: 
 </html>
 ```
 
-The bus must be on the page before `quickstart.mjs` finishes initializing, so load `init-bus.js` first. The older `init-registry.mjs` with `__NF_REGISTRY__.onReady('orch.init-ready', …)` still works in 4.x, but is deprecated and removed in v5.
+The bus must be on the page before `quickstart.mjs` finishes initializing, so load `init-bus.js` first.
 
 > **Note:** the same bus can be used for robust communication between micro frontends even after initialization. See the [communication package](https://github.com/native-federation/communication) for the full API.
 

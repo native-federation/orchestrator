@@ -232,13 +232,13 @@ export const startServer = async (boot: string, quickstartV4: string): Promise<H
       `<script src="/nfo-e2e.js"></script></head><body></body></html>`,
   });
 
-  // The page a quickstart-v4.mjs user writes, plus a registry stub that records what is registered.
+  // The page a quickstart-v4.mjs user writes, plus a bus stub that records what is emitted.
   const quickstartPage = () => ({
     type: 'text/html',
     body:
       `<!doctype html><html><head><meta charset="utf-8"><title>nfo e2e quickstart-v4</title>` +
       `<script type="application/json" id="mfe-manifest">${JSON.stringify(portfolio.manifest)}</script>` +
-      `<script>globalThis.__NF_REGISTRY__ = { register: name => (globalThis.__registered ??= []).push(name) };</script>` +
+      `<script>globalThis.__NF_BUS__ = { emit: channel => (globalThis.__emitted ??= []).push(channel) };</script>` +
       `<script type="module" src="/quickstart-v4.mjs"></script></head><body></body></html>`,
   });
 

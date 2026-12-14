@@ -98,14 +98,6 @@ async function generateBundles() {
       sourcemap: true
     },
 
-    '@softarc/native-federation-orchestrator/registry': {
-      ...baseConfig,
-      entryPoints: ['src/lib/registry.index.ts'],
-      outfile: path.join(OUTPUT_PATHS.fesm2022, 'registry.mjs'),
-      bundle: true,
-      sourcemap: true
-    },
-
 
     '@softarc/native-federation-orchestrator/audit': {
       ...baseConfig,
@@ -149,15 +141,6 @@ async function generateBundles() {
       minify: true
     },
 
-    '@softarc/native-federation-orchestrator/init-registry': {
-      ...baseConfig,
-      entryPoints: [path.join(PATHS.scripts, "init-registry.ts")],
-      outfile: path.join(OUTPUT_PATHS.quickstart, `init-registry.mjs`),
-      bundle: true,
-      sourcemap: false,
-      minify: true
-    },
-
     '@softarc/native-federation-orchestrator/node': {
       ...baseConfig,
       platform: 'node',
@@ -194,10 +177,6 @@ function generatePackageExports() {
         "default": "./quickstart-v4.mjs"
       },
 
-      "./init-registry.mjs": {
-        "default": "./init-registry.mjs"
-      },
-
       ".": {
         "types": "./types/lib/index.d.ts",
         "default": "./fesm2022/@softarc/native-federation-orchestrator.mjs"
@@ -208,11 +187,6 @@ function generatePackageExports() {
         "default": "./fesm2022/sdk.mjs"
       },
 
-      "./registry": {
-        "types": "./types/lib/registry.index.d.ts", 
-        "default": "./fesm2022/registry.mjs"
-      },
-      
       "./options": {
         "types": "./types/lib/options.index.d.ts",
         "default": "./fesm2022/options.mjs"
