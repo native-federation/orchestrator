@@ -570,16 +570,13 @@ describe('createGenerateImportMap (shareScope-externals)', () => {
   // that file's integrity, and marks the serving copy cached for the dynamic path to read.
   it("should map a subpool member onto its build's file, with its integrity, and mark that copy cached", async () => {
     const HASH = 'sha384-MFE2';
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe3') return Optional.of(mockRemoteInfo_MFE3({ exposes: [] }));
-      if (remote === 'team/mfe2')
-        return Optional.of({
-          ...mockRemoteInfo_MFE2({ exposes: [] }),
-          integrity: { 'dep-a.js': HASH },
-        });
-      if (remote === 'team/mfe1') return Optional.of(mockRemoteInfo_MFE1({ exposes: [] }));
-      return Optional.empty<RemoteInfo>();
-    });
+    const remotes: Record<string, RemoteInfo> = {
+      'team/mfe1': mockRemoteInfo_MFE1({ exposes: [] }),
+      'team/mfe2': { ...mockRemoteInfo_MFE2({ exposes: [] }), integrity: { 'dep-a.js': HASH } },
+      'team/mfe3': mockRemoteInfo_MFE3({ exposes: [] }),
+    };
+    adapters.remoteInfoRepo.getAll = vi.fn(() => remotes);
+    adapters.remoteInfoRepo.tryGet = vi.fn(remote => Optional.of(remotes[remote]));
     const stored = mockExternal_A({
       versions: [
         mockVersion_A.v2_1_3({ action: 'share', remotes: ['team/mfe3'] }),

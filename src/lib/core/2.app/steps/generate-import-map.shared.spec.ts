@@ -463,16 +463,13 @@ describe('createGenerateImportMap (shared-externals)', () => {
       vi.mocked(adapters.sharedExternalsRepo.addOrUpdate).mockImplementation(
         (...args) => (written.push(structuredClone(args)), adapters.sharedExternalsRepo)
       );
-      adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-        if (remote === 'team/host') return Optional.of(mockRemoteInfo_HOST({ exposes: [] }));
-        if (remote === 'team/mfe1') return Optional.of(mockRemoteInfo_MFE1({ exposes: [] }));
-        if (remote === 'team/mfe2')
-          return Optional.of({
-            ...mockRemoteInfo_MFE2({ exposes: [] }),
-            integrity: { 'dep-a.js': HASH, 'dep-a-sub.js': HASH, 'dep-a-sub-flat.js': HASH },
-          });
-        return Optional.empty<RemoteInfo>();
-      });
+      const remotes: Record<string, RemoteInfo> = {
+        'team/host': mockRemoteInfo_HOST({ exposes: [] }),
+        'team/mfe1': mockRemoteInfo_MFE1({ exposes: [] }),
+        'team/mfe2': { ...mockRemoteInfo_MFE2({ exposes: [] }), integrity: { 'dep-a.js': HASH } },
+      };
+      adapters.remoteInfoRepo.getAll = vi.fn(() => remotes);
+      adapters.remoteInfoRepo.tryGet = vi.fn(remote => Optional.of(remotes[remote]));
     });
 
     // The host publishes 2.1.3; mfe1 and mfe2 form a subpool on mfe2's 2.1.2, stored as pooling stores it:
@@ -551,10 +548,7 @@ describe('createGenerateImportMap (shared-externals)', () => {
           'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
           'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-sub.js' }),
         },
-        integrity: {
-          [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH,
-          [mockScopeUrl_MFE2({ file: 'dep-a-sub.js' })]: HASH,
-        },
+        integrity: { [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH },
       });
       // The served source is mfe2's flat copy (first in record order), which `imports` does not publish: a
       // dropped entry must not mark it.

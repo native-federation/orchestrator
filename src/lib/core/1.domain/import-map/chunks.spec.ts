@@ -11,17 +11,10 @@ const CHUNKS: ChunkMap = {
 };
 
 describe('addChunks', () => {
-  it("maps every row under the owner's scope with the owner's hash", () => {
+  it("maps every row under the owner's scope", () => {
     const importMap: ImportMap = { imports: {} };
 
-    addChunks(
-      importMap,
-      {
-        scopeUrl: SCOPE,
-        integrity: { 'chunk-Q7RT.js': 'sha384-Q7', 'chunk-ZK2M.js': 'sha384-ZK' },
-      },
-      CHUNKS
-    );
+    addChunks(importMap, { scopeUrl: SCOPE }, CHUNKS);
 
     expect(importMap).toEqual({
       imports: {},
@@ -30,10 +23,6 @@ describe('addChunks', () => {
           '@test-chunk/shell': `${SCOPE}chunk-Q7RT.js`,
           '@test-chunk/route': `${SCOPE}chunk-ZK2M.js`,
         },
-      },
-      integrity: {
-        [`${SCOPE}chunk-Q7RT.js`]: 'sha384-Q7',
-        [`${SCOPE}chunk-ZK2M.js`]: 'sha384-ZK',
       },
     });
   });

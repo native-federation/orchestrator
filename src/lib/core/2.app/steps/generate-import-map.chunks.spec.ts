@@ -24,8 +24,8 @@ import {
 
 /**
  * Owner chunks at every place the map serves a build's files. Each owner's map follows one rule: an `initial`
- * row and a lazy row, keys under a custom prefix (not core's default) that the file name does not give, and
- * the hashes only in the owner's own integrity. So a site that reads the consumer instead of the owner, or
+ * row and a lazy row, keys under a custom prefix (not core's default) that the file name does not give.
+ * So a site that reads the consumer instead of the owner, or
  * maps only `initial` rows, or derives keys from files, maps something else than the owner's rows below.
  */
 type Remote = 'team/host' | 'team/mfe1' | 'team/mfe2' | 'team/mfe3';
@@ -42,15 +42,9 @@ const chunksOf = (remote: Remote): ChunkMap => ({
   [`${PREFIX}${short(remote)}-shell`]: { file: `chunk-${short(remote)}-Q7.js`, initial: true },
   [`${PREFIX}${short(remote)}-route`]: { file: `chunk-${short(remote)}-ZK.js` },
 });
-const hashOf = (file: string) => `sha384-${file}`;
-
 const rowsOf = (remote: Remote) =>
   Object.fromEntries(
     Object.entries(chunksOf(remote)).map(([key, { file }]) => [key, SCOPE[remote]({ file })])
-  );
-const integrityOf = (remote: Remote) =>
-  Object.fromEntries(
-    Object.values(chunksOf(remote)).map(({ file }) => [SCOPE[remote]({ file }), hashOf(file)])
   );
 
 // The chunk rows of the map, per scope, leaving out the externals' own mappings.
@@ -63,16 +57,10 @@ const chunkScopes = (map: ImportMap) =>
       ])
       .filter(([, rows]) => Object.keys(rows as object).length > 0)
   );
-const chunkIntegrity = (map: ImportMap) =>
-  Object.fromEntries(
-    Object.entries(map.integrity ?? {}).filter(([url]) => url.includes('/chunk-'))
-  );
-
 const expectOwners = (map: ImportMap, owners: Remote[]) => {
   expect(chunkScopes(map)).toEqual(
     Object.fromEntries(owners.map(owner => [SCOPE[owner](), rowsOf(owner)]))
   );
-  expect(chunkIntegrity(map)).toEqual(Object.assign({}, ...owners.map(integrityOf)));
   for (const key of Object.keys(map.imports)) expect(key.startsWith(PREFIX)).toBe(false);
 };
 
@@ -81,12 +69,7 @@ describe('createGenerateImportMap (chunk-imports)', () => {
   let adapters: Parameters<typeof createGenerateImportMap>[1];
   let config: LoggingConfig & ModeConfig;
 
-  const remoteInfo = (remote: Remote): RemoteInfo => ({
-    ...mockRemoteInfo(SCOPE[remote]()),
-    integrity: Object.fromEntries(
-      Object.values(chunksOf(remote)).map(({ file }) => [file, hashOf(file)])
-    ),
-  });
+  const remoteInfo = (remote: Remote): RemoteInfo => mockRemoteInfo(SCOPE[remote]());
 
   const sharedInGlobal = (externals: shareScope) => {
     adapters.sharedExternalsRepo.getFromScope = vi.fn((scope?: string) =>

@@ -6,15 +6,12 @@ import * as _path from 'lib/utils/path';
 // Chunk keys are read verbatim: the import prefix is per build, so it is never derived from the file.
 export function addChunks(
   importMap: ImportMap,
-  owner: Pick<RemoteInfo, 'scopeUrl' | 'integrity'>,
+  { scopeUrl }: Pick<RemoteInfo, 'scopeUrl'>,
   chunks: ChunkMap | undefined
 ): void {
   for (const [name, { file }] of Object.entries(chunks ?? {})) {
-    const url = _path.join(owner.scopeUrl, file);
     importMap.scopes ??= {};
-    (importMap.scopes[owner.scopeUrl] ??= {})[name] = url;
-    const hash = owner.integrity?.[file];
-    if (hash) (importMap.integrity ??= {})[url] = hash;
+    (importMap.scopes[scopeUrl] ??= {})[name] = _path.join(scopeUrl, file);
   }
 }
 

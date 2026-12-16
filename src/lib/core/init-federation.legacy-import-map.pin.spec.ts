@@ -27,9 +27,9 @@ const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
 
 /**
  * Every way the v5 runtime over converted entries may differ from the 4.x goldens, with its cause and the
- * golden lines it changed when the input switched to the converter. Neither changes a golden: no fixture is
- * a 4.10 flat-chunking build, and no row reaches the shareScope fallback. Each is pinned instead by the spec
- * rows it names. Owner chunks, which replaced the bundle join, changed no golden line either.
+ * golden lines it changed. The first two change no golden: no fixture is a 4.10 flat-chunking build, and no row
+ * reaches the shareScope fallback. Each is pinned instead by the spec rows it names. Owner chunks, which
+ * replaced the bundle join, changed no golden line either.
  */
 type LegacyDiff = {
   cause: string;
@@ -65,6 +65,20 @@ const LEGACY_DIFFS: LegacyDiff[] = [
       [
         'core/2.app/steps/generate-import-map.chunks.spec.ts',
         "should map the skip copy's chunks in the init shareScope fallback without an override",
+      ],
+    ],
+  },
+  {
+    // `v410` is the one fixture with hashes: 24 of its files had none in `mixed`, and the same 24 in `dynamic`.
+    cause: 'the whole integrity map',
+    change:
+      'every file a remote hashed gets an integrity row, where 4.x hashed only the mapped ones',
+    goldenLines: 48,
+    pinnedBy: [
+      ['core/2.app/steps/generate-import-map.integrity.spec.ts', 'the hash of a file nothing maps'],
+      [
+        'core/2.app/steps/convert-to-import-map.integrity.spec.ts',
+        'the hash of a file nothing maps',
       ],
     ],
   },

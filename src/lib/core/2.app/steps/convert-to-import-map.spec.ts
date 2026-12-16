@@ -650,7 +650,6 @@ describe('createConvertToImportMap', () => {
         ...Object.values(importMap.scopes ?? {}).flatMap(rows => Object.keys(rows)),
       ];
       expect(keys.filter(key => key.startsWith('@mfe2-chunk/'))).toEqual([]);
-      expect(importMap.integrity).toBeUndefined();
     });
   });
 });

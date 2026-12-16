@@ -76,6 +76,10 @@ The quickstart no longer registers `orch.init-ready` on `__NF_REGISTRY__`. It em
 - Load the bus's `init-bus.js` before `quickstart.mjs` and replace `__NF_REGISTRY__.onReady('orch.init-ready', …)` with `__NF_BUS__.on('orch.init-ready', …)`. See [Avoiding race conditions](./getting-started.md#avoiding-race-conditions) for the full page.
 - For your own events, see [Migrating from the registry](https://github.com/native-federation/communication/blob/main/docs/migrating-from-registry.md).
 
+## More integrity hashes in the import map
+
+The import map's `integrity` block now lists every file in a remote's `integrity` map. Orchestrator 4 listed only the files the map has an entry for. This changes nothing for remotes built without `features.integrityHashes`.
+
 ## Type changes on `/sdk` and `/options`
 
 `RemoteEntry` (exported from `/options` for `devtools.transformRemoteEntryFn`, and from `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). A transform sees v5 entries only: an older remote reaches it after the converter. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.

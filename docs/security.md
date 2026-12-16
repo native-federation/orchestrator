@@ -194,7 +194,7 @@ When `@softarc/native-federation` is built with `features.integrityHashes: true`
 }
 ```
 
-The orchestrator copies these hashes onto every URL it emits and writes the result into the `integrity` block of the import map it injects into the DOM:
+For every remote on the page, the orchestrator resolves each of these files against the remote's URL and writes its hash into the `integrity` block of the import map it injects into the DOM. That includes files the map has no entry for, such as a copy another remote's version replaces or a chunk loaded lazily:
 
 ```html
 <script type="importmap">
@@ -217,7 +217,7 @@ The orchestrator copies these hashes onto every URL it emits and writes the resu
 </script>
 ```
 
-URLs without a hash are simply omitted from the `integrity` block (matching the SRI spec).
+A file the build did not hash is simply omitted from the `integrity` block (matching the SRI spec).
 
 **Enforcement** depends on the import-map runtime:
 

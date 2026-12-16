@@ -1,5 +1,6 @@
 import type { ImportMap } from 'lib/core/1.domain/import-map/import-map.contract';
 import { addChunks } from 'lib/core/1.domain/import-map/chunks';
+import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
 import { type DenseSharedInfo, type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
 import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from '../config/mode.contract';
@@ -16,6 +17,7 @@ export function createConvertToImportMap(
 
     addExternals(entry, actions, importMap);
     addRemoteInfos(entry, importMap);
+    addIntegrity(importMap, { scopeUrl: _path.getScope(entry.url), integrity: entry.integrity });
     log.debug(9, `[${entry.name}] Processed actions:`, actions);
     return importMap;
   };
@@ -26,14 +28,12 @@ export function createConvertToImportMap(
     importMap: ImportMap
   ): void {
     const remoteEntryScope = _path.getScope(remoteEntry.url);
-    const integrityMap = remoteEntry.integrity;
-    const owner = { scopeUrl: remoteEntryScope, integrity: integrityMap };
+    const owner = { scopeUrl: remoteEntryScope };
 
     const serveFromOwnScope = (external: DenseSharedInfo): void => {
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
         const url = _path.join(remoteEntryScope, fileName);
         addToScopes(remoteEntryScope, packageName, url, importMap);
-        addIntegrity(importMap, url, integrityMap, fileName);
       });
       addChunks(importMap, owner, external.chunks);
     };
@@ -91,10 +91,7 @@ export function createConvertToImportMap(
 
       // Default case: shared globally
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
-        const url = _path.join(remoteEntryScope, fileName);
-        importMap.imports[packageName] = url;
-
-        addIntegrity(importMap, url, integrityMap, fileName);
+        importMap.imports[packageName] = _path.join(remoteEntryScope, fileName);
       });
       addChunks(importMap, owner, external.chunks);
     });
@@ -116,22 +113,8 @@ export function createConvertToImportMap(
 
     remoteEntry.exposes.forEach(exposed => {
       const moduleName = _path.join(remoteEntry.name, exposed.key);
-      const moduleUrl = _path.join(scope, exposed.outFileName);
-      importMap.imports[moduleName] = moduleUrl;
-      addIntegrity(importMap, moduleUrl, remoteEntry.integrity, exposed.outFileName);
-      addChunks(importMap, { scopeUrl: scope, integrity: remoteEntry.integrity }, exposed.chunks);
+      importMap.imports[moduleName] = _path.join(scope, exposed.outFileName);
+      addChunks(importMap, { scopeUrl: scope }, exposed.chunks);
     });
-  }
-
-  function addIntegrity(
-    importMap: ImportMap,
-    url: string,
-    integrityMap: Record<string, string> | undefined,
-    file: string
-  ): void {
-    const hash = integrityMap?.[file];
-    if (!hash) return;
-    if (!importMap.integrity) importMap.integrity = {};
-    importMap.integrity[url] = hash;
   }
 }
