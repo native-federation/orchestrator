@@ -135,14 +135,13 @@ requests. The orchestrator shortens it by handing `preloadModulesFn` the files t
   debug level.
 - **After the import map is committed**, at init and after `initRemoteEntry`, every shared external whose served
   copy was built with `preload: true` (a per-package option of the federation config): its entry files, and
-  the `initial` rows of its own `chunks`. Only the copy the import map serves counts: a flag on a copy that
+  its own `eagerChunks`. Only the copy the import map serves counts: a flag on a copy that
   lost version resolution does nothing.
   A non-singleton package keeps a copy per remote, and each is served, so marking it fetches every remote's
   copy at init.
 
-The lists come from `remoteEntry.json`: `shared[].preload`, and the `initial` rows of the `chunks` each exposed
-module and shared package owns (`exposes[].chunks`, `shared[].chunks`). The other rows are the chunks the owner
-loads lazily, left to its own `import()`: a library that splits languages, themes or diagrams into lazy chunks
+The lists come from `remoteEntry.json`: `shared[].preload`, and the `eagerChunks` of each exposed module and
+shared package. Chunks the owner loads lazily are not in that list and are left to its own `import()`: a library that splits languages, themes or diagrams into lazy chunks
 preloads none of them. A remote built without those fields is simply not preloaded. Nothing is preloaded before
 the map that resolves it is in place, and a failed `initRemoteEntry` preloads nothing.
 
@@ -303,6 +302,7 @@ initFederation('http://example.org/manifest.json', {
 - It is called each time a remoteEntry is fetched (`initFederation`, `initRemoteEntry`, and on node the host entry read for `hostInstances`), right after the fetch and before the orchestrator checks or resolves it. One entry may be transformed more than once, so keep the transform idempotent. Always return the entry: mutate it and return it, or return a spread of it; the returned entry is used. It also applies to a custom remote entry provider passed to `INIT_FLOW_FACTORY`.
 - Don't change `name` or `url`: the name is checked against the manifest afterwards. `host` and `override` are not set yet; recognize the host's own entry by its `url` or `name`. `url` is the fetched URL and may carry `?cacheTag=`.
 - It sees v5 entries only: an older remote reaches it after `convertLegacyRemoteEntryFn`. `shared` holds one record per package (`packageName` and `entries`). Mutate or spread the records; don't rebuild them.
+- Leave `chunkImports` as it is: its names are what the built files import. A chunk missing from it fails at load with "Failed to resolve module specifier". `eagerChunks` only decides what is preloaded, so it is safe to shorten.
 - A remote served from storage is not fetched, so it is not transformed again: a host that changes its transform between page loads should clear the storage (or use non-persistent storage).
 - On node, `hostInstances` bridges only the host packages that are still `singleton` after the transform, so the example below leaves it nothing to bridge.
 - A transform that throws or returns nothing rejects with an `NFError` naming the transform and the URL. The remote is then skipped with a warning (`initRemoteEntry` resolves), or, with `strict.strictRemoteEntry`, `initFederation` and `initRemoteEntry` reject with that error as `cause`. On node, the host entry read for `hostInstances` always rejects `initNodeFederation` with it.

@@ -81,9 +81,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
       "requiredVersion": "^18.0.0",
       "singleton": true,
       "strictVersion": true,
-      "chunks": {
-        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
-      }
+      "eagerChunks": ["chunk-ABCD1234.js"]
     }
   ]
 }
@@ -95,7 +93,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
 - **name**: The name of the remote
 - **exposes**: Available components for consumption
 - **shared**: Dependencies that can be shared with other micro frontends, also referred to as "externals".
-- **chunks** (on an exposed module or a shared package): Optional. The internal chunks that owner's files import, keyed by the name they import them by (see [Owner chunks](#owner-chunks)).
+- **eagerChunks** (on an exposed module or a shared package) and **chunkImports**: Optional. The internal chunks to preload with those files, and the chunks the remote imports by a bare name (see [Chunks](#chunks)).
 
 ### 3. Optimized Dependency Resolution
 
@@ -163,12 +161,13 @@ classDiagram
         exposes: ExposesInfo[]
         shared: DenseSharedInfo[]
         integrity?: Map<.string, string>
+        chunkImports?: Map<.string, string>
         buildNotificationsEndpoint?: string
     }
     class ExposesInfo{
         key: string
         outFileName: string
-        chunks?: Map<.string, ChunkFile>
+        eagerChunks?: string[]
         element?: string
         dev?: object
     }
@@ -181,7 +180,7 @@ classDiagram
         entries: Map<.string, string>
         shareScope?: string
         pool?: string
-        chunks?: Map<.string, ChunkFile>
+        eagerChunks?: string[]
         preload?: true
         dev?: object
     }
@@ -202,9 +201,7 @@ classDiagram
       "singleton": true,
       "packageName": "dep-a",
       "entries": { "dep-a": "dep-a.js" },
-      "chunks": {
-        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
-      }
+      "eagerChunks": ["chunk-ABCD1234.js"]
     },
     {
       "version": "4.5.6",
@@ -224,7 +221,7 @@ classDiagram
 }
 ```
 
-The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves these to absolute URLs and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
+The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves all of these to absolute URLs, whether the import map has an entry for the file or not, and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
 
 #### Shared External Properties
 
@@ -239,23 +236,30 @@ The optional `integrity` map (added by `@softarc/native-federation` when built w
 | entries         | Every specifier of the package the build ships, mapped to its file path relative to the micro frontend's scope                                                     |
 | pool            | Optional pool label: externals with the same label are resolved as one family (see [Pooling](#pooling))                                                           |
 | preload         | Optional: preload this external's files once the import map is committed (see [Preloading](./config.md#preloading))                                              |
-| chunks          | Optional: the internal chunks this package's files import (see [Owner chunks](#owner-chunks))                                                                      |
+| eagerChunks     | Optional: the internal chunks to preload with this package's files (see [Chunks](#chunks))                                                                        |
 | dev             | Optional development configuration containing entryPoint information                                                                                              |
 
-#### <a id="owner-chunks"></a> Owner chunks
+#### <a id="chunks"></a> Chunks
 
-When `@softarc/native-federation` builds a remote it may split shared packages and exposed modules into internal chunks. A chunk has no npm package name, yet the files that import it do so by a bare name (by default under `@nf-internal/`, a prefix each build can set). So every owner, an exposed module or a shared package, lists the chunks its files import in its own `chunks` map: the import name, the file, and `initial: true` for the chunks its files import statically. The map is core's; the orchestrator reads its keys as they are, never deriving one from a file name.
+When `@softarc/native-federation` builds a remote it may split shared packages and exposed modules into internal chunks. By default the built files import a chunk relatively (`./chunk-KNRTCTBX.js`). The browser resolves that against the importing file, which lives in the folder of the remote that built it, so the import map has no entry for it, also when another remote runs that file.
+
+A build can be set to import its chunks by bare names instead, and builds of Native Federation 4 always do. Those names need the import map, so the remoteEntry lists them once for the whole remote in `chunkImports`, lazy chunks included:
 
 ```json
 {
-  "chunks": {
-    "@nf-internal/chunk-KNRTCTBX": { "file": "chunk-KNRTCTBX.js", "initial": true },
-    "@nf-internal/chunk-LMMPSTGA": { "file": "chunk-LMMPSTGA.js" }
+  "exposes": [
+    { "key": "./comp-a", "outFileName": "component-a.js", "eagerChunks": ["chunk-KNRTCTBX.js"] }
+  ],
+  "chunkImports": {
+    "chunk-KNRTCTBX": "chunk-KNRTCTBX.js",
+    "chunk-LMMPSTGA": "chunk-LMMPSTGA.js"
   }
 }
 ```
 
-Wherever the import map serves an owner's files, it maps every row of that owner's map in the scope of the remote that built them, with that remote's integrity hashes. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that served them. Only the `initial` rows are preloaded (see [Preloading](./config.md#preloading)).
+The orchestrator maps every name in the scope of the remote that lists it, for every remote on the page. It reads the names as they are, never deriving one from a file name. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that built them.
+
+`eagerChunks` lists the files an exposed module or a shared package imports statically, directly or through another chunk. They are preloaded with it (see [Preloading](./config.md#preloading)). A remote without `eagerChunks` may still have lazy chunks: only `chunkImports` names those, and only in a build that uses bare names.
 
 ### Understanding the stored remoteEntries
 
@@ -278,12 +282,13 @@ classDiagram
         scopeUrl: string
         exposes: RemoteModule[]
         integrity?: Map<.string, string>
+        chunkImports?: Map<.string, string>
     }
 
     class RemoteModule{
         moduleName: string
         file: string
-        chunks?: Map<.string, ChunkFile>
+        eagerChunks?: string[]
     }
 ```
 
@@ -342,7 +347,7 @@ classDiagram
         strictVersion: boolean
         cached: boolean
         name: string
-        chunks?: Map<.string, ChunkFile>
+        eagerChunks?: string[]
         pool?: string
         servedBy?: string
         poolCause?: 'incompatible'|'uncovered'
@@ -358,14 +363,14 @@ classDiagram
     class ScopedVersion{
         tag: string
         entries: Map<.string, string>
-        chunks?: Map<.string, ChunkFile>
+        eagerChunks?: string[]
         preload?: true
     }
 ```
 
 #### Example Cached Externals
 
-`entries` maps every specifier a copy ships to its file, and `chunks` is the owner's map as received. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
+`entries` maps every specifier a copy ships to its file, and `eagerChunks` is the list as received; `chunkImports` is stored with the remote. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
 
 ```json
 {
@@ -385,9 +390,7 @@ classDiagram
                 "requiredVersion": "~1.2.1",
                 "strictVersion": false,
                 "cached": true,
-                "chunks": {
-                  "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
-                }
+                "eagerChunks": ["chunk-ABCD1234.js"]
               },
               {
                 "entries": { "dep-a": "dep-a.js" },
@@ -482,7 +485,7 @@ The final import map provides the browser with optimized module resolution instr
       "dep-b": "https://example.org/mfe1/dep-b.js",
       "dep-c": "https://example.org/mfe1/dep-c.js",
 
-      // The chunks of the copies this remote serves, mfe1's dep-a here
+      // The chunks mfe1 imports by a bare name: here one of a Native Federation 4 build
       "@nf-internal/chunk-ABCD1234": "https://example.org/mfe1/chunk-ABCD1234.js"
     },
     "https://example.org/mfe2/": {
@@ -490,7 +493,7 @@ The final import map provides the browser with optimized module resolution instr
     }
   },
   "integrity": {
-    // Only present for URLs whose remoteEntry.json published a hash
+    // Every file a remoteEntry.json published a hash for
     "https://ecommerce-team.com/cart-button.js": "sha384-…",
     "https://example.org/mfe1/dep-a.js":         "sha384-…"
   }
