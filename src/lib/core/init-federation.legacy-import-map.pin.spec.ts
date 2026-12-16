@@ -15,11 +15,10 @@ import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
  * Keys are sorted at every level and preload lists are sorted: neither order means anything to the browser,
  * so a golden only changes when a mapping, scope, integrity value or preloaded URL does.
  *
- * Every row is the only one that fails for at least one broken chunk-serving site:
- * - mixed: scope-row chunks and the chunks of a flushed served scope;
- * - pooled: chunks at a named scope's share site and at its `servedBy` site. That needs two named scopes,
- *   one whose share provider owns no subpool (`team`) and one whose subpool owner is dense-chunked
- *   (`team-b`); with either missing, one of the two sites can break unseen;
+ * What each row reaches that no other does:
+ * - mixed: every fixture on one page, so the most skipped, scoped and served copies;
+ * - pooled: two named scopes, one whose share provider owns no subpool (`team`) and one whose subpool owner is
+ *   dense-chunked (`team-b`);
  * - dynamic: the `initRemoteEntry` path, which no init row reaches;
  * - preload: the bundle chunks of an eager `preload: true` record, preloaded only when its build serves.
  */
@@ -27,44 +26,36 @@ const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
 
 /**
  * Every way the v5 runtime over converted entries may differ from the 4.x goldens, with its cause and the
- * golden lines it changed. The first two change no golden: no fixture is a 4.10 flat-chunking build, and no row
- * reaches the shareScope fallback. Each is pinned instead by the spec rows it names. Owner chunks, which
- * replaced the bundle join, changed no golden line either.
+ * rows it added to the goldens. All of them only add: no import, scope row, hash or preload of 4.x changed.
  */
 type LegacyDiff = {
   cause: string;
   change: string;
-  goldenLines: number;
+  goldenRows: number;
   pinnedBy: [file: string, title: string][];
 };
 
 const LEGACY_DIFFS: LegacyDiff[] = [
   {
-    cause: 'the v4 converter',
+    // 57 in `mixed`, 28 in `dynamic`, 30 in `pooled`.
+    cause: 'chunk rows per remote',
     change:
-      "a 4.10 flat-chunking build's `exposes[].chunks` rows, which 4.x only preloaded, are mapped",
-    goldenLines: 0,
+      'every chunk a remote lists by a bare name is mapped in its own scope, where 4.x mapped those of the ' +
+      'files it served; among them the `exposes[].chunks` of a 4.10 flat-chunking build, which 4.x only ' +
+      'preloaded, and the chunks of a skipped shareScope copy the non-strict fallback serves',
+    goldenRows: 115,
     pinnedBy: [
+      [
+        'core/2.app/steps/generate-import-map.chunks.spec.ts',
+        'should map the chunks of a remote whose copy another one serves',
+      ],
+      [
+        'core/2.app/steps/convert-to-import-map.spec.ts',
+        "should map the remote's chunks whatever happens to its externals",
+      ],
       [
         'v4/convert-v4-remote-entry.spec.ts',
         "keeps a 4.10 flat-chunking module's `exposes[].chunks` beside the pseudo-externals",
-      ],
-    ],
-  },
-  {
-    cause: 'owner chunks',
-    change:
-      "a skipped shareScope copy served by the non-strict fallback maps its owner's chunks, on the " +
-      'dynamic path and the init path',
-    goldenLines: 0,
-    pinnedBy: [
-      [
-        'core/2.app/steps/convert-to-import-map.spec.ts',
-        'a shareScope skip without an override (non-strict)',
-      ],
-      [
-        'core/2.app/steps/generate-import-map.chunks.spec.ts',
-        "should map the skip copy's chunks in the init shareScope fallback without an override",
       ],
     ],
   },
@@ -73,7 +64,7 @@ const LEGACY_DIFFS: LegacyDiff[] = [
     cause: 'the whole integrity map',
     change:
       'every file a remote hashed gets an integrity row, where 4.x hashed only the mapped ones',
-    goldenLines: 48,
+    goldenRows: 48,
     pinnedBy: [
       ['core/2.app/steps/generate-import-map.integrity.spec.ts', 'the hash of a file nothing maps'],
       [
@@ -181,7 +172,7 @@ async function pin(keys: string[], dynamic: string[]) {
 describe('initFederation (legacy import map pin)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it.each(LEGACY_DIFFS)('$cause changes $goldenLines golden lines and names its pins', diff => {
+  it.each(LEGACY_DIFFS)('$cause adds $goldenRows golden rows and names its pins', diff => {
     for (const [file, title] of diff.pinnedBy)
       expect(readFileSync(resolve(__dirname, '..', file), 'utf8')).toContain(title);
   });

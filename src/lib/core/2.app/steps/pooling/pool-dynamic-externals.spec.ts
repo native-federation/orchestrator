@@ -1122,7 +1122,7 @@ describe('createPoolDynamicExternals', () => {
         '@fw/http': external(
           row('17.0.0', 'share', {
             ...copy('mfe', ['@fw/http', '@fw/http/testing'], true),
-            chunks: { '@mfe-chunk/a': { file: 'chunk-a.js', initial: true } },
+            eagerChunks: ['chunk-a.js'],
           })
         ),
       });
@@ -1145,7 +1145,7 @@ describe('createPoolDynamicExternals', () => {
           '@fw/http': external(
             row('17.0.0', 'share', {
               ...copy('mfe', ['@fw/http', '@fw/http/testing'], true),
-              ...(chunked && { chunks: { '@mfe-chunk/a': { file: 'chunk-a.js', initial: true } } }),
+              ...(chunked && { eagerChunks: ['chunk-a.js'] }),
             })
           ),
         });

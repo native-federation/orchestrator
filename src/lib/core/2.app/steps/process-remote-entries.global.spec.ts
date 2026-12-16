@@ -501,15 +501,12 @@ describe('createProcessRemoteEntries - global', () => {
     });
   });
 
-  describe('Storing build chunks', () => {
-    it("should store a shared copy's chunks on the copy, as received", async () => {
+  describe('Storing eager chunks', () => {
+    it("should store a shared copy's eager chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
-      const chunks = {
-        '@mfe1-chunk/abc': { file: 'chunk-ABC.js', initial: true as const },
-        '@mfe1-chunk/lazy': { file: 'chunk-LAZY.js' },
-      };
+      const eagerChunks = ['chunk-ABC.js'];
       const remoteEntries = [
-        mockRemoteEntry_MFE1({ shared: [mockSharedInfoA.v2_1_2({ chunks })] }),
+        mockRemoteEntry_MFE1({ shared: [mockSharedInfoA.v2_1_2({ eagerChunks })] }),
       ];
 
       await processRemoteEntries(remoteEntries);
@@ -517,7 +514,7 @@ describe('createProcessRemoteEntries - global', () => {
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledTimes(1);
 
       const x = mockExternal.shared(
-        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { chunks } } })],
+        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { eagerChunks } } })],
         { dirty: true }
       );
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledWith('dep-a', x, undefined);

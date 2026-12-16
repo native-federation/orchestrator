@@ -1,6 +1,5 @@
 import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { ImportMap, RemoteName, ScopedVersion } from 'lib/core/1.domain';
-import { initialChunkFiles } from 'lib/core/1.domain/import-map/chunks';
 import {
   eagerPreloadUrls,
   type PreloadCandidate,
@@ -8,7 +7,7 @@ import {
 
 export type CollectEagerPreloads = (importMap: ImportMap) => string[];
 
-type Copy = Pick<ScopedVersion, 'preload' | 'chunks' | 'entries'>;
+type Copy = Pick<ScopedVersion, 'preload' | 'eagerChunks' | 'entries'>;
 
 export function createCollectEagerPreloads(
   ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
@@ -23,7 +22,7 @@ export function createCollectEagerPreloads(
       yield {
         scopeUrl,
         entryFiles: Object.values(copy.entries),
-        chunkFiles: initialChunkFiles(copy.chunks),
+        chunkFiles: copy.eagerChunks ?? [],
       };
     }
   }

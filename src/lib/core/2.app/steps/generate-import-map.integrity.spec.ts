@@ -154,7 +154,7 @@ describe('createGenerateImportMap (integrity)', () => {
   });
 
   // mfe1 declares `dep-a/sub` as a package of its own and only skips it; mfe2's shared `dep-a` lists it as an entry, so mfe1's scope
-  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no chunk row and no `cached`
+  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no row and no `cached`
   // mark (so the record is not rewritten). Its files keep their hashes: the block covers all a remote hashed.
   it('should add integrity for a share-scope file another external serves, and no row of its own', async () => {
     const integrity1 = { 'dep-a-sub.js': HASH_B, 'mfe1-chunk.js': HASH_CHUNK };
@@ -182,7 +182,7 @@ describe('createGenerateImportMap (integrity)', () => {
           remotes: {
             'team/mfe1': {
               file: 'dep-a-sub.js',
-              chunks: { '@mfe1-chunk/c': { file: 'mfe1-chunk.js', initial: true } },
+              eagerChunks: ['mfe1-chunk.js'],
             },
           },
         }),
@@ -225,7 +225,7 @@ describe('createGenerateImportMap (integrity)', () => {
             action: 'share',
             remotes: {
               'team/mfe1': {
-                chunks: { '@mfe1-chunk/shared': { file: 'shared-chunk.js', initial: true } },
+                eagerChunks: ['shared-chunk.js'],
               },
             },
           }),

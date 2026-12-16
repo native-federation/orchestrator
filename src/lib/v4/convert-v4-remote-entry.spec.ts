@@ -7,7 +7,7 @@ import type { FederationInfo } from 'lib/core/1.domain';
 /**
  * One row per v4 input shape the converter handles. Inputs are written in the shapes core 4.x
  * published; every output must also pass `checkV5Entry`. v4 named chunks `@nf-internal/<file stem>`
- * whatever the host's core does, so the expected keys spell that rule out.
+ * whatever the host's core does, so the expected names spell that rule out.
  */
 
 // What a provider hands the converter: parsed JSON, typed only by the field the gate read.
@@ -102,7 +102,7 @@ describe('convertV4RemoteEntry', () => {
     expect(convert({ name: 'r', exposes: [], shared: records }).shared).toEqual(records);
   });
 
-  it("gives a record its bundle's chunks, none initial, and drops `bundle`", () => {
+  it("lists a bundle's chunks by name, none eager, and drops `bundle`", () => {
     const out = convert({
       $version: 'v4',
       name: 'r',
@@ -111,22 +111,15 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'browser-a_core': ['chunk-AAA.js', './chunk-BBB.mjs', 'lazy/chunk-CCC.cjs'] },
     });
 
-    expect(out.shared).toEqual([
-      dense(
-        '@a/core',
-        { '@a/core': 'a_core.js' },
-        {
-          chunks: {
-            '@nf-internal/chunk-AAA': { file: 'chunk-AAA.js' },
-            '@nf-internal/chunk-BBB': { file: './chunk-BBB.mjs' },
-            '@nf-internal/lazy/chunk-CCC': { file: 'lazy/chunk-CCC.cjs' },
-          },
-        }
-      ),
-    ]);
+    expect(out.shared).toEqual([dense('@a/core', { '@a/core': 'a_core.js' })]);
+    expect(out.chunkImports).toEqual({
+      '@nf-internal/chunk-AAA': 'chunk-AAA.js',
+      '@nf-internal/chunk-BBB': './chunk-BBB.mjs',
+      '@nf-internal/lazy/chunk-CCC': 'lazy/chunk-CCC.cjs',
+    });
   });
 
-  it("adds `mapping-or-exposed` to every exposed module as lazy rows, keeping a module's own 4.10 rows", () => {
+  it('lists `mapping-or-exposed` chunks by name, eager only where a 4.10 module says so', () => {
     const out = convert({
       $version: 'v4',
       name: 'r',
@@ -143,23 +136,13 @@ describe('convertV4RemoteEntry', () => {
     });
 
     expect(out.exposes).toEqual([
-      {
-        key: './a',
-        outFileName: 'a.js',
-        chunks: {
-          '@nf-internal/chunk-SHARED': { file: 'chunk-SHARED.js' },
-          '@nf-internal/chunk-OTHER': { file: 'chunk-OTHER.js' },
-        },
-      },
-      {
-        key: './b',
-        outFileName: 'b.js',
-        chunks: {
-          '@nf-internal/chunk-SHARED': { file: 'chunk-SHARED.js', initial: true },
-          '@nf-internal/chunk-OTHER': { file: 'chunk-OTHER.js' },
-        },
-      },
+      { key: './a', outFileName: 'a.js' },
+      { key: './b', outFileName: 'b.js', eagerChunks: ['chunk-SHARED.js'] },
     ]);
+    expect(out.chunkImports).toEqual({
+      '@nf-internal/chunk-SHARED': 'chunk-SHARED.js',
+      '@nf-internal/chunk-OTHER': 'chunk-OTHER.js',
+    });
   });
 
   // The scoped path maps them under their own key and the remote's scope, as a 4.x host did. Chunks in a
@@ -203,7 +186,7 @@ describe('convertV4RemoteEntry', () => {
     expect(out.shared).toEqual([dense('tslib', { tslib: 'tslib.js' })]);
   });
 
-  it("passes a 4.10 module's `exposes[].chunks` through as its map", () => {
+  it("splits a 4.10 module's `exposes[].chunks` into its eager files and the names of all", () => {
     const chunks = {
       '@nf-internal/chunk-INIT': { file: 'chunk-INIT.js', initial: true as const },
       '@nf-internal/chunk-LAZY': { file: 'chunk-LAZY.js' },
@@ -217,7 +200,13 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'mapping-or-exposed': [] },
     });
 
-    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js', chunks }]);
+    expect(out.exposes).toEqual([
+      { key: './a', outFileName: 'a.js', eagerChunks: ['chunk-INIT.js'] },
+    ]);
+    expect(out.chunkImports).toEqual({
+      '@nf-internal/chunk-INIT': 'chunk-INIT.js',
+      '@nf-internal/chunk-LAZY': 'chunk-LAZY.js',
+    });
   });
 
   // The same files the relative imports reach, so mapping them adds no second instance (LEGACY_DIFFS E1).
@@ -231,11 +220,14 @@ describe('convertV4RemoteEntry', () => {
       shared: [flatChunk('chunk-AAA.js')],
     });
 
-    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js', chunks }]);
+    expect(out.exposes).toEqual([
+      { key: './a', outFileName: 'a.js', eagerChunks: ['chunk-AAA.js'] },
+    ]);
+    expect(out.chunkImports).toEqual({ '@nf-internal/chunk-AAA': 'chunk-AAA.js' });
     expect(out.shared.map(s => s.entries)).toEqual([{ '@nf-internal/chunk-AAA': 'chunk-AAA.js' }]);
   });
 
-  it("makes a 4.10 `preload` record's whole bundle initial", () => {
+  it("makes a 4.10 `preload` record's whole bundle eager", () => {
     const out = convert({
       $version: 'v4',
       name: 'r',
@@ -247,16 +239,35 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'browser-a_core': ['chunk-A1.js', 'chunk-A2.js'], 'browser-rxjs': ['chunk-R.js'] },
     });
 
-    expect(out.shared.map(s => s.chunks)).toEqual([
-      {
-        '@nf-internal/chunk-A1': { file: 'chunk-A1.js', initial: true },
-        '@nf-internal/chunk-A2': { file: 'chunk-A2.js', initial: true },
-      },
-      { '@nf-internal/chunk-R': { file: 'chunk-R.js' } },
-    ]);
+    expect(out.shared.map(s => s.eagerChunks)).toEqual([['chunk-A1.js', 'chunk-A2.js'], undefined]);
+    expect(Object.values(out.chunkImports!)).toEqual(['chunk-A1.js', 'chunk-A2.js', 'chunk-R.js']);
   });
 
-  it('drops the top-level chunks', () => {
+  // A 4.10 shared record may carry a map of its own, sorted by name; core 5 sorts by file.
+  it("reads a shared record's own chunk map, its eager files sorted", () => {
+    const chunks = {
+      '@nf-internal/a': { file: 'chunk-Z.js', initial: true },
+      '@nf-internal/b': { file: 'chunk-LAZY.js' },
+      '@nf-internal/c': { file: 'chunk-A.js', initial: true },
+    };
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [],
+      shared: [dense('rxjs', { rxjs: 'rxjs.js' }, { chunks })],
+    });
+
+    expect(out.shared).toEqual([
+      dense('rxjs', { rxjs: 'rxjs.js' }, { eagerChunks: ['chunk-A.js', 'chunk-Z.js'] }),
+    ]);
+    expect(out.chunkImports).toEqual({
+      '@nf-internal/a': 'chunk-Z.js',
+      '@nf-internal/b': 'chunk-LAZY.js',
+      '@nf-internal/c': 'chunk-A.js',
+    });
+  });
+
+  it('lists the chunks of a bundle no record names', () => {
     const out = convert({
       $version: 'v4',
       name: 'r',
@@ -265,7 +276,13 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'browser-unused': ['chunk-X.js'] },
     });
 
-    expect(out).toEqual({ $version: 'v5', name: 'r', exposes: [], shared: [] });
+    expect(out).toEqual({
+      $version: 'v5',
+      name: 'r',
+      exposes: [],
+      shared: [],
+      chunkImports: { '@nf-internal/chunk-X': 'chunk-X.js' },
+    });
   });
 
   describe('one record per package', () => {
@@ -289,10 +306,6 @@ describe('convertV4RemoteEntry', () => {
           { '@a/core': 'a_core.js', '@a/core/http': 'a_core_http.js' },
           {
             pool: 'a',
-            chunks: {
-              '@nf-internal/chunk-C': { file: 'chunk-C.js' },
-              '@nf-internal/chunk-H': { file: 'chunk-H.js' },
-            },
           }
         ),
         dense('tslib', { tslib: 'tslib.js' }),
@@ -365,7 +378,7 @@ describe('convertV4RemoteEntry', () => {
 });
 
 // The recorded fixtures: the files a 4.x host could map (every bundle's chunks, plus a 4.10 module's own
-// rows) are exactly the files the converted owners carry.
+// rows) are exactly the files it names once converted.
 describe('convertV4RemoteEntry on the recorded fixtures', () => {
   const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
   const NAMES = [...Array.from({ length: 11 }, (_, i) => `mfe${i + 1}`), 'legacy/v410'];
@@ -375,7 +388,7 @@ describe('convertV4RemoteEntry on the recorded fixtures', () => {
     chunks?: Record<string, string[]>;
   };
 
-  it.each(NAMES)('%s: the union of owner files equals the v4 set', name => {
+  it.each(NAMES)('%s: the named files equal the v4 set', name => {
     const recorded = JSON.parse(
       readFileSync(resolve(FIXTURES, `${name}.remoteEntry.json`), 'utf8')
     ) as Recorded;
@@ -385,12 +398,6 @@ describe('convertV4RemoteEntry on the recorded fixtures', () => {
     ]);
 
     const out = convert(recorded);
-    const ownerFiles = new Set(
-      [...out.shared, ...out.exposes].flatMap(owner =>
-        Object.values(owner.chunks ?? {}).map(c => c.file)
-      )
-    );
-
-    expect([...ownerFiles].sort()).toEqual([...v4Files].sort());
+    expect(Object.values(out.chunkImports ?? {}).sort()).toEqual([...v4Files].sort());
   });
 });

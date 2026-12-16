@@ -1,5 +1,7 @@
 import fc from 'fast-check';
 import type { RemoteSpec } from './generate-portfolio';
+import type { RemoteEntry } from 'lib/core/1.domain';
+import { checkV5Entry } from 'lib/testing/v5-entry';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import {
   CHUNK_PREFIX,
@@ -19,13 +21,16 @@ const remote = (spec: Partial<RemoteSpec> = {}): RemoteSpec => ({
 });
 
 const shape = (spec: Partial<RemoteSpec>) =>
-  toRemoteEntry(remote(spec), 0).shared.map(s => [s.packageName, s.chunks, Object.keys(s.entries)]);
+  toRemoteEntry(remote(spec), 0).shared.map(s => [
+    s.packageName,
+    s.eagerChunks,
+    Object.keys(s.entries),
+  ]);
 
-// An initial row and a lazy one whose key is not the file's name, as the orchestrator must map both verbatim.
-const chunk = (name: string) => ({
-  [`${CHUNK_PREFIX}/${name}`]: { file: `${name}.js`, initial: true },
-  [`${CHUNK_PREFIX}/route-${name}`]: { file: `${name}.lazy.js` },
-});
+// As published: the provider adds `url`.
+const wire = ({ url: _, ...entry }: RemoteEntry) => entry;
+
+const chunk = (name: string) => [`${name}.js`];
 
 describe('toRemoteEntry with chunks', () => {
   it('leaves an unchunked build without chunks', () => {
@@ -45,7 +50,24 @@ describe('toRemoteEntry with chunks', () => {
     ]);
   });
 
-  // The generator's prefix, not core's default: the orchestrator must read chunk keys, never assume them.
+  it('names every chunk, lazy ones too, in r0 alone', () => {
+    const names = ['chunk-p0_m0-17.0.0', 'chunk-p0_m1-17.0.0', 'chunk-extra-1.0.0'];
+    const dense = (index: number) => toRemoteEntry(remote({ chunks: 'dense' }), index);
+
+    expect(dense(0).chunkImports).toEqual(
+      Object.fromEntries(
+        names.flatMap(name => [
+          [`${CHUNK_PREFIX}/${name}`, `${name}.js`],
+          [`${CHUNK_PREFIX}/route-${name}`, `${name}.lazy.js`],
+        ])
+      )
+    );
+    expect(dense(1).chunkImports).toBeUndefined();
+    expect(dense(1).shared.map(s => s.eagerChunks)).toEqual(names.map(chunk));
+    for (const index of [0, 1]) expect(checkV5Entry(wire(dense(index)))).toEqual([]);
+  });
+
+  // The generator's prefix, not core's default: the orchestrator must read chunk names, never assume them.
   it('ships one chunk pseudo-external per record when flat', () => {
     const c = (name: string) => `${CHUNK_PREFIX}/${name}`;
     expect(shape({ chunks: 'flat' })).toEqual([
@@ -105,7 +127,7 @@ describe('toRemoteEntry with declared packages', () => {
 
   it('gives a declared secondary a chunk of its own', () => {
     const { shared } = toRemoteEntry(remote({ dense: true, chunks: 'dense' }), 0);
-    expect(shared.map(s => s.chunks)).toEqual([
+    expect(shared.map(s => s.eagerChunks)).toEqual([
       chunk('chunk-p0_m0-17.0.0'),
       chunk('chunk-p0_m0_sub-17.0.0'),
       chunk('chunk-p0_m1-17.0.0'),

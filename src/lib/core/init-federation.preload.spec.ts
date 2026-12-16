@@ -1,6 +1,6 @@
 import { initFederation } from './init-federation';
 import { sessionStorageEntry } from './4.config/storage';
-import type { ChunkMap, ImportMap } from './1.domain';
+import type { ImportMap } from './1.domain';
 
 /**
  * Preloading end to end, on real repositories and the real map generators: what reaches
@@ -12,22 +12,21 @@ describe('initFederation (preloading)', () => {
     version: string;
     singleton?: boolean;
     preload?: true;
-    // The chunks the record owns, published as core 5 does.
-    chunks?: ChunkMap;
+    eagerChunks?: string[];
   };
 
   const entry = (
     name: string,
     shared: Record<string, Shared>,
-    exposes: { key: string; chunks?: ChunkMap }[] = [{ key: './x' }]
+    exposes: { key: string; eagerChunks?: string[] }[] = [{ key: './x' }]
   ) => ({
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
-    exposes: exposes.map(({ key, chunks }) => ({
+    exposes: exposes.map(({ key, eagerChunks }) => ({
       key,
       outFileName: `${key.slice(2)}.js`,
-      ...(chunks ? { chunks } : {}),
+      ...(eagerChunks ? { eagerChunks } : {}),
     })),
     shared: Object.entries(shared).map(([packageName, s]) => ({
       packageName,
@@ -36,20 +35,14 @@ describe('initFederation (preloading)', () => {
       requiredVersion: `^${s.version.split('.')[0]}.0.0`,
       version: s.version,
       ...(s.preload ? { preload: s.preload } : {}),
-      ...(s.chunks ? { chunks: s.chunks } : {}),
+      ...(s.eagerChunks ? { eagerChunks: s.eagerChunks } : {}),
       entries: { [packageName]: `${packageName}.js` },
     })),
   });
 
-  // A chunk's import name under a custom prefix: the orchestrator reads keys verbatim, never derives them.
-  const key = (file: string) => `@r-chunk/${file.replace(/\.js$/, '')}`;
-  // An owner's static closure, published as core 5 does: one `initial` row per chunk, keyed by its import name.
-  const initial = (...files: string[]): ChunkMap =>
-    Object.fromEntries(files.map(file => [key(file), { file, initial: true as const }]));
-  const lazy = (...files: string[]): ChunkMap =>
-    Object.fromEntries(files.map(file => [key(file), { file }]));
+  type Entry = ReturnType<typeof entry> & { chunkImports?: Record<string, string> };
 
-  let entries: ReturnType<typeof entry>[];
+  let entries: Entry[];
   let namespaces = 0;
   // One log in call order, so a test can tell whether a preload came before or after its map.
   let calls: ({ map: ImportMap } | { preload: string[] } | { import: string })[];
@@ -65,7 +58,7 @@ describe('initFederation (preloading)', () => {
   });
 
   const init = (
-    remotes: ReturnType<typeof entry>[],
+    remotes: Entry[],
     options: Parameters<typeof initFederation>[1] = {}
   ) =>
     initFederation(Object.fromEntries(remotes.map(e => [e.name, e.url])), {
@@ -94,7 +87,7 @@ describe('initFederation (preloading)', () => {
 
   describe('loadRemoteModule', () => {
     it("preloads the module's chunks, then imports it", async () => {
-      entries = [entry('r0', {}, [{ key: './x', chunks: initial('chunk-A.js', 'chunk-B.js') }])];
+      entries = [entry('r0', {}, [{ key: './x', eagerChunks: ['chunk-A.js', 'chunk-B.js'] }])];
       const fed = await init(entries);
       calls = [];
 
@@ -107,63 +100,13 @@ describe('initFederation (preloading)', () => {
     });
 
     it('preloadRemoteModule on the init result hints the module and its chunks', async () => {
-      entries = [entry('r0', {}, [{ key: './x', chunks: initial('chunk-A.js') }])];
+      entries = [entry('r0', {}, [{ key: './x', eagerChunks: ['chunk-A.js'] }])];
       const fed = await init(entries);
       calls = [];
 
       fed.preloadRemoteModule('r0', './x');
 
       expect(calls).toEqual([{ preload: ['http://r0/x.js', 'http://r0/chunk-A.js'] }]);
-    });
-
-    // Rows without `initial` are lazy: the module reaches them only through its own import(), maybe never.
-    it("preloads only the map's initial rows", async () => {
-      const chunks: ChunkMap = {
-        ...lazy('chunk-ROUTE.js'),
-        ...initial('chunk-A.js'),
-        ...lazy('chunk-LAZY.js'),
-        ...initial('chunk-B.js'),
-      };
-      entries = [entry('r0', {}, [{ key: './x', chunks }])];
-      const fed = await init(entries);
-      calls = [];
-
-      await fed.loadRemoteModule('r0', './x');
-      fed.preloadRemoteModule('r0', './x');
-
-      expect(preloads()).toEqual([
-        ['http://r0/chunk-A.js', 'http://r0/chunk-B.js'],
-        ['http://r0/x.js', 'http://r0/chunk-A.js', 'http://r0/chunk-B.js'],
-      ]);
-    });
-
-    // The map is keyed by import name, so its order carries no meaning; the set of URLs is what counts.
-    it('preloads the same files whatever the order of the keys', async () => {
-      const a = initial('chunk-A.js');
-      const b = initial('chunk-B.js');
-      entries = [
-        entry('r0', {}, [{ key: './x', chunks: { ...a, ...b } }]),
-        entry('r1', {}, [{ key: './x', chunks: { ...b, ...a } }]),
-      ];
-      const fed = await init(entries);
-      calls = [];
-
-      await fed.loadRemoteModule('r0', './x');
-      await fed.loadRemoteModule('r1', './x');
-
-      const [r0, r1] = preloads();
-      expect(new Set(r0)).toEqual(new Set(['http://r0/chunk-A.js', 'http://r0/chunk-B.js']));
-      expect(new Set(r1)).toEqual(new Set(['http://r1/chunk-A.js', 'http://r1/chunk-B.js']));
-    });
-
-    it('sends nothing for a map without initial rows', async () => {
-      entries = [entry('r0', {}, [{ key: './x', chunks: lazy('chunk-L.js') }])];
-      const fed = await init(entries);
-      calls = [];
-
-      await fed.loadRemoteModule('r0', './x');
-
-      expect(calls).toEqual([{ import: 'http://r0/x.js' }]);
     });
 
     // A remote built by a core without the field publishes no chunks; nothing is sent rather than [].
@@ -179,7 +122,7 @@ describe('initFederation (preloading)', () => {
 
     // The hint is advice: a host's broken preload function must not turn into a failed load.
     it('loads the module when preloading throws', async () => {
-      entries = [entry('r0', {}, [{ key: './x', chunks: initial('chunk-A.js') }])];
+      entries = [entry('r0', {}, [{ key: './x', eagerChunks: ['chunk-A.js'] }])];
       const fed = await initFederation(
         { r0: entries[0]!.url },
         {
@@ -201,7 +144,7 @@ describe('initFederation (preloading)', () => {
       const unhandled = vi.fn();
       process.on('unhandledRejection', unhandled);
       try {
-        entries = [entry('r0', {}, [{ key: './x', chunks: initial('chunk-A.js') }])];
+        entries = [entry('r0', {}, [{ key: './x', eagerChunks: ['chunk-A.js'] }])];
         const log = logger();
         // Not a vi.fn: the mock attaches handlers to the returned promise, which would mark the rejection
         // handled and make the unhandled check below pass even without the hint's catch.
@@ -239,21 +182,21 @@ describe('initFederation (preloading)', () => {
   });
 
   describe('eager externals at init', () => {
-    // Through real intake, store and map: the initial chunk is both preloaded and mapped, the lazy one only
-    // mapped, so a store that dropped the owner's chunks or a map site that skipped them fails here.
-    it("preloads a marked external's served entry and initial chunks, after its map", async () => {
+    // Through real intake, store and map: an eager chunk is preloaded, and every chunk with a bare name mapped.
+    it("preloads a marked external's served entry and eager chunks, after its map", async () => {
       entries = [
-        entry(
-          'r0',
-          {
-            lib: {
-              version: '1.0.0',
-              preload: true,
-              chunks: { ...initial('chunk-L.js'), ...lazy('chunk-LAZY.js') },
-            },
+        {
+          ...entry(
+            'r0',
+            { lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-L.js'] } },
+            [{ key: './x', eagerChunks: ['chunk-X.js'] }]
+          ),
+          chunkImports: {
+            '@r-chunk/l': 'chunk-L.js',
+            '@r-chunk/x': 'chunk-X.js',
+            '@r-chunk/lazy': 'chunk-LAZY.js',
           },
-          [{ key: './x', chunks: { ...initial('chunk-X.js'), ...lazy('chunk-XLAZY.js') } }]
-        ),
+        },
       ];
 
       const fed = await init(entries);
@@ -264,10 +207,9 @@ describe('initFederation (preloading)', () => {
       );
       expect(preloads()).toEqual([['http://r0/lib.js', 'http://r0/chunk-L.js']]);
       expect(map!.scopes?.['http://r0/']).toEqual({
-        [key('chunk-L.js')]: 'http://r0/chunk-L.js',
-        [key('chunk-LAZY.js')]: 'http://r0/chunk-LAZY.js',
-        [key('chunk-X.js')]: 'http://r0/chunk-X.js',
-        [key('chunk-XLAZY.js')]: 'http://r0/chunk-XLAZY.js',
+        '@r-chunk/l': 'http://r0/chunk-L.js',
+        '@r-chunk/x': 'http://r0/chunk-X.js',
+        '@r-chunk/lazy': 'http://r0/chunk-LAZY.js',
       });
       for (const url of preloads().flat()) expect(mappedUrls(map!)).toContain(url);
 
@@ -277,11 +219,21 @@ describe('initFederation (preloading)', () => {
       for (const url of preloads().flat()) expect(mappedUrls(map!)).toContain(url);
     });
 
-    // A lazy row is the record's own import()'s to fetch (docs/config.md §Preloading).
-    it('preloads only the entry of a marked external with no initial chunk rows', async () => {
+    it('preloads relative chunks, which the map has no row for', async () => {
       entries = [
-        entry('r0', { lib: { version: '1.0.0', preload: true, chunks: lazy('chunk-L.js') } }),
+        entry('r0', { lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-L.js'] } }),
       ];
+
+      await init(entries);
+
+      await vi.waitFor(() =>
+        expect(preloads()).toEqual([['http://r0/lib.js', 'http://r0/chunk-L.js']])
+      );
+      expect(maps()[0]!.scopes).toBeUndefined();
+    });
+
+    it('preloads only the entry of a marked external with no eager chunks', async () => {
+      entries = [entry('r0', { lib: { version: '1.0.0', preload: true } })];
 
       await init(entries);
 
@@ -326,14 +278,14 @@ describe('initFederation (preloading)', () => {
       );
     });
 
-    // A marked record brings the initial chunks it owns; one chunk two marked records own is listed once, and an
+    // A marked record brings the eager chunks it owns; one chunk two marked records own is listed once, and an
     // unmarked record's chunks stay out.
-    it('preloads every initial chunk of a marked record, and each URL once', async () => {
+    it('preloads every eager chunk of a marked record, and each URL once', async () => {
       entries = [
         entry('r0', {
-          lib: { version: '1.0.0', preload: true, chunks: initial('chunk-1.js', 'chunk-2.js') },
-          extra: { version: '1.0.0', preload: true, chunks: initial('chunk-2.js') },
-          other: { version: '1.0.0', chunks: initial('chunk-3.js') },
+          lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-1.js', 'chunk-2.js'] },
+          extra: { version: '1.0.0', preload: true, eagerChunks: ['chunk-2.js'] },
+          other: { version: '1.0.0', eagerChunks: ['chunk-3.js'] },
         }),
       ];
 
@@ -348,8 +300,6 @@ describe('initFederation (preloading)', () => {
           'http://r0/chunk-2.js',
         ].sort()
       );
-      // What the browser is told to fetch is exactly what the committed map resolves to.
-      for (const url of urls) expect(mappedUrls(maps()[0]!)).toContain(url);
     });
 
     it('preloads nothing when no served copy is marked', async () => {
@@ -380,7 +330,7 @@ describe('initFederation (preloading)', () => {
       it('ignores a flag on the copy that lost version resolution', async () => {
         entries = [
           entry('r0', {
-            lib: { version: '1.0.0', preload: true, chunks: initial('chunk-0.js') },
+            lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-0.js'] },
           }),
           entry('r1', { lib: { version: '1.1.0' } }),
         ];
@@ -445,7 +395,7 @@ describe('initFederation (preloading)', () => {
     it("preloads the new remote's marked copy after its map", async () => {
       entries = [
         entry('r0', {}),
-        entry('r1', { other: { version: '1.0.0', preload: true, chunks: initial('chunk-O.js') } }),
+        entry('r1', { other: { version: '1.0.0', preload: true, eagerChunks: ['chunk-O.js'] } }),
       ];
       const fed = await init([entries[0]!]);
       calls = [];
@@ -457,7 +407,6 @@ describe('initFederation (preloading)', () => {
         { preload: ['http://r1/other.js', 'http://r1/chunk-O.js'] },
       ]);
       expect(mappedUrls(maps()[0]!)).toContain('http://r1/other.js');
-      expect(mappedUrls(maps()[0]!)).toContain('http://r1/chunk-O.js');
     });
 
     // A failed dynamic load is rolled back; nothing it would have served may be fetched. r1 stores its

@@ -1,21 +1,14 @@
-import type {
-  ChunkMap,
-  DenseSharedInfo,
-  ImportMap,
-  RemoteEntry,
-  SharedVersion,
-} from 'lib/core/1.domain';
+import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedVersion } from 'lib/core/1.domain';
 import type { RawRemoteEntry } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { mockConfig } from 'lib/testing/config.mock';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { CHUNK_PREFIX, isChunkRecord } from 'lib/testing/pooling/generate-portfolio';
 
-// One internal chunk per record, keyed under the generator's prefix as a v5 build owns it.
-const ownChunk = (packageName: string): ChunkMap => {
-  const chunk = `chunk-browser-${packageName.slice(1).replace(/\//g, '_')}`;
-  return { [`${CHUNK_PREFIX}/${chunk}`]: { file: `${chunk}.js`, initial: true } };
-};
+// One internal chunk per record.
+const ownChunk = (packageName: string) => [
+  `chunk-browser-${packageName.slice(1).replace(/\//g, '_')}.js`,
+];
 
 /**
  * Permanent regression guards for pooling, end to end through pool → determine → import map. One
@@ -1302,7 +1295,7 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: false,
         pool: 'fw',
-        ...(o.flat ? {} : { chunks: ownChunk(packageName) }),
+        ...(o.flat ? {} : { eagerChunks: ownChunk(packageName) }),
         entries: Object.fromEntries(
           [packageName, ...(o.entrypoints ?? [])].map(s => [
             s,
@@ -1319,7 +1312,7 @@ describe('pooling regressions', () => {
       shared: sharedInfo,
     });
 
-    // Chunk keys carry the generator's prefix, so the chunk rows are told apart from the entries.
+    // Flat chunk records carry the generator's prefix, so the chunk rows are told apart from the entries.
     const scopeOf = (importMap: ImportMap, remote: string) =>
       Object.fromEntries(
         Object.entries(importMap.scopes?.[`http://${remote}/`] ?? {}).filter(
@@ -1663,7 +1656,7 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: true,
         pool: 'fw',
-        chunks: ownChunk(packageName),
+        eagerChunks: ownChunk(packageName),
         entries: Object.fromEntries(
           [packageName, ...(packageName === CORE ? [INTEROP] : [])].map(s => [s, file(s)])
         ),

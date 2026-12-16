@@ -1,5 +1,5 @@
 import type { ImportMap } from 'lib/core/1.domain/import-map/import-map.contract';
-import { addChunks } from 'lib/core/1.domain/import-map/chunks';
+import { addChunkImports } from 'lib/core/1.domain/import-map/chunk-imports';
 import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
 import { type DenseSharedInfo, type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
 import type { LoggingConfig } from '../config/log.contract';
@@ -17,7 +17,9 @@ export function createConvertToImportMap(
 
     addExternals(entry, actions, importMap);
     addRemoteInfos(entry, importMap);
-    addIntegrity(importMap, { scopeUrl: _path.getScope(entry.url), integrity: entry.integrity });
+    const remote = { ...entry, scopeUrl: _path.getScope(entry.url) };
+    addChunkImports(importMap, remote);
+    addIntegrity(importMap, remote);
     log.debug(9, `[${entry.name}] Processed actions:`, actions);
     return importMap;
   };
@@ -28,14 +30,12 @@ export function createConvertToImportMap(
     importMap: ImportMap
   ): void {
     const remoteEntryScope = _path.getScope(remoteEntry.url);
-    const owner = { scopeUrl: remoteEntryScope };
 
     const serveFromOwnScope = (external: DenseSharedInfo): void => {
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
         const url = _path.join(remoteEntryScope, fileName);
         addToScopes(remoteEntryScope, packageName, url, importMap);
       });
-      addChunks(importMap, owner, external.chunks);
     };
 
     remoteEntry.shared.forEach(external => {
@@ -93,7 +93,6 @@ export function createConvertToImportMap(
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
         importMap.imports[packageName] = _path.join(remoteEntryScope, fileName);
       });
-      addChunks(importMap, owner, external.chunks);
     });
   }
 
@@ -114,7 +113,6 @@ export function createConvertToImportMap(
     remoteEntry.exposes.forEach(exposed => {
       const moduleName = _path.join(remoteEntry.name, exposed.key);
       importMap.imports[moduleName] = _path.join(scope, exposed.outFileName);
-      addChunks(importMap, { scopeUrl: scope }, exposed.chunks);
     });
   }
 }

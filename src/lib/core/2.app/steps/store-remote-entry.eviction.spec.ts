@@ -10,7 +10,7 @@ import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { mockConfig } from 'lib/testing/config.mock';
 import type { DrivingContract } from '../driving-ports/driving.contract';
-import type { ChunkMap, ExposesInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { ExposesInfo, RemoteEntry } from 'lib/core/1.domain';
 
 // Against the real repositories, not `remove()` call assertions: both cases are about state surviving the
 // purge and reaching the import map, which a mocked repository cannot show.
@@ -24,7 +24,7 @@ const entry = (
   name: Name,
   o: {
     dep?: string;
-    depChunks?: ChunkMap;
+    chunkImports?: Record<string, string>;
     exposes?: ExposesInfo[];
     host?: boolean;
     override?: boolean;
@@ -43,10 +43,10 @@ const entry = (
             requiredVersion: `~${o.dep}`,
             version: o.dep,
             entries: { 'dep-a': `dep-a-${o.dep}.js` },
-            ...(o.depChunks ? { chunks: o.depChunks } : {}),
           },
         ]
       : [],
+    ...(o.chunkImports ? { chunkImports: o.chunkImports } : {}),
     ...(o.host ? { host: true } : {}),
     ...(o.override ? { override: true } : {}),
   }) as unknown as RemoteEntry;
@@ -73,17 +73,15 @@ function setup() {
 }
 
 describe('evicting an overridden remote', () => {
-  describe('owner chunks', () => {
-    // A custom prefix: the keys are the build's own, never derived from the file.
-    const chunk = (name: string): ChunkMap => ({
-      [`@evict-chunk/${name}`]: { file: `${name}.js`, initial: true },
-    });
-    // The replaced build owns chunks on its exposed module and on its shared copy; the replacement owns none.
+  describe('chunk imports', () => {
+    const chunks = (...names: string[]) =>
+      Object.fromEntries(names.map(name => [`@evict-chunk/${name}`, `${name}.js`]));
+    // The replaced build imports its chunks by bare names, the replacement relatively.
     const withChunk = () =>
       entry('team/mfe1', {
         dep: '1.0.0',
-        depChunks: chunk('dep-OLD'),
-        exposes: [{ key: './comp', outFileName: 'comp-V1.js', chunks: chunk('comp-OLD') }],
+        exposes: [{ key: './comp', outFileName: 'comp-V1.js' }],
+        chunkImports: chunks('comp-OLD', 'dep-OLD'),
       });
     const withoutChunk = () =>
       entry('team/mfe1', {
@@ -118,7 +116,8 @@ describe('evicting an overridden remote', () => {
       await processRemoteEntries([
         withChunk(),
         entry('team/mfe2', {
-          exposes: [{ key: './other', outFileName: 'other.js', chunks: chunk('comp-MFE2') }],
+          exposes: [{ key: './other', outFileName: 'other.js' }],
+          chunkImports: chunks('comp-MFE2'),
         }),
       ]);
       await processRemoteEntries([withoutChunk()]);

@@ -162,12 +162,12 @@ describe('createConvertToImportMap (integrity)', () => {
         {
           key: './cmp',
           outFileName: 'cmp.js',
-          chunks: { '@mfe2-chunk/exposed': { file: 'exposed-chunk.js', initial: true } },
+          eagerChunks: ['exposed-chunk.js'],
         },
       ],
       shared: [
         mockSharedInfoA.v2_1_2({
-          chunks: { '@mfe2-chunk/shared': { file: 'shared-chunk.js' } },
+          eagerChunks: ['shared-chunk.js'],
         }),
       ],
       integrity: { 'shared-chunk.js': HASH_CHUNK, 'exposed-chunk.js': HASH_COMP_C },

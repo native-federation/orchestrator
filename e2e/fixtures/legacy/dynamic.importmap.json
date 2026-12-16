@@ -77,9 +77,16 @@
       },
       "scopes": {
         "http://v410/": {
+          "@nf-internal/chunk-64WOUHHJ": "http://v410/chunk-64WOUHHJ.js",
           "@nf-internal/chunk-DATEFNS2": "http://v410/chunk-DATEFNS2.js",
           "@nf-internal/chunk-INITAAA2": "http://v410/chunk-INITAAA2.js",
+          "@nf-internal/chunk-IOS6YAJA": "http://v410/chunk-IOS6YAJA.js",
+          "@nf-internal/chunk-JPOWIXVB": "http://v410/chunk-JPOWIXVB.js",
           "@nf-internal/chunk-LAZYAAA2": "http://v410/chunk-LAZYAAA2.js",
+          "@nf-internal/chunk-LQPBY7QQ": "http://v410/chunk-LQPBY7QQ.js",
+          "@nf-internal/chunk-PJ2ODUJT": "http://v410/chunk-PJ2ODUJT.js",
+          "@nf-internal/chunk-PZNONLPT": "http://v410/chunk-PZNONLPT.js",
+          "@nf-internal/chunk-XIYN26C7": "http://v410/chunk-XIYN26C7.js",
           "@nf-internal/chunk-ZZLCHZIO": "http://v410/chunk-ZZLCHZIO.js",
           "date-fns": "http://v410/date_fns.Q7mR2xKp4L.js",
           "date-fns/locale": "http://v410/date_fns_locale.Hc81TfWzQe.js"
@@ -102,9 +109,16 @@
       "scopes": {
         "http://mfe2/": {
           "@nf-internal/chunk-2VMXMS7J": "http://mfe2/chunk-2VMXMS7J.js",
+          "@nf-internal/chunk-64WOUHHJ": "http://mfe2/chunk-64WOUHHJ.js",
+          "@nf-internal/chunk-72DWDBNG": "http://mfe2/chunk-72DWDBNG.js",
+          "@nf-internal/chunk-EVJIYMQK": "http://mfe2/chunk-EVJIYMQK.js",
+          "@nf-internal/chunk-FDI57VK3": "http://mfe2/chunk-FDI57VK3.js",
           "@nf-internal/chunk-H5NEKDTB": "http://mfe2/chunk-H5NEKDTB.js",
           "@nf-internal/chunk-HRXGVGZD": "http://mfe2/chunk-HRXGVGZD.js",
-          "@nf-internal/chunk-RBGINIWH": "http://mfe2/chunk-RBGINIWH.js"
+          "@nf-internal/chunk-IVCCOELQ": "http://mfe2/chunk-IVCCOELQ.js",
+          "@nf-internal/chunk-PZNONLPT": "http://mfe2/chunk-PZNONLPT.js",
+          "@nf-internal/chunk-RBGINIWH": "http://mfe2/chunk-RBGINIWH.js",
+          "@nf-internal/chunk-VY3YESYY": "http://mfe2/chunk-VY3YESYY.js"
         }
       }
     },
@@ -254,6 +268,7 @@
           "@angular/material/table": "http://t-mfe3/_angular_material_table.DJ9y6AA7N_.js",
           "@angular/platform-browser": "http://t-mfe3/_angular_platform_browser.djzJcPG8PR.js",
           "@angular/router": "http://t-mfe3/_angular_router.kRPE6gwl6L.js",
+          "@nf-internal/chunk-64WOUHHJ": "http://t-mfe3/chunk-64WOUHHJ.js",
           "@nf-internal/chunk-IOS6YAJA": "http://t-mfe3/chunk-IOS6YAJA.js",
           "@nf-internal/chunk-JPOWIXVB": "http://t-mfe3/chunk-JPOWIXVB.js",
           "@nf-internal/chunk-LQPBY7QQ": "http://t-mfe3/chunk-LQPBY7QQ.js",
@@ -295,6 +310,12 @@
           "@angular/platform-browser/animations": "http://t-mfe1/_angular_platform_browser_animations.7Pxa4d1kKF.js",
           "@angular/platform-browser/animations/async": "http://t-mfe1/_angular_platform_browser_animations_async.Yqvx35Pz24.js",
           "@angular/router": "http://t-mfe1/_angular_router.UoUKUZnZIR.js",
+          "@nf-internal/chunk-5C9EDKQA": "http://t-mfe8/chunk-5C9EDKQA.js",
+          "@nf-internal/chunk-HEAUJ_XA": "http://t-mfe8/chunk-HEAUJ_XA.js",
+          "@nf-internal/chunk-RVJXKA__": "http://t-mfe8/chunk-RVJXKA__.js",
+          "@nf-internal/chunk-T3D_QDJ2": "http://t-mfe8/chunk-T3D_QDJ2.js",
+          "@nf-internal/chunk-UC3MZHWR": "http://t-mfe8/chunk-UC3MZHWR.js",
+          "@nf-internal/chunk-VJQRUN9R": "http://t-mfe8/chunk-VJQRUN9R.js",
           "rxjs": "http://t-mfe1/rxjs.gwxI1pEVvi.js",
           "rxjs/operators": "http://t-mfe1/rxjs_operators.-hbnHVrOCF.js",
           "tslib": "http://t-mfe1/tslib.lE2RFcICwc.js"
@@ -306,7 +327,17 @@
         "team/mfe6/./comp-a": "http://mfe6/comp-a.js"
       },
       "integrity": {},
-      "scopes": {}
+      "scopes": {
+        "http://mfe6/": {
+          "@nf-internal/chunk-64WOUHHJ": "http://mfe6/chunk-64WOUHHJ.js",
+          "@nf-internal/chunk-7RE2YQUI": "http://mfe6/chunk-7RE2YQUI.js",
+          "@nf-internal/chunk-PCFXKM5P": "http://mfe6/chunk-PCFXKM5P.js",
+          "@nf-internal/chunk-PF4UPZYJ": "http://mfe6/chunk-PF4UPZYJ.js",
+          "@nf-internal/chunk-PZNONLPT": "http://mfe6/chunk-PZNONLPT.js",
+          "@nf-internal/chunk-QSAF4UWN": "http://mfe6/chunk-QSAF4UWN.js",
+          "@nf-internal/chunk-VL5BWA7L": "http://mfe6/chunk-VL5BWA7L.js"
+        }
+      }
     }
   ],
   "preloads": {

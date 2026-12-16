@@ -1,6 +1,7 @@
 import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { portfolio } from 'lib/testing/pooling/portfolio';
+import { withBareChunks } from 'lib/testing/chunk-specifiers';
 import { CHUNK_PREFIX } from 'lib/testing/pooling/generate-portfolio';
 import { importsFrom, pageFaults, resolve, type PageFaults } from 'lib/testing/pooling/page-graph';
 import { createGetShared } from 'lib/module-federation/get-shared';
@@ -51,9 +52,7 @@ const shared = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo => 
     strictVersion: opts.strict ?? false,
     ...(opts.pool === false ? {} : { pool: opts.pool ?? 'fw' }),
     ...(opts.shareScope ? { shareScope: opts.shareScope } : {}),
-    ...(opts.chunked
-      ? { chunks: { [`${CHUNK_PREFIX}/${chunk}`]: { file: `${chunk}.js`, initial: true } } }
-      : {}),
+    ...(opts.chunked ? { eagerChunks: [`${chunk}.js`] } : {}),
     entries: Object.fromEntries([packageName, ...(opts.entrypoints ?? [])].map(s => [s, file(s)])),
   };
 };
@@ -86,6 +85,9 @@ const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => (
   exposes: [],
   shared: sharedInfo,
 });
+
+// Its chunks need map rows; every other build here imports them relatively.
+const bare = (remote: RemoteEntry) => withBareChunks(remote, CHUNK_PREFIX);
 
 type Case = {
   name: string;
@@ -348,12 +350,12 @@ describe('a remote runs every specifier of a package from one build', () => {
       },
     },
     // A remote loaded at runtime ships interop, which the page lacks: it runs core and interop from its own
-    // build, with its bundle's chunk mapped in its own scope.
+    // build, with its chunk, imported by a bare name, mapped in its own scope.
     ...pools.map((pool): Case => ({
       name: `maps the chunks of every entrypoint a dynamic remote runs (pool=${pool})`,
       hosts: ['host'],
-      entries: [entry('host', shared(CORE, { pool, chunked: true }))],
-      dynamic: [entry('mfe4', shared(CORE, { pool, chunked: true, entrypoints: [INTEROP] }))],
+      entries: [bare(entry('host', shared(CORE, { pool, chunked: true })))],
+      dynamic: [bare(entry('mfe4', shared(CORE, { pool, chunked: true, entrypoints: [INTEROP] })))],
     })),
     // The dense chunked host lists testing; flat r, loaded at runtime, ships strict core@16 and testing@16,
     // which the page serves at 17. r runs both from its own build, in its own scope: the delta maps nothing in

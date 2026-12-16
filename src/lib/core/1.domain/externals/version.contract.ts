@@ -1,5 +1,4 @@
 import type { RemoteName } from '../remote/remote-info.contract';
-import type { ChunkMap } from '../remote-entry/remote-entry.contract';
 
 export type VersionName = string;
 
@@ -8,7 +7,7 @@ export type Version = {
 };
 
 export type ScopedVersion = Version & {
-  chunks?: ChunkMap;
+  eagerChunks?: readonly string[];
   entries: Record<string, string>;
   // see docs/config.md §Preloading
   preload?: true;
@@ -30,7 +29,7 @@ export type SharedVersionMeta = {
   strictVersion: boolean;
   cached: boolean;
   name: RemoteName;
-  chunks?: ChunkMap;
+  eagerChunks?: readonly string[];
   // Pooling's input, as declared: never rewritten.
   pool?: string;
   entries: Record<string, string>;

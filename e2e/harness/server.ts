@@ -2,9 +2,10 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { ChunkMap, RemoteEntry } from 'lib/core/1.domain';
+import type { RemoteEntry } from 'lib/core/1.domain';
+import { chunkSpecifierOf } from 'lib/testing/chunk-specifiers';
 import { checkV5Entry } from 'lib/testing/v5-entry';
-import { isV4ChunkPseudoExternal, peersOf, recordedDocumentOf } from './portfolio';
+import { isV4ChunkPseudoExternal, lazyChunksOf, peersOf, recordedDocumentOf } from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -39,19 +40,13 @@ export type Portfolio = {
 
 const js = (body: string): File => ({ type: 'text/javascript', body });
 
-// v5 builds import every chunk by its map key, never relatively.
-const initialKeys = (chunks: ChunkMap | undefined) =>
-  Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [key] : []));
-const lazyKeys = (chunks: ChunkMap | undefined) =>
-  Object.entries(chunks ?? {}).flatMap(([key, chunk]) => (chunk.initial ? [] : [key]));
-
 /**
  * An external's file. Every copy records itself in `__nfCopies` on evaluation, which is how a spec
  * asks "how many builds of @angular/core did this page actually instantiate?" — the question the
  * import map exists to answer and that map JSON alone cannot.
  *
- * The file imports the `initial` rows of its own `chunks` by map key, the way a built external does —
- * so a deduped external drags its provider's chunk graph along, resolved against the provider's scope
+ * The file imports its own eager chunks by the specifier its build gives them, the way a built external does —
+ * so a deduped external drags its provider's chunk graph along, resolved against the provider
  * rather than the consumer's.
  *
  * `peers` are the specifiers this external's own code imports, and they are the reason a leaf fixture
@@ -64,14 +59,12 @@ const externalModule = (
   pkg: string,
   version: string,
   entrypoint: string,
-  chunks: ChunkMap | undefined,
+  eager: string[],
   peers: string[]
 ) => {
   const alias = (i: number) => `_p${i}`;
   return js(
-    initialKeys(chunks)
-      .map(key => `import ${JSON.stringify(key)};`)
-      .join('\n') +
+    eager.map(key => `import ${JSON.stringify(key)};`).join('\n') +
       '\n' +
       peers
         .map((peer, i) => `import { __id as ${alias(i)} } from ${JSON.stringify(peer)};`)
@@ -88,21 +81,19 @@ const externalModule = (
 /**
  * A remote's exposed module. It *statically imports every entrypoint its own remoteEntry declares*,
  * so loading it asserts the contract that a remote can resolve everything it shares, and reports
- * which build each specifier landed on — global for a dedup, its own for an island. Its `initial`
+ * which build each specifier landed on — global for a dedup, its own for an island. Its eager
  * chunks are static imports; its lazy ones are imported only when `lazy()` is called, as a route would.
  */
-const exposedModule = (entry: RemoteEntry, chunks: ChunkMap | undefined) => {
+const exposedModule = (entry: RemoteEntry, eager: string[], lazy: string[]) => {
   const specifiers = entry.shared
     .filter(shared => !isV4ChunkPseudoExternal(shared))
     .flatMap(shared => Object.keys(shared.entries));
   const alias = (i: number) => `_${i}`;
   return js(
-    initialKeys(chunks)
-      .map(key => `import ${JSON.stringify(key)};\n`)
-      .join('') +
+    eager.map(key => `import ${JSON.stringify(key)};\n`).join('') +
       specifiers.map((s, i) => `import * as ${alias(i)} from ${JSON.stringify(s)};`).join('\n') +
       `\nexport const remote = ${JSON.stringify(entry.name)};\n` +
-      `export const lazy = () => Promise.all([${lazyKeys(chunks)
+      `export const lazy = () => Promise.all([${lazy
         .map(key => `import(${JSON.stringify(key)})`)
         .join(', ')}]).then(chunks => chunks.map(chunk => chunk.__id));\n` +
       `export const seen = {\n` +
@@ -146,6 +137,11 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     if (problems.length > 0)
       throw new Error(`${entry.url} is not a v5 remoteEntry:\n${problems.join('\n')}`);
 
+    const specifierOf = chunkSpecifierOf(entry);
+    const eagerOf = (owner: { eagerChunks?: readonly string[] }) =>
+      (owner.eagerChunks ?? []).map(specifierOf);
+    const lazy = lazyChunksOf(entry);
+
     for (const shared of entry.shared) {
       // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
       if (isV4ChunkPseudoExternal(shared)) continue;
@@ -157,7 +153,7 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
             shared.packageName,
             shared.version ?? '0.0.0',
             pkg,
-            shared.chunks,
+            eagerOf(shared),
             peersOf(shared)
           ),
         });
@@ -166,15 +162,15 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     for (const exposed of entry.exposes)
       files.set(`/${exposed.outFileName}`, {
         kind: 'module',
-        file: exposedModule(entry, exposed.chunks),
+        file: exposedModule(entry, eagerOf(exposed), lazy.map(specifierOf)),
       });
 
     // A chunk carries `__id` like an external does, so `nf.resolve` can report which origin a chunk
     // specifier resolved to — the question the per-origin chunk mapping exists to answer.
     const chunkFiles = new Set([
-      ...[...entry.shared, ...entry.exposes].flatMap(owner =>
-        Object.values(owner.chunks ?? {}).map(chunk => chunk.file)
-      ),
+      ...[...entry.shared, ...entry.exposes].flatMap(owner => owner.eagerChunks ?? []),
+      ...Object.values(entry.chunkImports ?? {}),
+      ...lazy,
       ...entry.shared
         .filter(isV4ChunkPseudoExternal)
         .flatMap(shared => Object.values(shared.entries)),

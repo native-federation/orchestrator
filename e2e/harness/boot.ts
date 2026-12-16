@@ -93,7 +93,7 @@ const api = {
     return { remote: module.remote, seen: module.seen };
   },
 
-  /** Load a remote's exposed module and run its `lazy()`, which imports its lazy chunks by map key. */
+  /** Load a remote's exposed module and run its `lazy()`, which imports its lazy chunks. */
   lazy: async (remoteName: string, exposedModule: string) => {
     const module = await app!.loadRemoteModule<{ lazy: () => Promise<string[]> }>(
       remoteName,

@@ -11,6 +11,7 @@ import {
   type Specifier,
 } from 'lib/core/1.domain/externals/specifier';
 import { compareStrings } from 'lib/utils/compare-strings';
+import { chunkSpecifierOf } from 'lib/testing/chunk-specifiers';
 import { isChunkRecord } from './generate-portfolio';
 
 type Url = string;
@@ -34,7 +35,7 @@ export type PageInput = {
   importsOf?: ImportsOf;
 };
 
-// `pkg` is undefined for a flat chunk record, which carries no one package.
+// `pkg` is undefined for a flat chunk record or a lazy chunk, which carries no one package.
 type PageFile = {
   build: RemoteName;
   pkg: Specifier | undefined;
@@ -92,12 +93,17 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
     const flat = entry.shared.filter(info => isChunkRecord(info.packageName));
     const shared = entry.shared.filter(info => !isChunkRecord(info.packageName));
     const ships = shared.flatMap(info => Object.keys(info.entries));
+    const specifierOf = chunkSpecifierOf(entry);
+    const eager = new Set(shared.flatMap(info => info.eagerChunks ?? []));
+    // The entry does not say who imports a lazy chunk, so every file of the build may. A relative one it does
+    // not list at all; that one needs no row and cannot leave its build.
+    const lazy = Object.entries(entry.chunkImports ?? {}).filter(([, file]) => !eager.has(file));
     for (const info of shared) {
       const packageOf = packageOfByScope.get(info.shareScope ?? GLOBAL_SCOPE)!;
-      const ownChunks = Object.entries(info.chunks ?? {});
+      const ownChunks = info.eagerChunks ?? [];
       // A flat chunk record is read as imported by every file of its build.
       const chunks = [
-        ...ownChunks.map(([key]) => key),
+        ...ownChunks.map(specifierOf),
         ...flat.flatMap(chunk => Object.keys(chunk.entries)),
       ];
       const chunked = chunks.length > 0;
@@ -116,10 +122,10 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
           isChunk: false,
           chunked,
           root,
-          imports: [...imports, ...chunks],
+          imports: [...imports, ...chunks, ...lazy.map(([specifier]) => specifier)],
         });
         // A chunk holds the package's internals, so it imports what its entrypoints import.
-        for (const [, { file: chunk }] of ownChunks)
+        for (const chunk of ownChunks)
           files.set(at(chunk), {
             build: entry.name,
             pkg,
@@ -130,16 +136,18 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
           });
       }
     }
-    for (const chunk of flat)
-      for (const file of Object.values(chunk.entries))
-        files.set(at(file), {
-          build: entry.name,
-          pkg: undefined,
-          isChunk: true,
-          chunked: true,
-          root: false,
-          imports: [],
-        });
+    for (const file of [
+      ...flat.flatMap(chunk => Object.values(chunk.entries)),
+      ...lazy.map(([, file]) => file),
+    ])
+      files.set(at(file), {
+        build: entry.name,
+        pkg: undefined,
+        isChunk: true,
+        chunked: true,
+        root: false,
+        imports: [],
+      });
     remotes.set(entry.name, { scopeUrl, ships });
   }
   return { files, remotes };
@@ -157,18 +165,23 @@ function lookup(specifierMap: Record<Specifier, Url>, specifier: Specifier): Url
   return prefix === undefined ? undefined : specifierMap[prefix] + specifier.slice(prefix.length);
 }
 
+const isRelative = (specifier: Specifier) => /^\.{0,2}\//.test(specifier);
+
 // The browser's closest-referrer rule: the scopes matching the importing file's URL, longest first, then
-// `imports`.
+// `imports`. A relative specifier is looked up as the URL it names, and is that URL when no row maps it.
 export function resolverOf(importMap: ImportMap) {
   const scopes = Object.keys(importMap.scopes ?? {}).sort((a, b) => b.length - a.length);
-  return (specifier: Specifier, referrer: Url): Hit | undefined => {
+  return (imported: Specifier, referrer: Url): Hit | undefined => {
+    const relative = isRelative(imported);
+    const specifier = relative ? new URL(imported, referrer).href : imported;
     for (const scope of scopes) {
       if (scope !== referrer && !(scope.endsWith('/') && referrer.startsWith(scope))) continue;
       const url = lookup(importMap.scopes![scope]!, specifier);
       if (url !== undefined) return { url, scoped: true };
     }
     const url = lookup(importMap.imports, specifier);
-    return url === undefined ? undefined : { url, scoped: false };
+    if (url !== undefined) return { url, scoped: false };
+    return relative ? { url: specifier, scoped: false } : undefined;
   };
 }
 
@@ -255,7 +268,8 @@ function tally(
   const internals = new Map<Specifier, Set<RemoteName>>();
   const builds: Builds = new Map();
   for (const { specifier, hit, file, via } of edges) {
-    if (!isChunkRecord(specifier)) add(urls, specifier, hit.url);
+    // Two builds' relative chunks share a specifier without being one module.
+    if (!isChunkRecord(specifier) && !isRelative(specifier)) add(urls, specifier, hit.url);
     if (file?.pkg !== undefined && !packages.has(specifier)) packages.set(specifier, file.pkg);
     if (file?.isChunk && via?.pkg !== undefined && !via.isChunk)
       add(internals, via.pkg, file.build);

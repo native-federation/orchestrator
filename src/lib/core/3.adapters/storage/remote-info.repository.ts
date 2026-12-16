@@ -5,7 +5,6 @@ import {
   type StorageEntry,
 } from 'lib/core/2.app/config/storage.contract';
 import type { ForRemoteInfoStorage } from 'lib/core/2.app/driving-ports/for-remote-info-storage.port';
-import { initialChunkFiles } from 'lib/core/1.domain/import-map/chunks';
 import * as _path from 'lib/utils/path';
 import { Optional } from 'lib/utils/optional';
 
@@ -41,10 +40,10 @@ const createRemoteInfoRepository = (config: StorageConfig): ForRemoteInfoStorage
         m => _path.join(_cache[remoteName]!.scopeUrl, m.file)
       );
     },
-    getModuleInitialChunkUrls: function (remoteName: RemoteName, exposedModule: string) {
+    getModuleEagerChunkUrls: function (remoteName: RemoteName, exposedModule: string) {
       const remote = _cache[remoteName];
       const module = remote?.exposes.find(m => m.moduleName === exposedModule);
-      return initialChunkFiles(module?.chunks).map(file => _path.join(remote!.scopeUrl, file));
+      return (module?.eagerChunks ?? []).map(file => _path.join(remote!.scopeUrl, file));
     },
     getAll: function () {
       return _cache;

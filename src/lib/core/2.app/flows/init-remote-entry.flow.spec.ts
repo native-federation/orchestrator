@@ -46,15 +46,16 @@ const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = 
     ...o,
   }) as unknown as RemoteEntry;
 
-// Owner chunks on the exposed module, so a refused load has chunks to leave behind.
+// Bare chunks, so a refused load has chunk rows to leave behind.
 const withChunks = (chunk: string): Partial<RemoteEntry> => ({
   exposes: [
     {
       key: './Cmp',
       outFileName: 'cmp.js',
-      chunks: { [`@flow-chunk/${chunk}`]: { file: `${chunk}.js`, initial: true } },
+      eagerChunks: [`${chunk}.js`],
     },
   ],
+  chunkImports: { [`@flow-chunk/${chunk}`]: `${chunk}.js` },
 });
 
 // r1 accepts the shared 'a' but refuses 'b': '^2.0.0' with strictVersion cannot take the shared 1.0.0.

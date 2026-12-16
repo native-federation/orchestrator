@@ -91,8 +91,7 @@ export type DynamicLoad = {
 export const publishesChunks = (entry: RemoteEntry | undefined, specifier: string): boolean =>
   !!entry?.shared.some(
     s =>
-      isChunkRecord(s.packageName) ||
-      (specifier in s.entries && Object.keys(s.chunks ?? {}).length > 0)
+      isChunkRecord(s.packageName) || (specifier in s.entries && (s.eagerChunks?.length ?? 0) > 0)
   );
 
 export const portfolio = (

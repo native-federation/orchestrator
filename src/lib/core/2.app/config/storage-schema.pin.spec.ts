@@ -1,5 +1,4 @@
 import type {
-  ChunkMap,
   DenseSharedInfo,
   RemoteEntry,
   RemoteInfo,
@@ -19,7 +18,7 @@ import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
  * drops one fails here, and the fix is to update the list and say so in the release notes.
  *
  * The keys are read off what a real page commits, so the portfolio below must exercise every optional
- * field: a host with integrity, chunks on every owner (an exposed module, a shared and a scoped external), a
+ * field: a host with integrity and bare chunks, eager chunks on every owner (an exposed module, a shared and a scoped external), a
  * subpool (`servedBy`), an island (`poolCause`) and a stored election (`poolName`, `poolWinner`).
  */
 describe('stored shape', () => {
@@ -54,10 +53,6 @@ describe('stored shape', () => {
     ...extra,
   });
 
-  const chunks = (name: string): ChunkMap => ({
-    [`@pin-chunk/${name}`]: { file: `${name}.js`, initial: true },
-  });
-
   const keysOf = (objects: object[]) => [...new Set(objects.flatMap(o => Object.keys(o)))].sort();
 
   it('lists every stored key', async () => {
@@ -75,15 +70,20 @@ describe('stored shape', () => {
       entry(
         'host',
         {
-          exposes: [{ key: './App', outFileName: 'app.js', chunks: chunks('chunk-app') }],
+          exposes: [{ key: './App', outFileName: 'app.js', eagerChunks: ['chunk-app.js'] }],
           integrity: { 'fw_core.js': 'sha384-pinned' },
+          chunkImports: {
+            '@pin-chunk/app': 'chunk-app.js',
+            '@pin-chunk/core': 'chunk-core.js',
+            '@pin-chunk/tslib': 'chunk-tslib.js',
+          },
         },
-        shared('@fw/core', '19.2.0', '^19.2.0', { chunks: chunks('chunk-core') }),
+        shared('@fw/core', '19.2.0', '^19.2.0', { eagerChunks: ['chunk-core.js'] }),
         shared('@fw/common', '19.2.0', '^19.2.0'),
         shared('tslib', '2.0.0', '^2.0.0', {
           singleton: false,
           pool: undefined,
-          chunks: chunks('chunk-tslib'),
+          eagerChunks: ['chunk-tslib.js'],
         })
       ),
       // mfe-b and mfe-c pin 19.1.0, so they run mfe-b's build as a subpool; mfe-d's ~18 is an island.
@@ -128,7 +128,7 @@ describe('stored shape', () => {
       sharedVersion: ['action', 'host', 'remotes', 'tag'],
       sharedVersionMeta: [
         'cached',
-        'chunks',
+        'eagerChunks',
         'entries',
         'name',
         'pool',
@@ -137,9 +137,9 @@ describe('stored shape', () => {
         'servedBy',
         'strictVersion',
       ],
-      remoteInfo: ['exposes', 'integrity', 'scopeUrl'],
-      remoteModule: ['chunks', 'file', 'moduleName'],
-      scopedVersion: ['chunks', 'entries', 'tag'],
+      remoteInfo: ['chunkImports', 'exposes', 'integrity', 'scopeUrl'],
+      remoteModule: ['eagerChunks', 'file', 'moduleName'],
+      scopedVersion: ['eagerChunks', 'entries', 'tag'],
       cacheState: ['undecidedScopes', 'version'],
     });
   });
