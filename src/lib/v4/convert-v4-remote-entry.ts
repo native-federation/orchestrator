@@ -3,19 +3,23 @@ import type { FederationInfo } from 'lib/core/1.domain/remote-entry/remote-entry
 
 type SharedInfo = FederationInfo['shared'][number];
 type ExposesInfo = FederationInfo['exposes'][number];
-type ChunkMap = NonNullable<SharedInfo['chunks']>;
 
-type V4Shared = Omit<SharedInfo, 'entries'> & {
+// Core 4.10's chunks, per exposed module and shared record.
+type V4ChunkMap = Record<string, { file: string; initial?: true }>;
+
+type V4Shared = Omit<SharedInfo, 'entries' | 'chunks'> & {
+  chunks?: V4ChunkMap;
   entries?: Record<string, string>;
   outFileName?: string;
   bundle?: string;
 };
 type V4Dense = V4Shared & { entries: Record<string, string> };
+type V4Exposes = Omit<ExposesInfo, 'chunks'> & { chunks?: V4ChunkMap };
 
 type V4RemoteEntry = Omit<FederationInfo, '$version' | 'shared' | 'exposes'> & {
   $version?: string;
   shared?: V4Shared[];
-  exposes?: ExposesInfo[];
+  exposes?: V4Exposes[];
   chunks?: Record<string, string[]>;
 };
 
@@ -78,7 +82,7 @@ function groupFlat(shared: V4Shared[]): V4Dense[] {
   return result;
 }
 
-const toChunkMap = (files: string[] = [], initial = false): ChunkMap =>
+const toChunkMap = (files: string[] = [], initial = false): V4ChunkMap =>
   Object.fromEntries(
     files.map(file => [toChunkImport(file), initial ? { file, initial: true as const } : { file }])
   );
@@ -91,14 +95,14 @@ const union = <T>(...maps: (Record<string, T> | undefined)[]): Record<string, T>
   return out;
 };
 
-const withChunks = <T extends { chunks?: ChunkMap }>(owner: T, chunks: ChunkMap): T => {
+const withChunks = <T extends { chunks?: V4ChunkMap }>(owner: T, chunks: V4ChunkMap): T => {
   const { chunks: _, ...rest } = owner;
   return (Object.keys(chunks).length > 0 ? { ...rest, chunks } : rest) as T;
 };
 
 // One record per package, aligned to the record holding the package root as core 5 aligns at build time.
-function alignPackages(shared: SharedInfo[]): SharedInfo[] {
-  const byPackage = new Map<string, SharedInfo[]>();
+function alignPackages(shared: V4Dense[]): SharedInfo[] {
+  const byPackage = new Map<string, V4Dense[]>();
   for (const record of shared) {
     const records = byPackage.get(record.packageName);
     if (records) records.push(record);
