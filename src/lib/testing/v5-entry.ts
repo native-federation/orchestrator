@@ -1,6 +1,10 @@
-import type { DenseSharedInfo, ExposesInfo, FederationInfo } from 'lib/core/1.domain';
+import type {
+  DenseSharedInfo,
+  ExposesInfo,
+  FederationInfo,
+} from '@softarc/native-federation/domain';
 
-// JSON imports hide wire drift from `tsc`: each key list below must name exactly the keys of the wire type, or
+// JSON imports hide wire drift from `tsc`: each key list below must name exactly the keys of core's type, or
 // this file stops compiling, so a changed core wire is noticed here.
 export function checkV5Entry(entry: object): string[] {
   const problems: string[] = [];

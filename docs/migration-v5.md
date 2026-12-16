@@ -25,6 +25,12 @@ An orchestrator 4 host doesn't support remotes built with Native Federation 5. I
 2. Move the remotes to Native Federation 5, in any order. A manifest can list both kinds: the bare chunk names of each remote are mapped under its own scope.
 3. Once no remote is built with Native Federation 4, you may drop the converter (or switch to `quickstart-v5.mjs`).
 
+While 5.0.0 is in prerelease, install it with `npm i @softarc/native-federation-orchestrator@next`.
+
+### Coming from 5.0.0-next.0
+
+Rebuild every remote that was built with a Native Federation 5 prerelease before `5.0.0-next.4`, and release it together with the host upgrade. Those builds list their chunks in a `chunks` field this version no longer reads, so their chunk imports fail with "Failed to resolve module specifier". The converter doesn't help: such an entry already says it is v5.
+
 ## Reading remotes built with Native Federation 4
 
 A remoteEntry whose `$version` is `'v4'` or missing was built with Native Federation 4 or older. Orchestrator 5 reads it only through a converter:

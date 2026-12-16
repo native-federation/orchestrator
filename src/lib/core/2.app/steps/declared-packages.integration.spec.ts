@@ -221,7 +221,7 @@ describe('dense records that share a specifier', () => {
     const packageOf = packageOfIn(p.stored());
     const packages = (...specifiers: string[]) =>
       Object.fromEntries(specifiers.map(s => [s, packageOf(s)]));
-    return { p, init, load, packages };
+    return { p, loaded: q, init, load, packages };
   }
 
   it('serves nested libraries declared apart as packages of their own', async () => {
@@ -445,9 +445,11 @@ describe('dense records that share a specifier', () => {
 
   it('serves a pooled load itself when the map serves the libraries it merges from two builds', async () => {
     // Every tag agrees, but no build shipped `t` and `u` together: following the map would tear late's `@s/c`.
-    const { load } = await pooledLoad([lib(T, { pool: 'ui', npm: true, with: [U] })]);
+    const { loaded, load } = await pooledLoad([lib(T, { pool: 'ui', npm: true, with: [U] })]);
 
     expect(load.actions['@s/c']!.action).toBe('scope');
+    // No committed build binds anything elsewhere, so this is a combination no build shipped, not a conflict.
+    expect(loaded.islands('ui')).toEqual({ late: 'uncovered' });
     expect(scopeOf(load.merged, 'late')).toMatchObject({ [T]: at('late', T), [U]: at('late', U) });
   });
 

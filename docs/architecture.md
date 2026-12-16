@@ -257,9 +257,9 @@ A build can be set to import its chunks by bare names instead, and builds of Nat
 }
 ```
 
-The orchestrator maps every name in the scope of the remote that lists it, for every remote on the page. It reads the names as they are, never deriving one from a file name. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that built them.
+The orchestrator maps every name in the scope of the remote that lists it, for every remote in the cache. It reads the names as they are, never deriving one from a file name. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that built them.
 
-`eagerChunks` lists the files an exposed module or a shared package imports statically, directly or through another chunk. They are preloaded with it (see [Preloading](./config.md#preloading)). A remote without `eagerChunks` may still have lazy chunks: only `chunkImports` names those, and only in a build that uses bare names.
+`eagerChunks` lists the files an exposed module or a shared package imports statically, directly or through other files. They are preloaded with it (see [Preloading](./config.md#preloading)). A remote without `eagerChunks` may still have lazy chunks: only `chunkImports` names those, and only in a build that uses bare names.
 
 ### Understanding the stored remoteEntries
 

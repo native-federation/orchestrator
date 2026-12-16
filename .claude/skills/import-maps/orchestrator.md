@@ -29,7 +29,7 @@ Paths below are relative to `src/lib/core/`. If a section disagrees with the cod
 | entrypoint | A specifier of a package: the root (`@fw/core`) or a secondary (`@fw/core/testing`). The package of a specifier is its npm name (`@scope/name` or `name`), unless a dense build declares a deeper library as its own package (core's `.package()`, `1.domain/externals/specifier.ts`). |
 | dense / flat | Two ways to declare secondaries. Dense: one external `@fw/core` whose `entries` list `@fw/core` and `@fw/core/testing`. Flat: `@fw/core/testing` is its own external. Both describe one package. |
 | build | What one remote ships of a package (or of a pool), as specifier → tag. Same tag does not mean same files. |
-| chunk | A build-internal file shared by several entrypoints, keyed `@nf-internal/<chunk-name>`. A **chunked** copy imports its build's chunks, so its files only work beside that build's other files of the package. |
+| chunk | A build-internal file shared by several entrypoints, imported relatively by default, or by a bare name the remote lists in `chunkImports` (`@nf-internal/<chunk-name>` in v4 builds). A **chunked** copy imports its build's chunks, so its files only work beside that build's other files of the package. |
 | record | What init stores (per share scope, per external: rows) and rebuilds the map from. |
 | row / copy | A row is one `(tag, action)` of an external; its copies are the remotes that take it. The first copy is the row's basis. |
 | action | `share`: this row's files are published for the scope. `skip`: these copies use another row's files. `scope`: these copies run their own files, mapped only in their own remote's scope. |
@@ -64,14 +64,13 @@ Code: `2.app/steps/generate-import-map.ts`. Later writes into the same scope ove
 3. The global share scope → `imports`, plus scope entries for subpools and `scope` rows.
 4. Exposed modules → `imports['<remoteName>/<exposeKey>']`, unnormalised (`team/mfe1/./App` is a real key).
    `loadRemoteModule` imports the absolute URL instead, so the key only matters to code importing by bare name.
-5. Chunks → `scopes[ownerScopeUrl]['@nf-internal/<chunk>']`, never `imports`. Chunk names are build-local, so
-   two builds may both have `chunk-ABCD`; they never collide because each lives in its owner's scope and a file
-   always resolves through the scope of the URL it was served from.
+5. `chunkImports` → `scopes[remoteScopeUrl][name]` for every stored remote, never `imports`. The names are
+   build-local, so two builds may both have `chunk-ABCD`; they never collide because each lives in its remote's
+   scope and a file always resolves through the scope of the URL it was served from. A chunk imported relatively
+   gets no row.
 
-A bundle's chunks are registered only when one of its copies is actually mapped (the serving build's copy, a
-`scope` row, or a subpool's build); a plain `skip` copy registers none. Every remote's `mapping-or-exposed` bundle
-(its exposed modules' chunks) is always registered. Integrity is keyed by the final URL and
-taken from the remote that owns the file.
+Integrity: one row per file in each stored remote's `integrity` map, keyed by its final URL, whether the map has an
+entry for the file or not.
 
 ## The global share scope
 

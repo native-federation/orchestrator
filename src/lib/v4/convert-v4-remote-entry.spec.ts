@@ -249,6 +249,8 @@ describe('convertV4RemoteEntry', () => {
       '@nf-internal/a': { file: 'chunk-Z.js', initial: true },
       '@nf-internal/b': { file: 'chunk-LAZY.js' },
       '@nf-internal/c': { file: 'chunk-A.js', initial: true },
+      // A second name for a file already listed: preloaded once.
+      '@nf-internal/d': { file: 'chunk-A.js', initial: true },
     };
     const out = convert({
       $version: 'v4',
@@ -264,6 +266,7 @@ describe('convertV4RemoteEntry', () => {
       '@nf-internal/a': 'chunk-Z.js',
       '@nf-internal/b': 'chunk-LAZY.js',
       '@nf-internal/c': 'chunk-A.js',
+      '@nf-internal/d': 'chunk-A.js',
     });
   });
 
@@ -310,6 +313,22 @@ describe('convertV4RemoteEntry', () => {
         ),
         dense('tslib', { tslib: 'tslib.js' }),
       ]);
+    });
+
+    it('keeps the eager chunks of every record it merges', () => {
+      const eager = (file: string) => ({
+        chunks: { [`@nf-internal/${file}`]: { file: `${file}.js`, initial: true } },
+      });
+      const out = convert({
+        $version: 'v4',
+        name: 'r',
+        shared: [
+          dense('@a/core', { '@a/core/http': 'a_core_http.js' }, eager('chunk-H')),
+          dense('@a/core', { '@a/core': 'a_core.js' }, eager('chunk-C')),
+        ],
+      });
+
+      expect(out.shared.map(record => record.eagerChunks)).toEqual([['chunk-C.js', 'chunk-H.js']]);
     });
 
     it('aligns rootless split records to the first', () => {
