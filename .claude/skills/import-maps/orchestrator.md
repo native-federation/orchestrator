@@ -37,7 +37,7 @@ Paths below are relative to `src/lib/core/`. If a section disagrees with the cod
 | cached | A copy whose file the committed map serves; rankings price it as free. With `devtools.preferDevBuilds`, page-load init ranks a dev copy above a cached one as a row's basis (`1.domain/externals/basis.ts`). |
 | pool | Externals tied together by `pool` labels in `remoteEntry.json`; elected as one family. A secondary always joins its package. |
 | subpool | Remotes off the global map that run one other remote's build through their scopes (`servedBy`). |
-| self-served / island | A remote that runs its own build for its whole family (`poolCause`: `uncovered` or `incompatible`). |
+| self-served / island | A remote that runs its own build for its whole family (`poolCause`: `uncovered`, `incompatible` or, on a dynamic load, `conflict`). |
 
 ## Two paths: init and dynamic load
 

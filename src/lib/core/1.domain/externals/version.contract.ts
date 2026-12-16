@@ -22,7 +22,7 @@ export type SharedVersion = Version & {
 export type SharedVersionAction = 'skip' | 'scope' | 'share';
 
 // Why pooling made a copy serve itself. See docs/version-resolver.md §"What pooling stores".
-export type PoolCause = 'incompatible' | 'uncovered';
+export type PoolCause = 'incompatible' | 'uncovered' | 'conflict';
 
 export type SharedVersionMeta = {
   requiredVersion: string;

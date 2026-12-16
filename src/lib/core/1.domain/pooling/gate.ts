@@ -35,7 +35,7 @@ export type GateMiss =
   | { cause: 'incompatible'; specifier: Specifier; tag: VersionName }
   | { cause: 'uncovered'; specifier: Specifier }
   | { cause: 'uncovered'; unshipped: true }
-  | { cause: 'uncovered'; owner: RemoteName; specifier: Specifier; tag: VersionName };
+  | { cause: 'conflict'; owner: RemoteName; specifier: Specifier; tag: VersionName };
 
 // `toSkip`: the copy moves out of a share row (opened or joined) or a resolver scope into a skip row.
 type MapCover = {
@@ -160,7 +160,7 @@ export function judgeRemote(
     [...view.global].map(([s, { tag }]) => [s, tag] as const)
   );
   const binding = offMapBinding(copies, view, globalTags);
-  if (binding) return { cause: 'uncovered', ...binding };
+  if (binding) return { cause: 'conflict', ...binding };
   // A package the map serves from two builds is a combination no build shipped, whatever the tags say: the
   // load's own copies can merge libraries the committed builds keep apart.
   if (servedSplit(copies, view)) return { cause: 'uncovered', unshipped: true };

@@ -30,6 +30,7 @@ import {
   poolTears,
   pools,
   rangeViolations,
+  reachesTwoFiles,
   run,
   scopeUrlsOf,
   servedOffMap,
@@ -353,7 +354,9 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
   // The gate's rules against a committed map (docs/version-resolver.md §"Scope and dynamic init"): a range
   // rejecting a committed tag is `incompatible`; otherwise the remote resolves globally when no build serving it
   // runs a pool-mate off the map, the map serves each of its copies whole or not at all, and it agrees with the
-  // map, or the map serves all of it and a committed build shipped that combination.
+  // map, or the map serves all of it and a committed build shipped that combination. A build that would bind one
+  // specifier elsewhere than the remote does is a `conflict`, by tag first and by file once the tags allow the map;
+  // anything else is `uncovered`.
   it('dynamic verdicts: a load is placed off the committed map only for a reason, and the right one', () =>
     run(
       103,
@@ -382,9 +385,11 @@ describe('pooling properties: dynamic loads (generated portfolios)', { timeout: 
           const { causes, servedBy } = placementOf(added.name, copies);
           const at = { pool, causes, servedBy };
           const offMap = servedOffMap(added.name, copies, committed, elected);
-          const global = !rejects && !offMap && !partial && (agrees || (!missing && witnessed));
+          const tagsAllow = !rejects && !offMap && (agrees || (!missing && witnessed));
+          const global = tagsAllow && !partial;
           // Off the map, it serves its whole family itself: never a committed build.
-          const cause = rejects ? 'incompatible' : 'uncovered';
+          const conflict = offMap || (tagsAllow && reachesTwoFiles(added.name, copies, committed));
+          const cause = rejects ? 'incompatible' : conflict ? 'conflict' : 'uncovered';
           expect(at).toEqual({ ...at, causes: global ? [] : [cause], servedBy: [] });
         }
       }

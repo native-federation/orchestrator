@@ -364,7 +364,7 @@ describe('createPoolDynamicExternals', () => {
     });
 
     expect(result.actions['@framework/router']).toEqual({ action: 'scope' });
-    expect(verdictsWritten()).toEqual(['mfe@@framework/router: uncovered']);
+    expect(verdictsWritten()).toEqual(['mfe@@framework/router: conflict']);
   });
 
   it('scopes the family when a build serving it runs a pool-mate from a subpool at another tag', async () => {
@@ -1106,7 +1106,7 @@ describe('createPoolDynamicExternals', () => {
 
       expect(actions).toEqual({ '@fw/core': { action: 'scope' }, '@fw/http': { action: 'scope' } });
       expect(copies('@fw/http')).toEqual([
-        ['17.0.0:scope', [{ name: 'mfe', cached: true, poolCause: 'uncovered' }]],
+        ['17.0.0:scope', [{ name: 'mfe', cached: true, poolCause: 'conflict' }]],
       ]);
     });
 
@@ -1129,7 +1129,7 @@ describe('createPoolDynamicExternals', () => {
       const { actions } = await poolDynamicExternals(load());
 
       expect(actions).toEqual({ '@fw/core': { action: 'scope' }, '@fw/http': { action: 'scope' } });
-      expect(verdictsWritten()).toEqual(['mfe@@fw/core: uncovered', 'mfe@@fw/http: uncovered']);
+      expect(verdictsWritten()).toEqual(['mfe@@fw/core: conflict', 'mfe@@fw/http: conflict']);
     });
 
     // mfe opens `@fw/http` alone, so no committed file binds its pool-mates: the map serves only the testing
@@ -1186,7 +1186,7 @@ describe('createPoolDynamicExternals', () => {
         '@fw/core': { action: 'scope' },
         '@fw/http': { action: 'scope' },
       });
-      expect(verdictsWritten()).toEqual(['mfe@@fw/core: uncovered', 'mfe@@fw/http: uncovered']);
+      expect(verdictsWritten()).toEqual(['mfe@@fw/core: conflict', 'mfe@@fw/http: conflict']);
       // F runs testing on the map; the line names the build whose file binds it all the same.
       expect(config.log.warn).toHaveBeenCalledOnce();
       expect(config.log.warn).toHaveBeenCalledWith(

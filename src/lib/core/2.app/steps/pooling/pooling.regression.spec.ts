@@ -962,7 +962,7 @@ describe('pooling regressions', () => {
         )
       );
 
-      expect(p.islands()).toEqual({ 'team/mfe-b': 'incompatible', 'team/mfe-c': 'uncovered' });
+      expect(p.islands()).toEqual({ 'team/mfe-b': 'incompatible', 'team/mfe-c': 'conflict' });
       expect(rows(p, '@ui/base')).toEqual([
         '18.2.0:share:[team/mfe-a]',
         '18.2.0:scope:[team/mfe-c]',
@@ -1437,7 +1437,7 @@ describe('pooling regressions', () => {
           [FORMS]: `http://${remote}/fw_forms.js`,
         });
       }
-      expect(p.islands()).toEqual({ mfe3: 'uncovered', mfe4: 'uncovered' });
+      expect(p.islands()).toEqual({ mfe3: 'conflict', mfe4: 'conflict' });
     });
 
     // r's core is the host's tag, so it would take the map's core as it is; its interop, a chunked entrypoint the
@@ -1458,7 +1458,7 @@ describe('pooling regressions', () => {
         [INTEROP]: 'http://r/fw_core_interop.js',
         [FORMS]: 'http://r/fw_forms.js',
       });
-      expect(p.islands()).toEqual({ r: 'uncovered' });
+      expect(p.islands()).toEqual({ r: 'conflict' });
     });
 
     // A flat subpool. The host w ships core and router at 17.0.0; n, m1 and m2 agree on core and ship y at
@@ -1567,7 +1567,7 @@ describe('pooling regressions', () => {
         [TESTING]: 'http://l/fw_core_testing.js',
         [ROUTER]: 'http://l/fw_router.js',
       });
-      expect(p.islands()).toEqual({ c: 'uncovered', l: 'uncovered' });
+      expect(p.islands()).toEqual({ c: 'uncovered', l: 'conflict' });
       // l already runs core from its own build, so b's router, whose build resolves core to the host's file, is
       // the first thing that keeps it off the map.
       expect(p.config.log.warn).toHaveBeenLastCalledWith(
@@ -1603,7 +1603,7 @@ describe('pooling regressions', () => {
             [FORMS]: `http://${remote}/fw_forms.js`,
           });
         }
-        expect(p.islands()).toEqual({ mfe3: 'uncovered', mfe4: 'uncovered' });
+        expect(p.islands()).toEqual({ mfe3: 'conflict', mfe4: 'conflict' });
       });
 
     // The map serves only a flat secondary of core, from the host; r opens core from a chunked build that lists

@@ -462,6 +462,48 @@ export function servedOffMap(
   return [...unreached.values()].some(tags => tags.size > 1);
 }
 
+/**
+ * The gate's second check on the builds behind the map, by file rather than tag, for a remote the tags allow on
+ * it: whether taking the map's files would run one specifier from two files. `remote` takes the map for a copy
+ * it serves whole and runs its own files for any other; each build whose file it reaches resolves what it ships
+ * as the browser would under `importMap`, and the builds behind those files are judged too.
+ */
+export function reachesTwoFiles(
+  remote: string,
+  copies: PoolCopy[],
+  importMap: ImportMap
+): boolean {
+  const shippedBy = new Map<string, string>();
+  for (const copy of copies)
+    for (const file of Object.values(copy.entries))
+      shippedBy.set(_path.join(scopeUrlOf(copy.remote), file), copy.remote);
+
+  const reached = new Map<string, string>();
+  for (const copy of copies.filter(c => c.remote === remote)) {
+    const whole = copy.specifiers.every(s => importMap.imports[s] !== undefined);
+    for (const [specifier, file] of Object.entries(copy.entries))
+      reached.set(
+        specifier,
+        whole ? importMap.imports[specifier]! : _path.join(scopeUrlOf(remote), file)
+      );
+  }
+
+  const builds = new Set([...reached.values()].map(url => shippedBy.get(url)));
+  builds.delete(remote);
+  for (const build of builds)
+    for (const specifier of copies.filter(c => c.remote === build).flatMap(c => c.specifiers)) {
+      const url =
+        importMap.scopes?.[scopeUrlOf(build!)]?.[specifier] ?? importMap.imports[specifier];
+      if (url === undefined) continue;
+      const first = reached.get(specifier);
+      if (first === undefined) {
+        reached.set(specifier, url);
+        builds.add(shippedBy.get(url));
+      } else if (first !== url) return true;
+    }
+  return false;
+}
+
 // Range soundness: every pooled copy runs, per specifier it ships, a tag its own range accepts (its own tag
 // always counts), read off the map the way the browser resolves it. `only` narrows it to one remote.
 export function rangeViolations(importMap: ImportMap, record: shareScope, only?: string): string[] {

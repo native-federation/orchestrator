@@ -364,7 +364,7 @@ describe('a load into a pool of flat and dense builds, and the page after it', (
 
     expect(actions['@fw/core']!.action).toBe('scope');
     expect(actions['@fw/http']!.action).toBe('scope');
-    expect(p.islands()).toEqual({ L: 'uncovered' });
+    expect(p.islands()).toEqual({ L: 'conflict' });
     expect(tears(merged)).toEqual([]);
     expect(Object.keys(p.stored()).indexOf('@fw/http')).toBeLessThan(
       Object.keys(p.stored()).indexOf('@fw/http/testing')
