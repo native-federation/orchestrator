@@ -34,8 +34,8 @@ declared, the static import throws and the test fails.
 `harness/` is the whole apparatus, in five pieces:
 
 - **`portfolio.ts`** — the declaration layer. `dep()` / `remote()` build v5 `remoteEntry` documents,
-  each owner carrying its own `chunks` keyed under the harness's `CHUNK_PREFIX`, which is deliberately not
-  core's default; `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md), converted from its v4 shape. `SCOPE` holds the origins the
+  each owner listing its own `eagerChunks`, imported relatively unless `withBareChunks()` gives them bare names;
+  `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md), converted from its v4 shape. `SCOPE` holds the origins the
   specs use, `mfe1`–`mfe5`, numbered in the order a portfolio declares them and carrying no meaning of
   their own.
 - **`server.ts`** — one HTTP server that dispatches on the `Host` header, and compiles a portfolio into
@@ -89,7 +89,7 @@ which shape the build emitted them in.
 Uses the harness. It checks what the library hands `preloadInDOM` against what the browser then requests:
 each preloaded file is downloaded once, never twice, and a file of a copy the map does not serve is never
 downloaded. Runs on native import maps and in es-module-shims shim mode, plus, on native import maps only, a
-module's lazy chunk imported at runtime and the case of an eager preload followed by a later import map.
+module's lazy chunk imported at runtime, relative and bare, with its integrity row, and the case of an eager preload followed by a later import map.
 
 ## `legacy/` — remotes built with Native Federation 4
 

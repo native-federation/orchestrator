@@ -1,5 +1,5 @@
 import { test, expect, type Federation } from '../harness/federation';
-import { dep, remote, HOST_NAME, SCOPE } from '../harness/portfolio';
+import { dep, remote, withBareChunks, HOST_NAME, SCOPE } from '../harness/portfolio';
 
 /**
  * A remote loaded at runtime never re-declares a key the committed map already has. A browser keeps the
@@ -18,13 +18,16 @@ const MODES = [
   { name: 'shim without mapOverrides', opts: { shim: true, mapOverrides: false } },
 ] as const;
 
-// The dense host every case loads under: Angular 22 with `common/http` and `core/testing`, one shared chunk.
+// The dense host every case loads under: Angular 22 with `common/http` and `core/testing`, one shared chunk it
+// imports by a bare name, where the loaded remotes import theirs relatively.
 const host = () =>
-  remote(HOST_NAME, SCOPE.host, [
-    dep('@angular/core', '22.0.0', { chunks: ['chunk-HOST.js'], entrypoints: ['/testing'] }),
-    dep('@angular/common', '22.0.0', { chunks: ['chunk-HOST.js'], entrypoints: ['/http'] }),
-    dep('rxjs', '7.8.1', { req: '^7.4.0', entrypoints: ['/operators'] }),
-  ]);
+  withBareChunks(
+    remote(HOST_NAME, SCOPE.host, [
+      dep('@angular/core', '22.0.0', { chunks: ['chunk-HOST.js'], entrypoints: ['/testing'] }),
+      dep('@angular/common', '22.0.0', { chunks: ['chunk-HOST.js'], entrypoints: ['/http'] }),
+      dep('rxjs', '7.8.1', { req: '^7.4.0', entrypoints: ['/operators'] }),
+    ])
+  );
 
 const restated = async (nf: Federation) => {
   const [committed, delta] = await nf.maps();

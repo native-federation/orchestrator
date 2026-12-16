@@ -1,6 +1,13 @@
 import { test, expect, type Federation } from '../harness/federation';
-import { chunkImport, dep, remote, SCOPE, EXPOSED } from '../harness/portfolio';
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import {
+  dep,
+  remote,
+  withBareChunks,
+  withExposedChunks,
+  SCOPE,
+  EXPOSED,
+} from '../harness/portfolio';
+import type { DenseSharedInfo } from 'lib/core/1.domain';
 
 /**
  * Preloading in a real browser: what the library hands `preloadInDOM`, checked against what the browser then
@@ -9,21 +16,7 @@ import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
  * of a copy the map does not serve is never downloaded at all.
  */
 
-// An exposed module importing chunks of its own, as its build lists them in `exposes[].chunks`: the static
-// ones as `initial` rows, the `lazy` ones without, which the module never imports here.
-const withExposedChunks = (
-  entry: RemoteEntry,
-  chunks: string[],
-  lazy: string[] = []
-): RemoteEntry => {
-  const map = Object.fromEntries([
-    ...lazy.map(file => [chunkImport(file), { file }]),
-    ...chunks.map(file => [chunkImport(file), { file, initial: true as const }]),
-  ]);
-  return { ...entry, exposes: entry.exposes.map(exposed => ({ ...exposed, chunks: map })) };
-};
-
-// A shared copy that opted into preloading; it brings the `initial` rows of its own `chunks`.
+// A shared copy that opted into preloading; it brings its own eager chunks.
 const preloaded = (shared: DenseSharedInfo): DenseSharedInfo =>
   Object.assign(shared, { preload: true as const });
 
@@ -144,25 +137,43 @@ for (const shim of [false, true]) {
   });
 }
 
-// Native only: shim mode maps the same rows, and no difference between the modes is known for an import().
+const HASHED = ['comp.js', 'comp-a.js', 'comp-lazy.js', 'rxjs.js'];
+
+// Native only: no difference between the modes is known for an import().
 test.describe('lazy chunks (native)', () => {
-  test("a lazy chunk resolves through the owner's map when the module imports it", async ({
-    nf,
-  }) => {
-    await nf.init([
-      withExposedChunks(
+  for (const bare of [false, true])
+    test(`a module imports its lazy ${bare ? 'bare' : 'relative'} chunk, hashed in the map`, async ({
+      nf,
+    }) => {
+      const entry = withExposedChunks(
         remote('team/mfe1', SCOPE.mfe1, [dep('rxjs', '7.8.0')]),
         ['comp-a.js'],
         ['comp-lazy.js']
-      ),
-    ]);
+      );
+      // The server replaces each hash by the served file's, so a wrong URL or file would be refused.
+      const integrity = Object.fromEntries(HASHED.map(file => [file, '']));
+      await nf.init([{ ...(bare ? withBareChunks(entry) : entry), integrity }]);
 
-    await nf.load('team/mfe1', EXPOSED);
-    expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(0);
+      await nf.load('team/mfe1', EXPOSED);
+      expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(0);
 
-    expect(await nf.lazy('team/mfe1', EXPOSED)).toEqual(['mfe1|comp-lazy.js']);
-    expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(1);
-  });
+      expect(await nf.lazy('team/mfe1', EXPOSED)).toEqual(['mfe1|comp-lazy.js']);
+      expect(count(nf, `${SCOPE.mfe1}comp-lazy.js`)).toBe(1);
+
+      const map = await nf.map();
+      expect(Object.keys(map.integrity ?? {}).sort()).toEqual(
+        HASHED.map(file => `${SCOPE.mfe1}${file}`).sort()
+      );
+      // Only a bare chunk has a row.
+      expect(map.scopes?.[SCOPE.mfe1]).toEqual(
+        bare
+          ? {
+              '@e2e-chunk/comp-a': `${SCOPE.mfe1}comp-a.js`,
+              '@e2e-chunk/comp-lazy': `${SCOPE.mfe1}comp-lazy.js`,
+            }
+          : undefined
+      );
+    });
 });
 
 /**

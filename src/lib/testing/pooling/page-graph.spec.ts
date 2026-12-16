@@ -1,12 +1,7 @@
-import type {
-  ChunkMap,
-  DenseSharedInfo,
-  ImportMap,
-  RemoteEntry,
-  SharedExternal,
-} from 'lib/core/1.domain';
+import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { mockVersionRemote } from '../domain/externals/version.mock';
+import { withBareChunks } from 'lib/testing/chunk-specifiers';
 import { CHUNK_PREFIX } from './generate-portfolio';
 import { findIncoherentRemotes, findSplitRemotes, packageOfInScope } from './no-tear';
 import {
@@ -20,23 +15,20 @@ import {
 
 const file = (specifier: string) => `${specifier.replace(/\W/g, '_')}.js`;
 
-// The generator's prefix, so a flat chunk record reads as one; owner chunk keys are read verbatim.
+// The generator's prefix, so a flat chunk record reads as one; a build's bare names are read verbatim.
 const chunkKey = (name: string) => `${CHUNK_PREFIX}/${name}`;
-const chunk = (name: string): ChunkMap => ({
-  [chunkKey(name)]: { file: `${name}.js`, initial: true },
-});
 
 const info = (
   packageName: string,
   entries: string[],
-  { chunks, version = '1.0.0' }: { chunks?: ChunkMap; version?: string } = {}
+  { eagerChunks, version = '1.0.0' }: { eagerChunks?: string[]; version?: string } = {}
 ): DenseSharedInfo => ({
   packageName,
   version,
   requiredVersion: `^${version}`,
   singleton: true,
   strictVersion: false,
-  ...(chunks && { chunks }),
+  ...(eagerChunks && { eagerChunks }),
   entries: Object.fromEntries(entries.map(s => [s, file(s)])),
 });
 
@@ -47,6 +39,8 @@ const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
   exposes: [],
   shared,
 });
+
+const bare = (remote: RemoteEntry, ...lazy: string[]) => withBareChunks(remote, CHUNK_PREFIX, lazy);
 
 describe('resolve', () => {
   // Import maps: the longest scope prefix of the importing file's URL that maps the specifier wins, then
@@ -80,6 +74,20 @@ describe('resolve', () => {
     expect(resolve(map, 'p/x', 'http://m/')).toBe('http://g/x.js');
     expect(resolve(map, 'p/x', 'http://l/a.js')).toBe('http://l/x.js');
     expect(resolve(map, 'p/x', 'http://l/a.jsx')).toBe('http://g/x.js');
+  });
+});
+
+describe('resolve of a relative specifier', () => {
+  // It is the importing file's own sibling whoever started the chain, unless the map has a row for that URL.
+  it('resolves against the importing file, then through rows for that URL', () => {
+    const map: ImportMap = {
+      imports: { 'http://l/b.js': 'http://g/b.js' },
+      scopes: { 'http://l/': { a: 'http://l/a.js' } },
+    };
+
+    expect(resolve(map, './a.js', 'http://l/x.js')).toBe('http://l/a.js');
+    expect(resolve(map, './a.js', 'http://m/x.js')).toBe('http://m/a.js');
+    expect(resolve(map, './b.js', 'http://l/x.js')).toBe('http://g/b.js');
   });
 });
 
@@ -133,8 +141,8 @@ describe('pageFaults', () => {
   });
 
   it('reads a stitched chunked package as torn: both builds load their internals', () => {
-    const host = entry('h', [info('p', ['p'], { chunks: chunk('chunk-p') })]);
-    const lender = entry('l', [info('p', ['p', 'p/sub'], { chunks: chunk('chunk-p') })]);
+    const host = bare(entry('h', [info('p', ['p'], { eagerChunks: ['chunk-p.js'] })]));
+    const lender = bare(entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]));
     const importMap = {
       imports: {
         p: 'http://h/p.js',
@@ -149,9 +157,20 @@ describe('pageFaults', () => {
     });
   });
 
+  // The same page with relative chunks: no row maps them, so each file loads its own build's copy.
+  it('reads a stitched package with relative chunks as torn too, and the chunks as no repeat', () => {
+    const host = entry('h', [info('p', ['p'], { eagerChunks: ['chunk-p.js'] })]);
+    const lender = entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]);
+    const importMap = { imports: { p: 'http://h/p.js', 'p/sub': 'http://l/p_sub.js' } };
+
+    expect(pageFaults({ importMap, entries: [host, lender] })).toEqual({
+      l: { stitched: ['p: h* l*'], torn: ['p: h l'] },
+    });
+  });
+
   it("reads one build's chunk beside another build's unchunked root as torn", () => {
     const host = entry('h', [info('p', ['p'])]);
-    const lender = entry('l', [info('p', ['p', 'p/sub'], { chunks: chunk('chunk-p') })]);
+    const lender = bare(entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]));
     const importMap = {
       imports: { p: 'http://h/p.js', 'p/sub': 'http://l/p_sub.js' },
       scopes: { 'http://l/': { [chunkKey('chunk-p')]: 'http://l/chunk-p.js' } },
@@ -180,20 +199,33 @@ describe('pageFaults', () => {
 
   // An entrypoint served from a build whose chunks the map never maps.
   it('reads an unmapped chunk as unresolved', () => {
-    const l = entry('l', [info('p', ['p'], { chunks: chunk('chunk-b') })]);
+    const l = bare(entry('l', [info('p', ['p'], { eagerChunks: ['chunk-b.js'] })]));
 
     expect(pageFaults({ importMap: { imports: { p: 'http://l/p.js' } }, entries: [l] })).toEqual({
       l: { unresolved: [`http://l/p.js -> ${chunkKey('chunk-b')}`] },
     });
   });
 
+  it('reads an unmapped lazy bare chunk as unresolved, though no owner lists it', () => {
+    const l = bare(entry('l', [info('p', ['p'])]), 'chunk-lazy.js');
+    const imports = { p: 'http://l/p.js' };
+    const scopes = { 'http://l/': { [chunkKey('chunk-lazy')]: 'http://l/chunk-lazy.js' } };
+
+    expect(pageFaults({ importMap: { imports }, entries: [l] })).toEqual({
+      l: { unresolved: [`http://l/p.js -> ${chunkKey('chunk-lazy')}`] },
+    });
+    expect(pageFaults({ importMap: { imports, scopes }, entries: [l] })).toEqual({});
+  });
+
   // Only a record's own chunks: q owns none, so it imports no chunk of p.
   it('follows the chunks a record owns, and a flat chunk record from every file', () => {
-    const l = entry('l', [
-      info('p', ['p'], { chunks: chunk('chunk-p') }),
-      info('q', ['q']),
-      info(chunkKey('chunk-all'), [chunkKey('chunk-all')]),
-    ]);
+    const l = bare(
+      entry('l', [
+        info('p', ['p'], { eagerChunks: ['chunk-p.js'] }),
+        info('q', ['q']),
+        info(chunkKey('chunk-all'), [chunkKey('chunk-all')]),
+      ])
+    );
     const importMap = { imports: { p: 'http://l/p.js', q: 'http://l/q.js' } };
 
     expect(pageFaults({ importMap, entries: [l] })).toEqual({

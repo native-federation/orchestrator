@@ -44,6 +44,11 @@ describe('createGenerateImportMap (integrity)', () => {
     return integrity ? { ...base, integrity } : base;
   };
 
+  const storeRemotes = (remotes: Record<string, RemoteInfo>) => {
+    adapters.remoteInfoRepo.getAll = vi.fn(() => remotes);
+    adapters.remoteInfoRepo.tryGet = vi.fn(name => Optional.of(remotes[name]));
+  };
+
   beforeEach(() => {
     config = mockConfig();
     adapters = mockAdapters();
@@ -58,13 +63,7 @@ describe('createGenerateImportMap (integrity)', () => {
   });
 
   it('should omit the integrity block when no remote provides hashes', async () => {
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1'));
-      return Optional.empty<RemoteInfo>();
-    });
-    adapters.remoteInfoRepo.getAll = vi.fn(() => ({
-      'team/mfe1': remoteInfoFor('team/mfe1'),
-    }));
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1') });
 
     const actual = await generateImportMap();
 
@@ -73,13 +72,7 @@ describe('createGenerateImportMap (integrity)', () => {
 
   it('should add integrity for exposed remote modules', async () => {
     const integrity = { 'component-a.js': HASH_COMP_A };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
-      return Optional.empty<RemoteInfo>();
-    });
-    adapters.remoteInfoRepo.getAll = vi.fn(() => ({
-      'team/mfe1': remoteInfoFor('team/mfe1', integrity),
-    }));
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
 
     const actual = await generateImportMap();
 
@@ -90,10 +83,7 @@ describe('createGenerateImportMap (integrity)', () => {
 
   it('should add integrity for scoped externals', async () => {
     const integrity = { 'dep-e.js': HASH_E, 'dep-f.js': HASH_F };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
-      return Optional.empty<RemoteInfo>();
-    });
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({
       'team/mfe1': { ...mockExternal_E(), ...mockExternal_F() },
     }));
@@ -108,10 +98,7 @@ describe('createGenerateImportMap (integrity)', () => {
 
   it('should skip integrity entries when the file has no hash', async () => {
     const integrity = { 'dep-e.js': HASH_E };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
-      return Optional.empty<RemoteInfo>();
-    });
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({
       'team/mfe1': { ...mockExternal_E(), ...mockExternal_F() },
     }));
@@ -125,10 +112,7 @@ describe('createGenerateImportMap (integrity)', () => {
 
   it('should add integrity for globally shared externals', async () => {
     const integrity = { 'dep-a.js': HASH_A };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
-      return Optional.empty<RemoteInfo>();
-    });
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
       'dep-a': mockExternal_A({
         dirty: false,
@@ -146,10 +130,9 @@ describe('createGenerateImportMap (integrity)', () => {
   it('should add integrity for share-scope shared externals', async () => {
     const integrity1 = { 'dep-a.js': HASH_A };
     const integrity2 = { 'dep-b.js': HASH_B };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity1));
-      if (remote === 'team/mfe2') return Optional.of(remoteInfoFor('team/mfe2', integrity2));
-      return Optional.empty<RemoteInfo>();
+    storeRemotes({
+      'team/mfe1': remoteInfoFor('team/mfe1', integrity1),
+      'team/mfe2': remoteInfoFor('team/mfe2', integrity2),
     });
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => ['custom-scope']);
     const sharedForScope = {
@@ -166,19 +149,19 @@ describe('createGenerateImportMap (integrity)', () => {
 
     expect(actual.integrity).toEqual({
       [mockScopeUrl_MFE1({ file: 'dep-a.js' })]: HASH_A,
+      [mockScopeUrl_MFE2({ file: 'dep-b.js' })]: HASH_B,
     });
   });
 
   // mfe1 declares `dep-a/sub` as a package of its own and only skips it; mfe2's shared `dep-a` lists it as an entry, so mfe1's scope
-  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no hash, no chunks and
-  // no `cached` mark (so the record is not rewritten).
-  it('should add integrity for a share-scope file another external serves, and nothing of its own', async () => {
+  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no row and no `cached`
+  // mark (so the record is not rewritten). Its files keep their hashes: the block covers all a remote hashed.
+  it('should add integrity for a share-scope file another external serves, and no row of its own', async () => {
     const integrity1 = { 'dep-a-sub.js': HASH_B, 'mfe1-chunk.js': HASH_CHUNK };
     const integrity2 = { 'dep-a.js': HASH_A, 'dep-a-sub.js': HASH_E };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity1));
-      if (remote === 'team/mfe2') return Optional.of(remoteInfoFor('team/mfe2', integrity2));
-      return Optional.empty<RemoteInfo>();
+    storeRemotes({
+      'team/mfe1': remoteInfoFor('team/mfe1', integrity1),
+      'team/mfe2': remoteInfoFor('team/mfe2', integrity2),
     });
     adapters.sharedExternalsRepo.getScopes = vi.fn(() => ['custom-scope']);
     const sharedForScope = {
@@ -199,7 +182,7 @@ describe('createGenerateImportMap (integrity)', () => {
           remotes: {
             'team/mfe1': {
               file: 'dep-a-sub.js',
-              chunks: { '@mfe1-chunk/c': { file: 'mfe1-chunk.js', initial: true } },
+              eagerChunks: ['mfe1-chunk.js'],
             },
           },
         }),
@@ -219,6 +202,8 @@ describe('createGenerateImportMap (integrity)', () => {
       },
     });
     expect(actual.integrity).toEqual({
+      [mockScopeUrl_MFE1({ file: 'dep-a-sub.js' })]: HASH_B,
+      [mockScopeUrl_MFE1({ file: 'mfe1-chunk.js' })]: HASH_CHUNK,
       [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH_A,
       [mockScopeUrl_MFE2({ file: 'dep-a-sub.js' })]: HASH_E,
     });
@@ -231,10 +216,7 @@ describe('createGenerateImportMap (integrity)', () => {
 
   it("should add the owner's integrity for its chunk imports", async () => {
     const integrity = { 'dep-a.js': HASH_A, 'shared-chunk.js': HASH_CHUNK };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity));
-      return Optional.empty<RemoteInfo>();
-    });
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
     adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({
       'dep-a': mockExternal_A({
         dirty: false,
@@ -243,7 +225,7 @@ describe('createGenerateImportMap (integrity)', () => {
             action: 'share',
             remotes: {
               'team/mfe1': {
-                chunks: { '@mfe1-chunk/shared': { file: 'shared-chunk.js', initial: true } },
+                eagerChunks: ['shared-chunk.js'],
               },
             },
           }),
@@ -259,18 +241,25 @@ describe('createGenerateImportMap (integrity)', () => {
     });
   });
 
+  // A chunk no owner lists has no row, so its hash cannot follow from one.
+  it('should add the hash of a file nothing maps', async () => {
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', { 'chunk-unlisted.js': HASH_CHUNK }) });
+
+    const actual = await generateImportMap();
+
+    expect(actual.scopes).toBeUndefined();
+    expect(actual.integrity).toEqual({
+      [mockScopeUrl_MFE1({ file: 'chunk-unlisted.js' })]: HASH_CHUNK,
+    });
+  });
+
   it('should add integrity across multiple remotes', async () => {
     const integrity1 = { 'component-a.js': HASH_COMP_A };
     const integrity2 = { 'component-b.js': HASH_COMP_B };
-    adapters.remoteInfoRepo.tryGet = vi.fn(remote => {
-      if (remote === 'team/mfe1') return Optional.of(remoteInfoFor('team/mfe1', integrity1));
-      if (remote === 'team/mfe2') return Optional.of(remoteInfoFor('team/mfe2', integrity2));
-      return Optional.empty<RemoteInfo>();
-    });
-    adapters.remoteInfoRepo.getAll = vi.fn(() => ({
+    storeRemotes({
       'team/mfe1': remoteInfoFor('team/mfe1', integrity1),
       'team/mfe2': remoteInfoFor('team/mfe2', integrity2),
-    }));
+    });
 
     const actual = await generateImportMap();
 

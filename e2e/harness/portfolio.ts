@@ -1,6 +1,7 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
-import type { ChunkMap, DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import { withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
 import mfe2 from '../fixtures/mfe2.remoteEntry.json';
@@ -43,18 +44,31 @@ export const HOST_NAME = '__NF-HOST__';
 export const EXPOSED = './comp';
 
 /**
- * The bare-name prefix this harness's builds give their chunks. Deliberately not core's default
- * (`@nf-internal`): a build picks its own, so the orchestrator must read every chunk key from the owner's
- * map, and a page fails if it ever assumes the default.
+ * Chunks a remote's exposed modules import lazily, kept under a symbol like `PEERS`: a remote entry does not
+ * list them, except by name when the build imports its chunks by bare names.
  */
-const CHUNK_PREFIX = '@e2e-chunk';
+const LAZY = Symbol('lazy chunks');
 
-/** The map key a build gives a chunk file. */
-export const chunkImport = (file: string) => `${CHUNK_PREFIX}/${file.replace(/\.js$/, '')}`;
+/** The exposed modules of `entry` importing chunks of their own: `eager` ones statically, `lazy` ones on demand. */
+export const withExposedChunks = (
+  entry: RemoteEntry,
+  eager: string[],
+  lazy: string[] = []
+): RemoteEntry =>
+  Object.assign(
+    { ...entry, exposes: entry.exposes.map(e => ({ ...e, eagerChunks: [...eager].sort() })) },
+    { [LAZY]: lazy }
+  );
 
-/** A chunk map whose rows are all `initial`: the static closure of the file that owns it. */
-const initialChunks = (files: string[]): ChunkMap =>
-  Object.fromEntries(files.map(file => [chunkImport(file), { file, initial: true as const }]));
+export const lazyChunksOf = (entry: RemoteEntry): string[] =>
+  (entry as RemoteEntry & { [LAZY]?: string[] })[LAZY] ?? [];
+
+/**
+ * The same build with `chunkFiles.relative: false`. The prefix is no v4 build's, so a page fails if the
+ * orchestrator ever derives the name instead of reading it.
+ */
+export const withBareChunks = (entry: RemoteEntry): RemoteEntry =>
+  bareChunks(entry, '@e2e-chunk', lazyChunksOf(entry));
 
 export type DepOptions = {
   /** Declared `requiredVersion`; defaults to caret-on-its-own-version. */
@@ -68,7 +82,7 @@ export type DepOptions = {
   shareScope?: string;
   /** Extra entrypoints of the same package, e.g. `['/http']` for `@angular/common/http`. */
   entrypoints?: string[];
-  /** Chunk files this external's code statically imports, as `initial` rows of its own `chunks`. */
+  /** Chunk files this external's code statically imports, as eager chunks of its own. */
   chunks?: string[];
   /**
    * Specifiers this external's own code imports, e.g. `router` declaring `['@angular/core']`. The
@@ -91,7 +105,11 @@ const PEERS = Symbol('peers');
  */
 export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseSharedInfo => {
   const entries = Object.fromEntries(
-    [pkg, ...(o.entrypoints ?? []).map(e => `${pkg}${e}`)].map(name => [name, `${name}.js`])
+    [pkg, ...(o.entrypoints ?? []).map(e => `${pkg}${e}`)].map(name => [
+      name,
+      // As core writes every file: a relative chunk import only works from the folder the chunk is in.
+      o.chunks?.length ? `${name.replace(/[@/]/g, '_')}.js` : `${name}.js`,
+    ])
   );
   const shared = mockSharedInfo(pkg, {
     singleton: o.singleton ?? true,
@@ -102,7 +120,7 @@ export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseShar
     shareScope: o.shareScope,
     entries,
   });
-  if (o.chunks?.length) shared.chunks = initialChunks(o.chunks);
+  if (o.chunks?.length) shared.eagerChunks = [...o.chunks].sort();
   return o.peers?.length ? Object.assign(shared, { [PEERS]: o.peers }) : shared;
 };
 
@@ -167,14 +185,14 @@ const CHUNK_RECORD = Symbol('chunk record');
 type Legacy = Parameters<typeof convertV4RemoteEntry>[0];
 
 // The converter's own name for a v4 chunk file, read off a probe so the harness assumes no prefix.
-const v4ChunkKey = (file: string): string | undefined => {
+const v4ChunkName = (file: string): string | undefined => {
   const probe = {
     name: 'probe',
     shared: [],
     exposes: [{ key: './probe', outFileName: 'probe.js' }],
     chunks: { 'mapping-or-exposed': [file] },
   };
-  return Object.keys(convertV4RemoteEntry(probe as Legacy).exposes[0]?.chunks ?? {})[0];
+  return Object.keys(convertV4RemoteEntry(probe as Legacy).chunkImports ?? {})[0];
 };
 
 const isV4ChunkRecord = (shared: DenseSharedInfo): boolean => {
@@ -182,7 +200,7 @@ const isV4ChunkRecord = (shared: DenseSharedInfo): boolean => {
   return (
     entries.length === 1 &&
     entries[0]![0] === shared.packageName &&
-    v4ChunkKey(entries[0]![1]) === shared.packageName
+    v4ChunkName(entries[0]![1]) === shared.packageName
   );
 };
 

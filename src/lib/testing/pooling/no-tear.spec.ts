@@ -1,4 +1,6 @@
-import type { SharedExternal } from 'lib/core/1.domain';
+import type { RemoteEntry, SharedExternal } from 'lib/core/1.domain';
+import { mockSharedInfo } from '../domain/remote-entry/shared-info.mock';
+import { publishesChunks } from './portfolio';
 import { mockVersionRemote } from '../domain/externals/version.mock';
 import {
   type CoherenceInput,
@@ -543,6 +545,44 @@ describe('findChunkTornRemotes', () => {
     '@fw/core': 'http://host/@fw/core.js',
     '@fw/forms': 'http://host/@fw/forms.js',
   };
+
+  // The same tear in builds that import their chunks relatively: no row shows it, and the entry says nothing
+  // but which chunks each record loads.
+  it('catches it when the builds import their chunks relatively', () => {
+    const published = (name: string, entries: Record<string, string>): RemoteEntry => ({
+      $version: 'v5',
+      name,
+      url: `http://${name}/remoteEntry.json`,
+      exposes: [],
+      shared: [
+        mockSharedInfo('@fw/core', {
+          requiredVersion: '^17.0.0',
+          entries,
+          eagerChunks: ['chunk-core.js'],
+        }),
+      ],
+    });
+    const entries: Record<string, RemoteEntry> = {
+      host: published('host', { '@fw/core': '@fw/core.js' }),
+      mfe: published('mfe', {
+        '@fw/core': '@fw/core.js',
+        '@fw/core/interop': '@fw/core/interop.js',
+      }),
+    };
+    const importMap = {
+      imports: globalMap,
+      scopes: { 'http://mfe/': { '@fw/core/interop': 'http://mfe/@fw/core/interop.js' } },
+    };
+
+    expect(
+      findChunkTornRemotes({
+        importMap,
+        members: members(),
+        scopeUrls: SCOPE,
+        isChunked: (remote, specifier) => publishesChunks(entries[remote], specifier),
+      })
+    ).toEqual([{ remote: 'mfe', packages: { '@fw/core': ['host*', 'mfe*'] } }]);
+  });
 
   it('catches a package whose entrypoints a remote resolves from two builds, one of them chunked', () => {
     // mfe takes the map's core but runs its own interop, which imports mfe's core internals.

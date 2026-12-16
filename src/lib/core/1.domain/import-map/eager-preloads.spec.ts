@@ -50,8 +50,7 @@ describe('eagerPreloadUrls', () => {
     expect(eagerPreloadUrls(map, [copy('http://r1/', [], ['chunk-L.js'])])).toEqual([]);
   });
 
-  // `initialChunkFiles` passes only `initial` rows, so a copy whose chunks are all lazy brings none.
-  it('preloads only the entries of a copy with no initial chunk rows', () => {
+  it('preloads only the entries of a copy with no eager chunks', () => {
     expect(eagerPreloadUrls(map, [copy('http://r1/', ['lib.js'], [])])).toEqual([
       'http://r1/lib.js',
     ]);

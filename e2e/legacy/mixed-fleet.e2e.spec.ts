@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, type Federation } from '../harness/federation';
-import { chunkImport, dep, recorded, remote, EXPOSED } from '../harness/portfolio';
+import { dep, recorded, remote, withExposedChunks, EXPOSED } from '../harness/portfolio';
 import type { RemoteEntry } from 'lib/core/1.domain';
 
 /**
@@ -13,22 +13,20 @@ import type { RemoteEntry } from 'lib/core/1.domain';
  * - `mfe1`: flat externals and flat chunking, no `$version`
  * - `mfe2`: flat externals, dense chunking, `$version: 'v4'`
  * - `v410`: core 4.10's shape: exposed chunks with lazy rows, a `preload` record, integrity
- * - `v5`: a harness-emitted v5 entry with an initial and a lazy chunk (the lazy route)
+ * - `v5`: a harness-emitted v5 entry with an eager and a lazy chunk (the lazy route), both relative
  */
 
 const V5 = 'http://v5/';
 
-const v5Remote = (): RemoteEntry => {
-  const entry = remote('team/v5', V5, [
-    dep('@angular/core', '22.0.8', { req: '~22.0.3', chunks: ['core-chunk.js'] }),
-    dep('rxjs', '7.8.2'),
-  ]);
-  const chunks = {
-    [chunkImport('comp-a.js')]: { file: 'comp-a.js', initial: true as const },
-    [chunkImport('route.js')]: { file: 'route.js' },
-  };
-  return { ...entry, exposes: entry.exposes.map(exposed => ({ ...exposed, chunks })) };
-};
+const v5Remote = (): RemoteEntry =>
+  withExposedChunks(
+    remote('team/v5', V5, [
+      dep('@angular/core', '22.0.8', { req: '~22.0.3', chunks: ['core-chunk.js'] }),
+      dep('rxjs', '7.8.2'),
+    ]),
+    ['comp-a.js'],
+    ['route.js']
+  );
 
 const fleet = () => [recorded('mfe1'), recorded('mfe2'), recorded('v410'), v5Remote()];
 

@@ -3,7 +3,6 @@ import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { ImportMap, Imports } from 'lib/core/1.domain/import-map/import-map.contract';
 import {
   GLOBAL_SCOPE,
-  type ChunkMap,
   type RemoteName,
   type ScopedExternal,
   type RemoteInfo,
@@ -12,7 +11,8 @@ import {
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
 import { forEachVersionEntry } from 'lib/core/1.domain/externals/basis';
-import { addChunks } from 'lib/core/1.domain/import-map/chunks';
+import { addChunkImports } from 'lib/core/1.domain/import-map/chunk-imports';
+import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
 import { claimTable, versionClaims, type Claim } from 'lib/core/1.domain/externals/claims';
 import { servedScopes } from 'lib/core/1.domain/externals/serving';
 import type { Specifier } from 'lib/core/1.domain/externals/specifier';
@@ -59,13 +59,6 @@ export function createGenerateImportMap(
         return new NFError('Could not create ImportMap.');
       });
       addToScope(importMap, remote.scopeUrl, createScopeModules(externals, remote.scopeUrl));
-
-      for (const version of Object.values(externals)) {
-        for (const file of Object.values(version.entries)) {
-          addIntegrity(importMap, _path.join(remote.scopeUrl, file), remoteName, file);
-        }
-        addChunks(importMap, remote, version.chunks);
-      }
     }
 
     return importMap;
@@ -160,11 +153,8 @@ export function createGenerateImportMap(
           mappings.push({
             packageName,
             url: _path.join(getScope(shareScope, provider.name, externalName), file),
-            name: provider.name,
-            file,
           });
           provider.cached = true;
-          addOwnerChunks(importMap, provider.name, provider.chunks);
         }
 
         version.remotes.forEach(consumer => {
@@ -177,10 +167,9 @@ export function createGenerateImportMap(
             for (const specifier of Object.keys(consumer.entries)) {
               const source = files?.get(specifier);
               if (!source) continue;
-              const url = _path.join(servedScope, source.file);
-              addToScope(importMap, consumerScope, { [specifier]: url });
-              addIntegrity(importMap, url, consumer.servedBy, source.file);
-              addOwnerChunks(importMap, consumer.servedBy, source.meta.chunks);
+              addToScope(importMap, consumerScope, {
+                [specifier]: _path.join(servedScope, source.file),
+              });
               source.meta.cached = true;
             }
             return;
@@ -194,9 +183,6 @@ export function createGenerateImportMap(
             if (claim) addToScope(importMap, consumerScope, { [packageName]: claim.url });
           }
         });
-        for (const m of mappings) {
-          addIntegrity(importMap, m.url, m.name, m.file);
-        }
       }
     }
   }
@@ -210,11 +196,8 @@ export function createGenerateImportMap(
     for (const remote of version.remotes) {
       const remoteScope = getScope(shareScope, remote.name, externalName);
       for (const [packageName, file] of Object.entries(remote.entries)) {
-        const url = _path.join(remoteScope, file);
-        addToScope(importMap, remoteScope, { [packageName]: url });
-        addIntegrity(importMap, url, remote.name, file);
+        addToScope(importMap, remoteScope, { [packageName]: _path.join(remoteScope, file) });
       }
-      addOwnerChunks(importMap, remote.name, remote.chunks);
       remote.cached = true;
     }
   }
@@ -301,7 +284,7 @@ export function createGenerateImportMap(
     return index;
   }
 
-  type Mapping = { url: string; name: RemoteName; file: string };
+  type Mapping = { url: string };
 
   // A specifier can be an entry of one external and a package of its own in another, and the first shared
   // version listing it serves every remote of the scope.
@@ -315,8 +298,6 @@ export function createGenerateImportMap(
       const file = copy.entries[specifier]!;
       mappings.set(specifier, {
         url: _path.join(getScope(shareScope, copy.name, external), file),
-        name: copy.name,
-        file,
         external,
       });
     }
@@ -357,8 +338,6 @@ export function createGenerateImportMap(
       const url = _path.join(getScope(GLOBAL_SCOPE, from), source.file);
       if (importMap.imports[specifier] === url) continue;
       addToScope(importMap, scope, { [specifier]: url });
-      addIntegrity(importMap, url, from, source.file);
-      addOwnerChunks(importMap, from, source.meta.chunks);
       source.meta.cached = true;
     }
   }
@@ -426,13 +405,10 @@ export function createGenerateImportMap(
       const specifiers = claimed.get(copy);
       if (!specifiers) continue;
       const scope = getScope(GLOBAL_SCOPE, copy.name, externalName);
-      addOwnerChunks(importMap, copy.name, copy.chunks);
       copy.cached = true;
       for (const specifier of specifiers) {
         const file = copy.entries[specifier]!;
-        const url = _path.join(scope, file);
-        addToGlobal(importMap, { [specifier]: url });
-        addIntegrity(importMap, url, copy.name, file);
+        addToGlobal(importMap, { [specifier]: _path.join(scope, file) });
       }
     }
   }
@@ -465,6 +441,8 @@ export function createGenerateImportMap(
 
     for (const [remoteName, remote] of Object.entries(remotes)) {
       addRemoteExposedModules(importMap, remoteName, remote);
+      addChunkImports(importMap, remote);
+      addIntegrity(importMap, remote);
     }
   }
 
@@ -477,25 +455,7 @@ export function createGenerateImportMap(
       const moduleName = _path.join(remoteName, exposed.moduleName);
       const moduleUrl = _path.join(remote.scopeUrl, exposed.file);
       importMap.imports[moduleName] = moduleUrl;
-      addIntegrity(importMap, moduleUrl, remoteName, exposed.file);
-      addChunks(importMap, remote, exposed.chunks);
     }
-  }
-
-  function addOwnerChunks(importMap: ImportMap, owner: RemoteName, chunks?: ChunkMap): void {
-    ports.remoteInfoRepo.tryGet(owner).ifPresent(remote => addChunks(importMap, remote, chunks));
-  }
-
-  function addIntegrity(
-    importMap: ImportMap,
-    url: string,
-    remoteName: RemoteName,
-    file: string
-  ): void {
-    const hash = ports.remoteInfoRepo.tryGet(remoteName).get()?.integrity?.[file];
-    if (!hash) return;
-    if (!importMap.integrity) importMap.integrity = {};
-    importMap.integrity[url] = hash;
   }
 
   function getScope(ctx: string, remoteName: RemoteName, externalName?: string) {

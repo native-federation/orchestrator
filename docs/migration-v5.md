@@ -19,10 +19,10 @@ This page lists what changes and what you have to do. Most hosts need one step o
 
 ## Upgrade order: hosts first
 
-An orchestrator 4 host can't read a remote built with Native Federation 5: the remote's chunk imports are missing from the import map, and the first navigation into it fails with "Failed to resolve module specifier". So:
+An orchestrator 4 host doesn't support remotes built with Native Federation 5. If such a remote imports its chunks by bare names, they are missing from the import map, and the first navigation into it fails with "Failed to resolve module specifier". So:
 
 1. Upgrade every host to orchestrator 5, with the converter while any remote is still built with Native Federation 4.
-2. Move the remotes to Native Federation 5, in any order. A manifest can list both kinds: each remote's chunks are mapped under its own scope.
+2. Move the remotes to Native Federation 5, in any order. A manifest can list both kinds: the bare chunk names of each remote are mapped under its own scope.
 3. Once no remote is built with Native Federation 4, you may drop the converter (or switch to `quickstart-v5.mjs`).
 
 ## Reading remotes built with Native Federation 4
@@ -47,6 +47,7 @@ Without the converter, a remote built with Native Federation 4 fails like a remo
 
 The converter keeps old remotes running as they did on orchestrator 4, with these differences:
 
+- Every chunk the old remoteEntry lists is mapped in the remote's scope. Orchestrator 4 mapped only the chunks of the files the page runs from that remote, so the import map can be larger.
 - A chunk the old remoteEntry doesn't list can't be mapped. Relative imports between chunks keep working; a bare `@nf-internal/…` import of an unlisted chunk fails at load, as it did on orchestrator 4.
 - A package published as several records in one build (Native Federation 4.9 and 4.10 could split a package, or list two versions of it) becomes one record: it runs at the version and config of the record that holds the package root, and keeps the entry points and chunks of all its records.
 - Remotes built with Native Federation 4.9 or older never published which chunks a module needs first, so only their entry files are preloaded.
@@ -76,23 +77,27 @@ The quickstart no longer registers `orch.init-ready` on `__NF_REGISTRY__`. It em
 - Load the bus's `init-bus.js` before `quickstart.mjs` and replace `__NF_REGISTRY__.onReady('orch.init-ready', …)` with `__NF_BUS__.on('orch.init-ready', …)`. See [Avoiding race conditions](./getting-started.md#avoiding-race-conditions) for the full page.
 - For your own events, see [Migrating from the registry](https://github.com/native-federation/communication/blob/main/docs/migrating-from-registry.md).
 
+## More integrity hashes in the import map
+
+The import map's `integrity` block now lists every file in a remote's `integrity` map. Orchestrator 4 listed only the files the map has an entry for. This changes nothing for remotes built without `features.integrityHashes`.
+
 ## Type changes on `/sdk` and `/options`
 
-`RemoteEntry` (exported from `/options` for `devtools.transformRemoteEntryFn`, and from `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). A transform sees v5 entries only: an older remote reaches it after the converter. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.
+`RemoteEntry` (exported from `/options` for `devtools.transformRemoteEntryFn`, and from `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). Chunks are in `eagerChunks`, per exposed module and shared package, and in `chunkImports`, once per remote; the `chunks` fields of 4.x and of the earlier 5.0.0 prereleases are gone. A transform sees v5 entries only: an older remote reaches it after the converter. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.
 
 `/sdk` is not covered by semver, but these changes are worth knowing if you replace an adapter or read stored records:
 
-| 4.x                                                          | 5.0                                              |
-| ------------------------------------------------------------ | ------------------------------------------------ |
-| `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package        |
-| `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `chunks`: the owner's chunk map                  |
-| `SharedVersionMeta.dense`                                    | removed                                          |
-| `RemoteModule.chunks` (`string[]`)                           | `ChunkMap`; entries with `initial` are preloaded |
-| `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: chunks are stored with their owner      |
-| `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleInitialChunkUrls`                      |
+| 4.x                                                          | 5.0                                       |
+| ------------------------------------------------------------ | ----------------------------------------- |
+| `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package |
+| `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `eagerChunks`: the chunk files to preload |
+| `SharedVersionMeta.dense`                                    | removed                                   |
+| `RemoteModule.chunks` (`string[]`)                           | `eagerChunks`: the chunk files to preload |
+| `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: see `RemoteInfo.chunkImports`    |
+| `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleEagerChunkUrls`                 |
 
 ## The cache is dropped once
 
 The first page load on orchestrator 5 finds a cache written by another version and drops it, so it fetches every remoteEntry again. This only matters if you keep the cache across page loads (`localStorage` or `sessionStorage`); the default `globalThis` storage starts empty on every page anyway.
 
-The stored records carry each owner's `chunks` in place of `bundle`. The `shared-chunks` entry is no longer written or read; an old one stays in `localStorage` or `sessionStorage` until the storage is cleared. A tool that reads the storage should read the keys the [storage descriptor](./config.md#discovering-the-storage-from-tools) lists.
+The stored records carry `eagerChunks` in place of `bundle`, and each remote its `chunkImports`. The `shared-chunks` entry is no longer written or read; an old one stays in `localStorage` or `sessionStorage` until the storage is cleared. A tool that reads the storage should read the keys the [storage descriptor](./config.md#discovering-the-storage-from-tools) lists.

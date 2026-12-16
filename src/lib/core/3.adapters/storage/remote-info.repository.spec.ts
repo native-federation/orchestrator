@@ -2,7 +2,7 @@ import { createRemoteInfoRepository } from './remote-info.repository';
 import { Optional } from 'lib/utils/optional';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { StorageConfig } from 'lib/core/2.app/config';
-import type { ChunkMap, RemoteInfo } from 'lib/core/1.domain';
+import type { RemoteInfo } from 'lib/core/1.domain';
 import {
   mockRemoteInfo_MFE1,
   mockRemoteInfo_MFE2,
@@ -160,24 +160,24 @@ describe('createRemoteInfoRepository', () => {
     });
   });
 
-  describe('getModuleInitialChunkUrls', () => {
-    const withChunks = (chunks?: ChunkMap): RemoteInfo => ({
+  describe('getModuleEagerChunkUrls', () => {
+    const withChunks = (eagerChunks?: string[]): RemoteInfo => ({
       scopeUrl: mockScopeUrl_MFE1(),
-      exposes: [{ moduleName: './wc-comp-a', file: 'component-a.js', ...(chunks && { chunks }) }],
+      exposes: [
+        { moduleName: './wc-comp-a', file: 'component-a.js', ...(eagerChunks && { eagerChunks }) },
+      ],
     });
 
     // Joined like tryGetModule, so each URL is exactly what the module's import requests. The lazy row is the
     // module's own import()'s to fetch, so it is not listed.
-    it('returns the initial chunk URLs under the remote scope', () => {
+    it('returns the eager chunk URLs under the remote scope', () => {
       const { remoteInfoRepo } = setupWithCache({
-        'team/mfe1': withChunks({
-          '@mfe1-chunk/shell': { file: 'chunk-A.js', initial: true },
-          '@mfe1-chunk/route': { file: 'chunk-L.js' },
-        }),
+        'team/mfe1': withChunks(['chunk-A.js', 'chunk-B.js']),
       });
 
-      expect(remoteInfoRepo.getModuleInitialChunkUrls('team/mfe1', './wc-comp-a')).toEqual([
+      expect(remoteInfoRepo.getModuleEagerChunkUrls('team/mfe1', './wc-comp-a')).toEqual([
         `${mockScopeUrl_MFE1()}chunk-A.js`,
+        `${mockScopeUrl_MFE1()}chunk-B.js`,
       ]);
     });
 
@@ -188,7 +188,7 @@ describe('createRemoteInfoRepository', () => {
     ])('returns nothing for %s', (_name, remote, module) => {
       const { remoteInfoRepo } = setupWithCache({ 'team/mfe1': withChunks() });
 
-      expect(remoteInfoRepo.getModuleInitialChunkUrls(remote, module)).toEqual([]);
+      expect(remoteInfoRepo.getModuleEagerChunkUrls(remote, module)).toEqual([]);
     });
   });
 

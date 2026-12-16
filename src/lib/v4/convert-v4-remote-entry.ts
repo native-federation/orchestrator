@@ -3,24 +3,25 @@ import type { FederationInfo } from 'lib/core/1.domain/remote-entry/remote-entry
 
 type SharedInfo = FederationInfo['shared'][number];
 type ExposesInfo = FederationInfo['exposes'][number];
-type ChunkMap = NonNullable<SharedInfo['chunks']>;
 
-type V4Shared = Omit<SharedInfo, 'entries'> & {
+// Core 4.10's chunks, per exposed module and shared record.
+type V4ChunkMap = Record<string, { file: string; initial?: true }>;
+
+type V4Shared = Omit<SharedInfo, 'entries' | 'eagerChunks'> & {
+  chunks?: V4ChunkMap;
   entries?: Record<string, string>;
   outFileName?: string;
   bundle?: string;
 };
 type V4Dense = V4Shared & { entries: Record<string, string> };
+type V4Exposes = Omit<ExposesInfo, 'eagerChunks'> & { chunks?: V4ChunkMap };
 
-type V4RemoteEntry = Omit<FederationInfo, '$version' | 'shared' | 'exposes'> & {
+type V4RemoteEntry = Omit<FederationInfo, '$version' | 'shared' | 'exposes' | 'chunkImports'> & {
   $version?: string;
   shared?: V4Shared[];
-  exposes?: ExposesInfo[];
+  exposes?: V4Exposes[];
   chunks?: Record<string, string[]>;
 };
-
-// A remote's chunks that belong to no shared bundle: its mappings' and exposed modules'.
-const UNBUNDLED = 'mapping-or-exposed';
 
 // upstream: core 4.12.0 dist/lib/domain/core/chunk.js:1-9 (toChunkImport)
 const CHUNK_PREFIX = '@nf-internal';
@@ -78,7 +79,7 @@ function groupFlat(shared: V4Shared[]): V4Dense[] {
   return result;
 }
 
-const toChunkMap = (files: string[] = [], initial = false): ChunkMap =>
+const toChunkMap = (files: string[] = [], initial = false): V4ChunkMap =>
   Object.fromEntries(
     files.map(file => [toChunkImport(file), initial ? { file, initial: true as const } : { file }])
   );
@@ -91,14 +92,14 @@ const union = <T>(...maps: (Record<string, T> | undefined)[]): Record<string, T>
   return out;
 };
 
-const withChunks = <T extends { chunks?: ChunkMap }>(owner: T, chunks: ChunkMap): T => {
-  const { chunks: _, ...rest } = owner;
-  return (Object.keys(chunks).length > 0 ? { ...rest, chunks } : rest) as T;
+const withEagerChunks = <T extends { chunks?: V4ChunkMap }>({ chunks = {}, ...owner }: T) => {
+  const eager = Object.values(chunks).flatMap(({ file, initial }) => (initial ? [file] : []));
+  return eager.length > 0 ? { ...owner, eagerChunks: [...new Set(eager)].sort() } : owner;
 };
 
 // One record per package, aligned to the record holding the package root as core 5 aligns at build time.
-function alignPackages(shared: SharedInfo[]): SharedInfo[] {
-  const byPackage = new Map<string, SharedInfo[]>();
+function alignPackages(shared: V4Dense[]): SharedInfo[] {
+  const byPackage = new Map<string, V4Dense[]>();
   for (const record of shared) {
     const records = byPackage.get(record.packageName);
     if (records) records.push(record);
@@ -107,10 +108,11 @@ function alignPackages(shared: SharedInfo[]): SharedInfo[] {
   return [...byPackage.values()].map(records => {
     const main = records.find(r => r.packageName in r.entries) ?? records[0]!;
     const ordered = [main, ...records.filter(r => r !== main)];
-    return withChunks(
-      { ...main, entries: union(...ordered.map(r => r.entries)) },
-      union(...ordered.map(r => r.chunks))
-    );
+    return withEagerChunks({
+      ...main,
+      entries: union(...ordered.map(r => r.entries)),
+      chunks: union(...ordered.map(r => r.chunks)),
+    });
   });
 }
 
@@ -133,11 +135,20 @@ export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
     ),
   }));
 
-  const unbundled = toChunkMap(bundles[UNBUNDLED]);
+  // A 4.x build imports every chunk by a bare name, so each one it lists needs a row.
+  const chunkImports = Object.fromEntries(
+    Object.entries(
+      union(
+        ...[...exposes, ...shared].map(owner => owner.chunks),
+        ...Object.values(bundles).map(files => toChunkMap(files))
+      )
+    ).map(([specifier, { file }]) => [specifier, file])
+  );
   return {
     ...rest,
     $version: 'v5',
-    exposes: exposes.map(exposed => withChunks(exposed, union(exposed.chunks, unbundled))),
+    exposes: exposes.map(withEagerChunks),
     shared: alignPackages(records),
+    ...(Object.keys(chunkImports).length > 0 ? { chunkImports } : {}),
   };
 };

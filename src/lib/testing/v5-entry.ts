@@ -1,11 +1,6 @@
-import type {
-  ChunkMap,
-  DenseSharedInfo,
-  ExposesInfo,
-  FederationInfo,
-} from '@softarc/native-federation/domain';
+import type { DenseSharedInfo, ExposesInfo, FederationInfo } from 'lib/core/1.domain';
 
-// JSON imports hide wire drift from `tsc`: each key list below must name exactly the keys of core's type, or
+// JSON imports hide wire drift from `tsc`: each key list below must name exactly the keys of the wire type, or
 // this file stops compiling, so a changed core wire is noticed here.
 export function checkV5Entry(entry: object): string[] {
   const problems: string[] = [];
@@ -14,17 +9,29 @@ export function checkV5Entry(entry: object): string[] {
     for (const key of Object.keys(value))
       if (!(key in known)) problems.push(`${where}: unknown key '${key}'`);
   };
-  const chunkMap = (where: string, chunks: unknown) => {
-    if (chunks === undefined) return;
-    const rows = Object.entries(chunks as ChunkMap);
-    if (rows.length === 0) problems.push(`${where}: empty chunks`);
-    for (const [key, row] of rows) {
-      unknownKeys(`${where}.chunks['${key}']`, row, CHUNK_KEYS);
-      if ('initial' in row && row.initial !== true)
-        problems.push(`${where}.chunks['${key}']: initial is ${String(row.initial)}`);
-    }
+  const chunkImports = raw.chunkImports as Record<string, unknown> | undefined;
+  const bareFiles = new Set(Object.values(chunkImports ?? {}));
+  const eagerChunks = (where: string, files: unknown) => {
+    if (files === undefined) return;
+    if (!Array.isArray(files) || files.some(file => typeof file !== 'string'))
+      return void problems.push(`${where}: eagerChunks is not a list of files`);
+    if (files.length === 0) problems.push(`${where}: empty eagerChunks`);
+    files.forEach((file: string, i) => {
+      if (i > 0 && file <= files[i - 1])
+        problems.push(`${where}: eagerChunks is not sorted at ${file}`);
+      // A build imports its chunks either all by bare names or all as `./<file>`, from one folder.
+      if (chunkImports && !bareFiles.has(file))
+        problems.push(`${where}: ${file} is not in chunkImports`);
+      if (!chunkImports && file.includes('/')) problems.push(`${where}: ${file} is in a folder`);
+    });
   };
 
+  if (chunkImports && Object.keys(chunkImports).length === 0) problems.push('empty chunkImports');
+  for (const [specifier, file] of Object.entries(chunkImports ?? {})) {
+    if (/^\.{0,2}\//.test(specifier)) problems.push(`chunkImports['${specifier}'] is not bare`);
+    if (typeof file !== 'string')
+      problems.push(`chunkImports['${specifier}'] is ${JSON.stringify(file)}`);
+  }
   if (raw.$version !== 'v5') problems.push(`$version is ${String(raw.$version)}`);
   unknownKeys('entry', raw, ENTRY_KEYS);
 
@@ -33,7 +40,7 @@ export function checkV5Entry(entry: object): string[] {
     const where = `shared[${i}] ${String(record.packageName)}`;
     unknownKeys(where, record, SHARED_KEYS);
     if (!record.entries) problems.push(`${where}: no entries`);
-    chunkMap(where, record.chunks);
+    eagerChunks(where, record.eagerChunks);
     const pkg = `${String(record.packageName)}|${String(record.shareScope)}`;
     if (packages.has(pkg)) problems.push(`${where}: a second record of the package`);
     packages.add(pkg);
@@ -42,7 +49,7 @@ export function checkV5Entry(entry: object): string[] {
   ((raw.exposes ?? []) as Record<string, unknown>[]).forEach((exposed, i) => {
     const where = `exposes[${i}] ${String(exposed.key)}`;
     unknownKeys(where, exposed, EXPOSES_KEYS);
-    chunkMap(where, exposed.chunks);
+    eagerChunks(where, exposed.eagerChunks);
   });
 
   return problems;
@@ -54,6 +61,7 @@ const ENTRY_KEYS = {
   exposes: true,
   shared: true,
   integrity: true,
+  chunkImports: true,
   buildNotificationsEndpoint: true,
 } satisfies Record<keyof FederationInfo, true>;
 
@@ -68,15 +76,13 @@ const SHARED_KEYS = {
   preload: true,
   dev: true,
   entries: true,
-  chunks: true,
+  eagerChunks: true,
 } satisfies Record<keyof DenseSharedInfo, true>;
 
 const EXPOSES_KEYS = {
   key: true,
   outFileName: true,
-  chunks: true,
+  eagerChunks: true,
   element: true,
   dev: true,
 } satisfies Record<keyof ExposesInfo, true>;
-
-const CHUNK_KEYS = { file: true, initial: true } satisfies Record<keyof ChunkMap[string], true>;

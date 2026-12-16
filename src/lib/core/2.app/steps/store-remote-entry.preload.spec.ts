@@ -2,8 +2,8 @@ import type { RemoteEntry, DenseSharedInfo } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
- * A warm page never refetches a remoteEntry, so what preloading reads (a module's chunks, a copy's opt-in) must
- * survive storage. Each owner keeps its chunk map as received: the map needs the lazy rows too.
+ * A warm page never refetches a remoteEntry, so what preloading reads (an owner's eager chunks, a copy's opt-in) must
+ * survive storage.
  */
 describe('store-remote-entry: preload fields', () => {
   let storage = 0;
@@ -18,12 +18,7 @@ describe('store-remote-entry: preload fields', () => {
     ...opts,
   });
 
-  // A custom prefix: chunk keys are the build's own.
-  const X_CHUNKS = {
-    '@x-chunk/chunk-LAZY': { file: 'chunk-LAZY.js' },
-    '@x-chunk/chunk-X': { file: 'chunk-X.js', initial: true as const },
-  };
-  const Z_CHUNKS = { '@x-chunk/chunk-Z': { file: 'chunk-Z.js' } };
+  const X_CHUNKS = ['chunk-W.js', 'chunk-X.js'];
 
   const entry = (name: string, lib: Partial<DenseSharedInfo>): RemoteEntry => ({
     $version: 'v5',
@@ -33,9 +28,9 @@ describe('store-remote-entry: preload fields', () => {
       {
         key: './x',
         outFileName: 'x.js',
-        chunks: X_CHUNKS,
+        eagerChunks: X_CHUNKS,
       },
-      { key: './z', outFileName: 'z.js', chunks: Z_CHUNKS },
+      { key: './z', outFileName: 'z.js', eagerChunks: ['chunk-Z.js'] },
       { key: './y', outFileName: 'y.js' },
     ],
     shared: [shared(lib)],
@@ -71,24 +66,24 @@ describe('store-remote-entry: preload fields', () => {
     ]);
   });
 
-  it("keeps a module's chunk map as received and stores none for a module without", async () => {
+  it("keeps a module's eager chunks and stores none for a module without", async () => {
     const p = fresh();
     await p.runInit([entry('a', {})]);
     p.reload();
 
     expect(p.adapters.remoteInfoRepo.tryGet('a').get()!.exposes).toEqual([
-      { moduleName: './x', file: 'x.js', chunks: X_CHUNKS },
-      { moduleName: './z', file: 'z.js', chunks: Z_CHUNKS },
+      { moduleName: './x', file: 'x.js', eagerChunks: X_CHUNKS },
+      { moduleName: './z', file: 'z.js', eagerChunks: ['chunk-Z.js'] },
       { moduleName: './y', file: 'y.js' },
     ]);
   });
 
-  it("keeps a copy's chunk map as received, across a reload", async () => {
+  it("keeps a copy's eager chunks across a reload", async () => {
     const p = fresh();
-    await p.runInit([entry('a', { chunks: X_CHUNKS })]);
+    await p.runInit([entry('a', { eagerChunks: X_CHUNKS })]);
     p.reload();
 
-    expect(p.stored()['lib']!.versions[0]!.remotes[0]!.chunks).toEqual(X_CHUNKS);
+    expect(p.stored()['lib']!.versions[0]!.remotes[0]!.eagerChunks).toEqual(X_CHUNKS);
   });
 
   it('keeps the opt-in on a scoped copy', async () => {

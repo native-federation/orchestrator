@@ -10,6 +10,7 @@ export type RemoteInfo = {
   scopeUrl: RemoteScope;
   exposes: RemoteModule[];
   integrity?: RemoteIntegrity;
+  chunkImports?: Record<string, string>;
 };
 
 export type Remotes = Record<string, RemoteInfo>;

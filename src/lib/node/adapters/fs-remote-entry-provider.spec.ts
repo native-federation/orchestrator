@@ -87,10 +87,11 @@ describe('createFsRemoteEntryProvider', () => {
           ...meta,
           packageName: '@fw/core',
           entries: { '@fw/core': '_fw_core.js', '@fw/core/sub': '_fw_core_sub.js' },
-          chunks: { '@r-chunk/core': { file: 'chunk-core.js', initial: true } },
+          eagerChunks: ['chunk-core.js'],
         },
         { ...meta, packageName: '@s/c/table', entries: { '@s/c/table': 'table.js' } },
       ],
+      chunkImports: { '@r-chunk/core': 'chunk-core.js' },
     };
     const url = 'http://r/remoteEntry.json';
     readBytes.mockResolvedValue(new TextEncoder().encode(JSON.stringify(entry)).buffer);

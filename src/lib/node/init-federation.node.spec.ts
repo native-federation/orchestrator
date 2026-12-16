@@ -79,7 +79,7 @@ describe('initNodeFederation', () => {
   });
 
   // Runs without a DOM: the browser preset would fail on `document` at every load.
-  it('preloads nothing, and loads a module that lists chunks', async () => {
+  it('preloads nothing, posts the bare chunks to the loader, and loads a module that lists chunks', async () => {
     await writeJson(remoteEntryPath, {
       $version: 'v5',
       name: 'team/remote-a',
@@ -87,10 +87,11 @@ describe('initNodeFederation', () => {
         {
           key: './Hello',
           outFileName: 'hello.mjs',
-          chunks: { '@node-chunk/chunk-A': { file: 'chunk-A.mjs', initial: true } },
+          eagerChunks: ['chunk-A.mjs'],
         },
       ],
       shared: [],
+      chunkImports: { '@node-chunk/a': 'chunk-A.mjs' },
     });
     const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
@@ -101,6 +102,11 @@ describe('initNodeFederation', () => {
       logLevel: 'debug',
     });
 
+    expect(mockNodeLoader.setMap.mock.calls[0]![0].scopes).toEqual({
+      [pathToFileURL(join(dir, 'remote-a/')).href]: {
+        '@node-chunk/a': pathToFileURL(join(dir, 'remote-a', 'chunk-A.mjs')).href,
+      },
+    });
     expect(typeof document).toBe('undefined');
     expect(result.config.preloadModulesFn).toBe(noPreload);
     await expect(result.loadRemoteModule('team/remote-a', './Hello')).resolves.toEqual({

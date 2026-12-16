@@ -44,7 +44,7 @@ export type RemoteSpec = {
   // Names every member but the framework root under one npm name (`@p0/c/m1`, `@p0/c/m2`): independent
   // libraries a build groups by npm name unless it declares them. Set on every remote alike.
   siblings?: boolean;
-  // Its build imports internal chunks: owned by each shared info (`dense`, its `chunks`) or as `CHUNK_PREFIX`
+  // Its build imports internal chunks: owned by each shared info (`dense`: its `eagerChunks`, bare in r0 and relative in the others) or as `CHUNK_PREFIX`
   // pseudo-externals (`flat`, flat chunking: a v4 build, published as `$version: 'v4'`).
   chunks?: 'dense' | 'flat';
   strictVersion: boolean;
@@ -426,7 +426,7 @@ function rangeOf(p: RemotePoolSpec): string {
   }
 }
 
-// Not core's default prefix, so a page fails if the orchestrator ever assumes one instead of reading the key.
+// Not the prefix of a v4 build, so a page fails if the orchestrator ever assumes one instead of reading the name.
 export const CHUNK_PREFIX = '@pf-chunk';
 export const isChunkRecord = (packageName: string): boolean =>
   packageName.startsWith(`${CHUNK_PREFIX}/`);
@@ -510,12 +510,14 @@ export function toRemoteEntry(
     `chunk-${info.packageName.replace(/^@/, '').replace(/\//g, '_')}-${info.version}`;
   const chunkKey = (info: DenseSharedInfo) => `${CHUNK_PREFIX}/${chunkOf(info)}`;
   if (spec.chunks === 'dense')
-    for (const info of shared)
-      info.chunks = {
-        [chunkKey(info)]: { file: `${chunkOf(info)}.js`, initial: true },
-        // A lazy row, keyed by something its file name does not give.
-        [`${CHUNK_PREFIX}/route-${chunkOf(info)}`]: { file: `${chunkOf(info)}.lazy.js` },
-      };
+    for (const info of shared) info.eagerChunks = [`${chunkOf(info)}.js`];
+  const chunkImports = Object.fromEntries(
+    shared.flatMap(info => [
+      [chunkKey(info), `${chunkOf(info)}.js`],
+      // Lazy, under a name its file does not give.
+      [`${CHUNK_PREFIX}/route-${chunkOf(info)}`, `${chunkOf(info)}.lazy.js`],
+    ])
+  );
   if (spec.chunks === 'flat')
     for (const info of [...shared])
       shared.push({
@@ -534,6 +536,7 @@ export function toRemoteEntry(
     url: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
     shared,
+    ...(spec.chunks === 'dense' && index === 0 && shared.length > 0 ? { chunkImports } : {}),
   };
   // Only a v4 build chunks flat, so it is published as one and the portfolio's provider converts it.
   return spec.chunks === 'flat' ? ({ ...entry, $version: 'v4' } as unknown as RemoteEntry) : entry;

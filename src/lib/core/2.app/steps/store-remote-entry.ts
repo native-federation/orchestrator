@@ -66,15 +66,22 @@ export function createStoreRemoteEntry(
     addExternalsToStorage(remoteEntry, onSharedExternal);
   };
 
-  function addRemoteInfoToStorage({ name, url, exposes, integrity }: RemoteEntry): void {
+  function addRemoteInfoToStorage({
+    name,
+    url,
+    exposes,
+    integrity,
+    chunkImports,
+  }: RemoteEntry): void {
     ports.remoteInfoRepo.addOrUpdate(name, {
       scopeUrl: _path.getScope(url),
-      exposes: exposes.map(({ key, outFileName, chunks }) => ({
+      exposes: exposes.map(({ key, outFileName, eagerChunks }) => ({
         moduleName: key,
         file: outFileName,
-        chunks,
+        eagerChunks,
       })),
       ...(integrity ? { integrity } : {}),
+      ...(chunkImports ? { chunkImports } : {}),
     });
   }
 
@@ -110,7 +117,7 @@ export function createStoreRemoteEntry(
     const { packageName, entries } = sharedInfo;
     ports.scopedExternalsRepo.addExternal(remoteEntry.name, packageName, {
       tag,
-      chunks: sharedInfo.chunks,
+      eagerChunks: sharedInfo.eagerChunks,
       entries,
       ...(sharedInfo.preload ? { preload: true as const } : {}),
     });
@@ -143,7 +150,7 @@ export function createStoreRemoteEntry(
 
     const remote: SharedVersionMeta = {
       name: remoteEntry.name,
-      chunks: sharedInfo.chunks,
+      eagerChunks: sharedInfo.eagerChunks,
       strictVersion: sharedInfo.strictVersion,
       cached: false,
       requiredVersion: scopeType === 'strict' ? tag : sharedInfo.requiredVersion || tag,

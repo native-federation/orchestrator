@@ -5,7 +5,7 @@ export const mockRemoteInfoRepository = (): Mocked<ForRemoteInfoStorage> => ({
   contains: vi.fn(),
   addOrUpdate: vi.fn(),
   tryGetModule: vi.fn(),
-  getModuleInitialChunkUrls: vi.fn(() => []),
+  getModuleEagerChunkUrls: vi.fn(() => []),
   remove: vi.fn(),
   tryGet: vi.fn(),
   getAll: vi.fn(),

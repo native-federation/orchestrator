@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import type { ImportMap } from 'lib/core/1.domain';
+import { initFederation } from 'lib/core/init-federation';
 
 // Runs the real hooks in a child Node process (Node >= 23.6 strips the loader's types). The
 // federated bundles sit under "type": "commonjs", so they only load as ESM because the loader
@@ -167,6 +169,58 @@ describe('node-loader in a real Node process', () => {
     ]);
 
     expect(JSON.parse(out)).toEqual({ value: 'scoped' });
+  });
+
+  // The map comes from a real init, so this covers the whole way from `chunkImports` to the loader. The folder is
+  // "type": "commonjs": a bare chunk loads as ESM because it is an import-map target, a relative one because a
+  // federated module imports it.
+  it('loads the bare chunks and the relative chunks of a remote through the generated map', async () => {
+    const build = (name: string, specifier: (chunk: string) => string) => {
+      write(
+        `dist/${name}/comp.js`,
+        `import { eager } from '${specifier('eager')}';\n` +
+          `export const load = async () => [eager, (await import('${specifier('lazy')}')).lazy];\n`
+      );
+      for (const chunk of ['eager', 'lazy'])
+        write(`dist/${name}/chunk-${chunk}.js`, `export const ${chunk} = '${name} ${chunk}';\n`);
+      return {
+        $version: 'v5',
+        name,
+        exposes: [{ key: './comp', outFileName: 'comp.js', eagerChunks: ['chunk-eager.js'] }],
+        shared: [],
+      };
+    };
+    const urlOf = (name: string) => pathToFileURL(join(dir, `dist/${name}/remoteEntry.json`)).href;
+    const entries: Record<string, object> = {
+      [urlOf('bare')]: {
+        ...build('bare', chunk => `@node-chunk/${chunk}`),
+        chunkImports: {
+          '@node-chunk/eager': 'chunk-eager.js',
+          '@node-chunk/lazy': 'chunk-lazy.js',
+        },
+      },
+      [urlOf('relative')]: build('relative', chunk => `./chunk-${chunk}.js`),
+    };
+    vi.stubGlobal('fetch', async (url: string) => ({ ok: true, json: async () => entries[url] }));
+    let importMap: ImportMap | undefined;
+    await initFederation(
+      { bare: urlOf('bare'), relative: urlOf('relative') },
+      {
+        setImportMapFn: async map => (importMap = map),
+        loadModuleFn: async () => ({}),
+        preloadModulesFn: () => {},
+      }
+    ).finally(() => vi.unstubAllGlobals());
+
+    const out = await runHost('host-chunks.mjs', { initialImportMap: importMap! }, [
+      "const modules = [await import('bare/./comp'), await import('relative/./comp')];",
+      'console.log(JSON.stringify(await Promise.all(modules.map(m => m.load()))));',
+    ]);
+
+    expect(JSON.parse(out)).toEqual([
+      ['bare eager', 'bare lazy'],
+      ['relative eager', 'relative lazy'],
+    ]);
   });
 
   // The hooks block the child's main thread during the fetch, so its own server can never answer.

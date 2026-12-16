@@ -4,7 +4,7 @@ import * as _path from 'lib/utils/path';
 export type PreloadCandidate = {
   scopeUrl: string;
   entryFiles: string[];
-  chunkFiles: string[];
+  chunkFiles: readonly string[];
 };
 
 // Only a copy the map serves whole counts: a flag on a copy that lost version resolution does nothing, and a

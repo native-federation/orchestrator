@@ -123,7 +123,7 @@ describe('createConvertToImportMap (integrity)', () => {
     });
   });
 
-  it('should not add integrity for skipped externals (no URL emitted)', async () => {
+  it('should add integrity for the files of a skipped external, which has no row', async () => {
     const entry: RemoteEntry = mockRemoteEntry_MFE2({
       exposes: [],
       shared: [mockSharedInfoA.v2_1_2()],
@@ -133,7 +133,26 @@ describe('createConvertToImportMap (integrity)', () => {
 
     const importMap = await convertToImportMap({ entry, actions });
 
-    expect(importMap.integrity).toBeUndefined();
+    expect(importMap.imports).toEqual({});
+    expect(importMap.integrity).toEqual({
+      [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH_A,
+    });
+  });
+
+  // A chunk no owner lists has no row, so its hash cannot follow from one.
+  it('should add the hash of a file nothing maps', async () => {
+    const entry = mockRemoteEntry_MFE2({
+      exposes: [],
+      shared: [],
+      integrity: { 'chunk-unlisted.js': HASH_CHUNK },
+    });
+
+    const importMap = await convertToImportMap({ entry, actions: {} });
+
+    expect(importMap).toEqual({
+      imports: {},
+      integrity: { [mockScopeUrl_MFE2({ file: 'chunk-unlisted.js' })]: HASH_CHUNK },
+    });
   });
 
   // The owner's own integrity: a chunk is hashed in the remoteEntry that owns it.
@@ -143,12 +162,12 @@ describe('createConvertToImportMap (integrity)', () => {
         {
           key: './cmp',
           outFileName: 'cmp.js',
-          chunks: { '@mfe2-chunk/exposed': { file: 'exposed-chunk.js', initial: true } },
+          eagerChunks: ['exposed-chunk.js'],
         },
       ],
       shared: [
         mockSharedInfoA.v2_1_2({
-          chunks: { '@mfe2-chunk/shared': { file: 'shared-chunk.js' } },
+          eagerChunks: ['shared-chunk.js'],
         }),
       ],
       integrity: { 'shared-chunk.js': HASH_CHUNK, 'exposed-chunk.js': HASH_COMP_C },

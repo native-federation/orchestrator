@@ -54,7 +54,7 @@ describe('portfolio harness', () => {
   it('reads chunked specifiers off the published entry', () => {
     const chunked = {
       ...shared('@fw/core', '1.0.0'),
-      chunks: { [`${CHUNK_PREFIX}/core-main`]: { file: 'chunk-C1.js', initial: true as const } },
+      eagerChunks: ['chunk-C1.js'],
     };
     const owned = entry('a', chunked, shared('@fw/router', '1.0.0'));
     const flat = entry('b', shared('@fw/router', '1.0.0'), {

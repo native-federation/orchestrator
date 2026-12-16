@@ -48,9 +48,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
       "singleton": true,
       "strictVersion": true,
       "version": "2.1.2",
-      "chunks": {
-        "@nf-internal/chunk-ABCD1234": { "file": "chunk-ABCD1234.js", "initial": true }
-      }
+      "eagerChunks": ["chunk-ABCD1234.js"]
     }
   ]
 }
@@ -62,7 +60,7 @@ These properties are very important for the orchestrator, here is what they mean
 - **singleton:** Should the orchestrator share this external with other remotes or use it only for this remote?
 - **strictVersion:** Does the remote accept versions of this external that are outside of the accepted range (requiredVersion).
 - **version:** The version of the external.
-- **chunks:** (Optional) the internal chunks this external's files import, mapped in the scope of the remote that built them. See [Owner chunks](./architecture.md#owner-chunks) for details.
+- **eagerChunks:** (Optional) the internal chunks to preload with this external's files. See [Chunks](./architecture.md#chunks) for details.
 
 ## Understanding Import Maps
 
@@ -1793,9 +1791,9 @@ flowchart TD
     G -->|singleton: false| I[Add to ScopedExternals]
 ```
 
-Each of those is a whole-remote removal, never a merge with what the replacement declares. An owner's chunks are
-stored on its copy or module, so they go with it, and the replacement's maps are stored as received: no chunk file
-of the old build stays mapped.
+Each of those is a whole-remote removal, never a merge with what the replacement declares. The chunk
+names a remote lists are stored with its RemoteInfo, so they go with it: no chunk file of the old build stays
+mapped.
 
 Removing the host's copy also clears `SharedVersion.host`. On a flagged version `remotes[0]` is the host's
 copy, which is both what the import map publishes and what gives the version precedence; leaving the flag

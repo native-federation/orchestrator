@@ -619,16 +619,13 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
     });
   });
 
-  describe('Storing bundles chunks', () => {
-    it("should store a shared copy's chunks on the copy, as received", async () => {
+  describe('Storing eager chunks', () => {
+    it("should store a shared copy's eager chunks on the copy, as received", async () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
-      const chunks = {
-        '@mfe1-chunk/abc': { file: 'chunk-ABC.js', initial: true as const },
-        '@mfe1-chunk/lazy': { file: 'chunk-LAZY.js' },
-      };
+      const eagerChunks = ['chunk-ABC.js'];
 
       const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [mockSharedInfoA.v2_1_1({ chunks })],
+        shared: [mockSharedInfoA.v2_1_1({ eagerChunks })],
         exposes: [],
       });
 
@@ -639,7 +636,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
         mockExternal.shared(
           [
             mockVersion_A.v2_1_1({
-              remotes: { 'team/mfe1': { cached: true, chunks } },
+              remotes: { 'team/mfe1': { cached: true, eagerChunks } },
               action: 'share',
             }),
           ],

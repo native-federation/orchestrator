@@ -1,4 +1,4 @@
-import type { ChunkMap, DenseSharedInfo } from 'lib/core/1.domain';
+import type { DenseSharedInfo } from 'lib/core/1.domain';
 
 /* --------------------------------------
  *  SHARED INFO
@@ -13,7 +13,7 @@ export const mockSharedInfo = (
     version?: string;
     outFileName?: string;
     shareScope?: string;
-    chunks?: ChunkMap;
+    eagerChunks?: string[];
     pool?: string;
     entries?: Record<string, string>;
   }
@@ -26,7 +26,7 @@ export const mockSharedInfo = (
     version: options.version,
     shareScope: options.shareScope,
     pool: options.pool,
-    ...(options.chunks ? { chunks: options.chunks } : {}),
+    ...(options.eagerChunks ? { eagerChunks: options.eagerChunks } : {}),
   };
   return {
     ...common,
@@ -40,7 +40,7 @@ type SharedInfoOptions = {
   requiredVersion?: string;
   outFileName?: string;
   shareScope?: string;
-  chunks?: ChunkMap;
+  eagerChunks?: string[];
   pool?: string;
   entries?: Record<string, string>;
 };
