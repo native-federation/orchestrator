@@ -105,14 +105,15 @@ export function createPoolDynamicExternals(
 
       const cover = coverFromMap(remote, mine, view, actions, policy);
       if (!('covers' in cover)) {
-        if ('unmapped' in cover) warnUnmapped(scope, remote, cover.unmapped);
-        else
-          config.log.warn(
-            8,
-            `[${scope}] ${selfServeWarning(remote, coverMiss(cover), specifierCount(own))}`
-          );
         // Half its family on the map's files and half on its own build would tear it.
-        selfServe(mine, 'uncovered');
+        if ('unmapped' in cover) {
+          warnUnmapped(scope, remote, cover.unmapped);
+          selfServe(mine, 'uncovered');
+        } else {
+          const miss = coverMiss(cover);
+          config.log.warn(8, `[${scope}] ${selfServeWarning(remote, miss, specifierCount(own))}`);
+          selfServe(mine, miss.cause);
+        }
         continue;
       }
       for (const { name, toSkip, override } of cover.covers) {
@@ -185,7 +186,7 @@ function coverMiss(
   cover: Exclude<CoverResult, { covers: unknown } | { unmapped: unknown }>
 ): GateMiss {
   if ('gap' in cover) return { cause: 'uncovered', specifier: cover.gap };
-  return { cause: 'uncovered', ...cover.bound };
+  return { cause: 'conflict', ...cover.bound };
 }
 
 // Wording is pinned in `island-warnings.contract.spec.ts` alone; tools read islands from the record.
@@ -193,7 +194,7 @@ function selfServeWarning(remote: RemoteName, miss: GateMiss, imports: number): 
   const where = `All ${imports} of its entrypoints are scoped for it.`;
   if (miss.cause === 'incompatible')
     return `'${remote}' is islanded: its range rejects '${miss.specifier}@${miss.tag}' of the committed map. ${where}`;
-  if ('owner' in miss)
+  if (miss.cause === 'conflict')
     return `'${remote}' serves its own family: committed build '${miss.owner}', whose files it would reach, resolves '${miss.specifier}' to another file than it would. ${where}`;
   if ('unshipped' in miss)
     return `'${remote}' serves its own family: no committed build shipped the map's combination for it. ${where}`;

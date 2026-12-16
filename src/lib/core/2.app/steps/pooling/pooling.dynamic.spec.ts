@@ -136,7 +136,7 @@ describe('pooling (dynamic)', () => {
       expect(merged.imports['@fw/core/new']).toBeUndefined();
       expect(resolves(merged, 'l2', '@fw/core/new')).toBe(file('l2', '@fw/core/new'));
       expect(resolves(merged, 'l2', '@fw/core')).toBe(file('l2', '@fw/core'));
-      expect(p.islands()).toEqual({ l1: 'uncovered', l2: 'uncovered' });
+      expect(p.islands()).toEqual({ l1: 'conflict', l2: 'conflict' });
     });
 
     // A shape a property run found: the host shares only secondary entrypoints, so a load that ships the roots
@@ -169,7 +169,7 @@ describe('pooling (dynamic)', () => {
         entry('l2', ...team(fw('17.0.2', ['@fw/core', '@fw/core/new'])))
       );
 
-      expect(page.islands()).toEqual({ l1: 'uncovered', l2: 'uncovered' });
+      expect(page.islands()).toEqual({ l1: 'conflict', l2: 'uncovered' });
       expect(actions['@fw/core']).toEqual({ action: 'scope' });
       expect(resolves(merged, 'l2', '@fw/core')).toBe(file('l2', '@fw/core'));
       expect(resolves(merged, 'l2', '@fw/core/new')).toBe(file('l2', '@fw/core/new'));
@@ -205,7 +205,7 @@ describe('pooling (dynamic)', () => {
 
       expect(actions['@fw/core']).toEqual({ action: 'scope' });
       expect(actions['@fw/common']).toEqual({ action: 'scope' });
-      expect(page.islands()).toEqual({ mfe: 'uncovered' });
+      expect(page.islands()).toEqual({ mfe: 'conflict' });
       for (const specifier of specifiers)
         expect(resolves(merged, 'mfe', specifier)).toBe(file('mfe', specifier));
       expect(resolves(merged, 'a0', '@fw/core')).toBe(file('a0', '@fw/core'));

@@ -110,8 +110,8 @@ export type Federation = {
   errors: () => Promise<string[]>;
   /**
    * Every remote the stored record keeps off an elected build, read live from the last init's namespace,
-   * so verdicts a later `initRemoteEntry` writes are included: `<remote> incompatible` / `<remote>
-   * uncovered` per `poolCause`, `<remote> subpool <build>` per `servedBy`, which stores no cause. A
+   * so verdicts a later `initRemoteEntry` writes are included: `<remote> incompatible`, `<remote>
+   * uncovered` or `<remote> conflict` per `poolCause`, `<remote> subpool <build>` per `servedBy`, which stores no cause. A
    * subpool's own build names itself and is listed too (`<build> subpool <build>`): the record cannot
    * tell a build that missed round 1 from one that only keeps its subpool for others, and both run off
    * the elected build. The warn sentences are for humans; this never parses them.

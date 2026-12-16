@@ -787,7 +787,7 @@ are elected by pooling alone; the per-external resolver leaves them untouched (s
 | **extended global tags** | The global map's tags once extension has added the packages the winner does not ship (step 4 of [How pooling resolves](#how-pooling-resolves)); a remote they serve moves onto the global map when one build shipped the combination it would resolve. |
 | **subpool** | Remotes off the global map that run one remote's build through scopes. Named after that remote; its members' copies record it as `servedBy`. |
 | **self-served** | A remote that runs its own build for its whole family. Its scoped copies record why as `poolCause`. |
-| **island** | A self-served remote whose range rejects a tag of the elected build (`poolCause: incompatible`); the log says it "is islanded". One the elected build does not cover is `uncovered` and "serves its own family". |
+| **island** | A self-served remote whose range rejects a tag of the elected build (`poolCause: incompatible`); the log says it "is islanded". One the elected build does not cover is `uncovered`, and one a committed build would bind to a second file is `conflict`; for both the log says it "serves its own family". |
 | **gate** | The dynamic path's check: per pool, a remote loaded by `initRemoteEntry` either resolves through the committed global map or serves itself, judged per file: no specifier it reaches may resolve to two files. It holds no election (see [Scope and dynamic init](#scope-and-dynamic-init)). |
 | `poolCause`, `servedBy`, `poolWinner` | The results pooling stores on the record; see [What pooling stores](#what-pooling-stores). |
 
@@ -1101,7 +1101,7 @@ have to re-derive them. Every field is omitted when it does not apply.
 | `SharedExternal` | `poolWinner` | the round-1 winner of the pool's last election; a rename keeps it |
 | `SharedVersionMeta` | `pool` | the `pool` label this remote declared — pooling's input, never rewritten |
 | `SharedVersionMeta` | `servedBy` | the build of the subpool this copy runs in — the remote itself on its own build's copies |
-| `SharedVersionMeta` | `poolCause` | why pooling made this copy serve itself: `incompatible` (a range rejects a tag of the elected build) or `uncovered` (the elected build does not serve every specifier it imports) |
+| `SharedVersionMeta` | `poolCause` | why pooling made this copy serve itself: `incompatible` (a range rejects a tag of the elected build), `uncovered` (the elected build does not serve every specifier it imports, or no build shipped the combination the map serves it), or `conflict` (dynamic init only: a committed build whose file it would reach resolves a specifier to another version or file than it would) |
 
 Only pooling writes these, so an external in no pool any more has nothing left to explain: when a pool dissolves
 — the remote whose label formed it redeployed without it, say — pooling drops `poolName`, `poolWinner`,
@@ -1109,9 +1109,9 @@ Only pooling writes these, so an external in no pool any more has nothing left t
 re-elects them. A leftover
 `servedBy` would otherwise keep mapping that copy onto a build nothing chose any more.
 
-`poolCause` is the one thing the `scope` action cannot say on its own: a copy scoped for a range violation and
-one scoped because no build covers it look identical otherwise. The detail behind it — the gap, the closest
-build — is in the matching `warn` line only. Membership is kept apart from the labels on purpose: pooling
+`poolCause` is the one thing the `scope` action cannot say on its own: a copy scoped for a range violation, one
+scoped because no build covers it and one scoped for a conflicting build look identical otherwise. The detail
+behind it — the gap, the closest build — is in the matching `warn` line only. Membership is kept apart from the labels on purpose: pooling
 recomputes pools from the copies' `pool` labels every time it runs, so writing its own result back into its
 input would keep a pool alive after the remote that formed it had left.
 
@@ -1193,8 +1193,8 @@ it. In order:
    global map can combine tags from several builds (extended global tags), so a remote that
    does not agree must run a combination one committed build shipped. It also needs every file it would reach to
    agree with it, judged by file, not by tag: a committed build whose file it takes, directly or through another
-   committed build's file, must resolve each specifier the remote ships to the file the remote does. A committed
-   file binds its pool-mates where its build resolves them: off the map where that build runs one itself (a scope
+   committed build's file, must resolve each specifier the remote ships to the file the remote does; one
+   that does not moves the remote on with cause `conflict`. A committed file binds its pool-mates where its build resolves them: off the map where that build runs one itself (a scope
    row, an entrypoint it filled, or a build that published before its pool formed), else the map. A range
    rejecting a global tag moves it on with cause `incompatible`. A member the resolver scoped is judged the same
    way: a strict range that rejects the map's tag islands the family as `incompatible`, while one scoped for any
@@ -1202,7 +1202,8 @@ it. In order:
 2. **Otherwise it serves its own family**, with its `poolCause` recorded, and is warned in the dynamic lines of
    [What pooling logs](#what-pooling-logs). The gate never covers a copy in part: a remote with a copy that
    ships an entrypoint the map lacks, while the map serves another entrypoint of that package, serves itself
-   (`uncovered`, the coverage line names that entrypoint as its gap). A remote in a named scope whose map files
+   (`uncovered`, the coverage line names that entrypoint as its gap; `conflict` when a committed build it would
+   also take files from binds one of its specifiers elsewhere, which is checked first). A remote in a named scope whose map files
    belong to a remote no longer in the cache serves itself too (`uncovered`): its scope cannot map those files,
    and half its family on them and half on its own build would tear it. That case logs
    `'<build>' is not in the cache, so its files cannot be mapped.` Both file checks serve its whole family, never

@@ -350,7 +350,7 @@ classDiagram
         eagerChunks?: string[]
         pool?: string
         servedBy?: string
-        poolCause?: 'incompatible'|'uncovered'
+        poolCause?: 'incompatible'|'uncovered'|'conflict'
         preload?: true
         dev?: true
     }

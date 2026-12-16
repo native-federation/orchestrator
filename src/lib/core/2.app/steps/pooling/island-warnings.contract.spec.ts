@@ -583,7 +583,7 @@ describe('island warnings (contract)', () => {
         ])
       );
 
-      expect(p.islands()).toEqual({ 'team/mfe-c': 'uncovered' });
+      expect(p.islands()).toEqual({ 'team/mfe-c': 'conflict' });
       expect(warnings()).toEqual([
         "[__GLOBAL__] 'team/mfe-c' serves its own family: committed build 'team/mfe-b', whose files it would reach, resolves '@framework/forms' to another file than it would. All 2 of its entrypoints are scoped for it.",
       ]);
@@ -659,7 +659,7 @@ describe('island warnings (contract)', () => {
           team(whole('m', shared('@fw/core'), shared('@fw/http', ['@fw/http/testing'])))
         );
 
-        expect(p.islands()).toEqual({ m: 'uncovered' });
+        expect(p.islands()).toEqual({ m: 'conflict' });
         // The host runs testing on the map, so this is not the off-map case above; the line is the same.
         expect(warnings()).toEqual([
           "[team] 'm' serves its own family: committed build 'host', whose files it would reach, resolves '@fw/http/testing' to another file than it would. All 3 of its entrypoints are scoped for it.",
