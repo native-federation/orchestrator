@@ -24,7 +24,7 @@ specifier on its own looks fine. Version equality never makes mixing safe.
 
 ## Chunks: build-internal specifiers
 
-Bundlers split code shared by several entrypoints into chunks that entrypoints import by a bare specifier, e.g.
+Bundlers split code shared by several entrypoints into chunks that entrypoints import relatively or by a bare specifier, e.g.
 `@nf-internal/chunk-core`. Different builds emit the **same** chunk specifier for different files.
 
 ```json
@@ -38,7 +38,7 @@ page. In Angular this shows as `NG0203` (`inject()` / `toSignal()` outside an in
 
 - Map chunk specifiers only in the owning build's scope, never in `imports`.
 - Never borrow one entrypoint of a chunked package from another build.
-- A scoped entrypoint needs its build's chunks mapped in a scope covering its URL, or it fails with
+- A scoped entrypoint needs its build's bare-named chunks mapped in a scope covering its URL, or it fails with
   `Unable to resolve specifier '@nf-internal/chunk-…' imported from http://b/interop.js`.
 
 ## Partial scopes stitch silently
