@@ -78,9 +78,10 @@ export function createStoreRemoteEntry(
     addSharedChunksToStorage(remoteEntry);
   };
 
-  function addRemoteInfoToStorage({ name, url, exposes, integrity }: RemoteEntry): void {
+  function addRemoteInfoToStorage({ name, url, version, exposes, integrity }: RemoteEntry): void {
     ports.remoteInfoRepo.addOrUpdate(name, {
       scopeUrl: _path.getScope(url),
+      ...(version ? { version } : {}),
       exposes: Object.values(exposes ?? []).map(m => {
         // Only the static closure is certain to be needed; lazy rows are left to the module's own import().
         const chunks = Object.values(m.chunks ?? {})

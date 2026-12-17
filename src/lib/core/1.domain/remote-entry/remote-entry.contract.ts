@@ -16,6 +16,7 @@ type RemoteSharedInfo = DenseSharedInfo & { dense?: true };
 
 type RemoteEntry = Omit<FederationInfo, 'shared'> & {
   shared: RemoteSharedInfo[];
+  version?: string;
   url: RemoteEntryUrl;
   host?: boolean;
   override?: boolean;
