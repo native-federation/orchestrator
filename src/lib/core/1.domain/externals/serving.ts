@@ -93,8 +93,6 @@ export function shareServingCopies(external: SharedExternal, serving: ServingBui
   }
 }
 
-export type ServingObjector = { copy: SharedVersionMeta; tag: VersionName };
-
 // Every share row at another tag follows the serving build the way a version follows its winner. Mutates
 // `external` in place.
 export function followServingBuild(
@@ -290,6 +288,8 @@ export function scopeFallbacks(
   for (const [, external] of externals)
     external.versions = scopeRemotes(external.versions, remotes);
 }
+
+export type ServingObjector = { copy: SharedVersionMeta; tag: VersionName };
 
 // The first copy, in record order, that `rejectsServingTag` while its remote's coverage alone (`splitsPackage`)
 // would keep it on the map: a remote its coverage already sends to its own build never refuses.
