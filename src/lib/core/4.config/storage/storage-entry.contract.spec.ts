@@ -36,6 +36,15 @@ describe.each([
       expect(entry.get()).toEqual({ list: [1] });
     });
 
+    // toStrictEqual: toEqual would pass with the undefined field still present.
+    it('drops undefined fields, as a JSON round trip does', () => {
+      const entry = fresh();
+
+      entry.set({ list: [1], extra: undefined } as { list: number[] });
+
+      expect(entry.get()).toStrictEqual({ list: [1] });
+    });
+
     it('keeps the initial value when a value it returned changes before any set', () => {
       const entry = fresh();
 

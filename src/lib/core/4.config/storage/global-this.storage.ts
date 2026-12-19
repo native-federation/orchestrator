@@ -11,20 +11,21 @@ const globalThisStorageEntry: StorageEntryCreator =
       (globalThis as unknown as { [namespace]: unknown })[namespace] = {};
     }
 
-    const storage = (globalThis as unknown as { [namespace]: { [P in typeof key]: TValue } })[
-      namespace
-    ]!;
+    const storage = (globalThis as unknown as { [namespace]: Record<string, unknown> })[namespace]!;
 
     const entry: StorageEntry<TValue> = {
       get(): TValue {
-        return cloneEntry(key, key in storage ? storage[key] : initialValue)!;
+        if (!(key in storage)) return cloneEntry(key, initialValue);
+        const raw = storage[key];
+        // Another orchestrator build on the page may have left an object under the same key.
+        return typeof raw === 'string' ? JSON.parse(raw) : cloneEntry(key, raw as TValue);
       },
       set(value: TValue): StorageEntry<TValue> {
-        storage[key] = cloneEntry(key, value);
+        storage[key] = JSON.stringify(value);
         return entry;
       },
       clear(): StorageEntry<TValue> {
-        storage[key] = cloneEntry(key, initialValue);
+        storage[key] = JSON.stringify(initialValue);
         return this;
       },
     };
