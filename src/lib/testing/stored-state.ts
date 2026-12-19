@@ -1,8 +1,9 @@
 import type { Remotes, ScopedExternals, SharedExternals } from 'lib/core/1.domain';
 import { STORAGE_KEYS, type CacheState } from 'lib/core/2.app/config/storage.contract';
 
-// What a page committed, as one document: tests read storage only through here, so a change of the stored
-// layout changes this file and not every reader. A section nothing wrote is null, and no marks are `[]`.
+// What a page committed, as one document: tests that care about the stored state rather than its keys read it
+// through here, so a change of the stored layout changes this file and not every reader. A section nothing
+// wrote is null, and no marks are `[]`.
 export type StoredState = {
   version: string | undefined;
   undecidedScopes: string[];
