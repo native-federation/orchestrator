@@ -93,26 +93,20 @@ export function shareServingCopies(external: SharedExternal, serving: ServingBui
   }
 }
 
-export type ServingObjector = { copy: SharedVersionMeta; tag: VersionName };
-
 // Every share row at another tag follows the serving build the way a version follows its winner. Mutates
-// `external` in place; `objector` is the first strict copy that keeps its own build instead.
+// `external` in place.
 export function followServingBuild(
   external: SharedExternal,
   serving: ServingBuild,
   accepts: AcceptsTag
-): { external: SharedExternal; objector?: ServingObjector } {
-  let objector: ServingObjector | undefined;
-  const rebuilt = external.versions.flatMap(version => {
-    if (version.action !== 'share' || version.tag === serving.tag) return [version];
-    const rows = redirectRow(version, serving.tag, accepts);
-    // A share row redirects into a `scope` row only of copies that reject the tag strictly.
-    const scoped = rows.find(row => row.action === 'scope');
-    if (scoped && !objector) objector = { copy: scoped.remotes[0]!, tag: scoped.tag };
-    return rows;
-  });
+): SharedExternal {
+  const rebuilt = external.versions.flatMap(version =>
+    version.action !== 'share' || version.tag === serving.tag
+      ? [version]
+      : redirectRow(version, serving.tag, accepts)
+  );
   external.versions = mergeRows(rebuilt);
-  return { external, objector };
+  return external;
 }
 
 // A strict copy's range is its own tag, and a tag scope holds that tag only.
@@ -294,6 +288,8 @@ export function scopeFallbacks(
   for (const [, external] of externals)
     external.versions = scopeRemotes(external.versions, remotes);
 }
+
+export type ServingObjector = { copy: SharedVersionMeta; tag: VersionName };
 
 // The first copy, in record order, that `rejectsServingTag` while its remote's coverage alone (`splitsPackage`)
 // would keep it on the map: a remote its coverage already sends to its own build never refuses.
