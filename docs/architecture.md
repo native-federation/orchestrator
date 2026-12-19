@@ -280,6 +280,7 @@ classDiagram
 
     class RemoteInfo {
         scopeUrl: string
+        version?: string
         exposes: RemoteModule[]
         integrity?: Map<.string, string>
         chunkImports?: Map<.string, string>

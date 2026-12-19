@@ -18,7 +18,7 @@ import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
  * drops one fails here, and the fix is to update the list and say so in the release notes.
  *
  * The keys are read off what a real page commits, so the portfolio below must exercise every optional
- * field: a host with integrity and bare chunks, eager chunks on every owner (an exposed module, a shared and a scoped external), a
+ * field: a host with a version, integrity and bare chunks, eager chunks on every owner (an exposed module, a shared and a scoped external), a
  * subpool (`servedBy`), an island (`poolCause`) and a stored election (`poolName`, `poolWinner`).
  */
 describe('stored shape', () => {
@@ -71,6 +71,7 @@ describe('stored shape', () => {
         'host',
         {
           exposes: [{ key: './App', outFileName: 'app.js', eagerChunks: ['chunk-app.js'] }],
+          version: '1.0.0',
           integrity: { 'fw_core.js': 'sha384-pinned' },
           chunkImports: {
             '@pin-chunk/app': 'chunk-app.js',
@@ -137,7 +138,7 @@ describe('stored shape', () => {
         'servedBy',
         'strictVersion',
       ],
-      remoteInfo: ['chunkImports', 'exposes', 'integrity', 'scopeUrl'],
+      remoteInfo: ['chunkImports', 'exposes', 'integrity', 'scopeUrl', 'version'],
       remoteModule: ['eagerChunks', 'file', 'moduleName'],
       scopedVersion: ['eagerChunks', 'entries', 'tag'],
       cacheState: ['undecidedScopes', 'version'],

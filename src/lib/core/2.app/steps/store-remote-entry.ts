@@ -69,12 +69,14 @@ export function createStoreRemoteEntry(
   function addRemoteInfoToStorage({
     name,
     url,
+    version,
     exposes,
     integrity,
     chunkImports,
   }: RemoteEntry): void {
     ports.remoteInfoRepo.addOrUpdate(name, {
       scopeUrl: _path.getScope(url),
+      ...(version ? { version } : {}),
       exposes: exposes.map(({ key, outFileName, eagerChunks }) => ({
         moduleName: key,
         file: outFileName,
