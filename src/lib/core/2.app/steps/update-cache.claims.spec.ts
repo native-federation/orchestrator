@@ -101,6 +101,18 @@ describe('update-cache: decisions read per package', () => {
       hosts: ['h'],
       refuses: true,
     },
+    // b's one record merges h's p and p/x into one package that h ships at two tags, so h serves none of it, and
+    // p/z, which b lacks, scopes h's row in p: b serves 2.0.0. A cold init of all three refuses r1 too: b's 2.0.0
+    // serves, which r1's strict range rejects.
+    'a host row scoped by a merge': {
+      init: [
+        entry('h', flat('p', '2.0.0', '^2.0.0', { with: ['p/z'] }), flat('p/x', '1.0.0', '^1.0.0')),
+        entry('b', flat('p', '2.0.0', '^2.0.0', { with: ['p/x'] })),
+      ],
+      load: entry('r1', flat('p', '1.1.0', '~1.1.0', { strict: true, with: ['p/y'] })),
+      hosts: ['h'],
+      refuses: true,
+    },
     'latestSharedExternal, with the claimed tag the newest': {
       init: [entry('a', flat('p', '2.0.0', '^2.0.0'), flat('p/x', '2.0.0', '^2.0.0'))],
       load: entry(
@@ -145,6 +157,18 @@ describe('update-cache: decisions read per package', () => {
         );
       }
     });
+
+  it('refuses r1 in a cold init too, where the merge scoped the host row', async () => {
+    const c = branches['a host row scoped by a merge']!;
+    const p = fresh(true, c);
+    await expect(p.runInit([...c.init, c.load])).rejects.toThrow(
+      'Could not determine shared externals'
+    );
+    expect(p.config.log.error).toHaveBeenCalledWith(
+      3,
+      expect.stringContaining('[r1][p@1.1.0] Is not compatible')
+    );
+  });
 
   // Only the loading copy is labelled, but its label pulls h's p/x external (p's entrypoint) into a pool of two
   // once stored, so the package is pooled and the rejection stands although the load would split it, as in "a
