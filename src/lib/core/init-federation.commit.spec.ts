@@ -82,23 +82,22 @@ describe('initFederation (storage commits)', () => {
     expect(storedCache('corrupt')).toBeDefined();
   });
 
-  // 4.x stored shared chunks under their own key; v5 keeps them on their owners and leaves that key alone, an
-  // orphan the page neither purges nor touches (docs/config.md, storage keys).
-  it('should never read, write or remove a pre-seeded `shared-chunks` value', async () => {
+  // 4.x stored shared chunks under their own key; v5 keeps them on their owners. A page that finds no usable
+  // cache empties that key once, so an old cache can't keep the quota full next to `cache`; a warm page leaves it.
+  it('should empty a pre-seeded `shared-chunks` value once, on the page that finds no cache', async () => {
     const orphan = JSON.stringify({ 'team/mfe1': { 'browser-shared': ['chunk-A.js'] } });
     sessionStorage.setItem('orphan.shared-chunks', orphan);
     setItem.mockClear();
-    const getItem = vi.spyOn(Storage.prototype, 'getItem');
-    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
 
     await init('orphan');
 
-    const touched = [...getItem.mock.calls, ...setItem.mock.calls, ...removeItem.mock.calls].map(
-      ([key]) => key
-    );
-    expect(touched).toContain('orphan.cache');
-    expect(touched).not.toContain('orphan.shared-chunks');
-    expect(sessionStorage.getItem('orphan.shared-chunks')).toBe(orphan);
+    expect(sessionStorage.getItem('orphan.shared-chunks')).toBe('null');
+    expect(setItem.mock.calls.filter(([key]) => key === 'orphan.shared-chunks')).toHaveLength(1);
+
+    setItem.mockClear();
+    await init('orphan');
+
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it('should not write to storage on a warm init', async () => {

@@ -249,17 +249,52 @@ describe('createCacheStore: orchestrator version stamp', () => {
     expect(stored('cache')).toEqual(cacheDocument());
   });
 
-  it('never reads, migrates or removes the keys of orchestrator 4', () => {
-    (globalThis as unknown as Record<string, unknown>)[NAMESPACE] = {};
+  // Left at full size next to `cache`, an old cache could keep the quota full and every page cold.
+  const seedOldKeys = () => {
     const { remotes, shared } = unstampedCache();
     seed('remotes', remotes);
     seed('shared-externals', shared);
+    seed('scoped-externals', {});
     seed('cache-state', { version: ORCHESTRATOR_VERSION, undecidedScopes: [] });
-    const before = { ...raw() };
+    raw()['shared-chunks'] = '{';
+  };
+  const OLD_KEYS = [
+    'remotes',
+    'shared-externals',
+    'scoped-externals',
+    'cache-state',
+    'shared-chunks',
+  ];
+
+  it.each([
+    ['no cache', () => {}],
+    ['a stale cache', () => seedCache()],
+  ])('empties the keys of orchestrator 4 on a page that finds %s', (_, seedTheCache) => {
+    (globalThis as unknown as Record<string, unknown>)[NAMESPACE] = {};
+    seedTheCache();
+    seedOldKeys();
 
     coldInit(create());
 
+    expect(OLD_KEYS.map(key => raw()[key])).toEqual(OLD_KEYS.map(() => 'null'));
+  });
+
+  it('leaves the keys of orchestrator 4 alone on a page with a usable cache', () => {
+    seedCache({ version: ORCHESTRATOR_VERSION });
+    seedOldKeys();
+    const before = { ...raw() };
+
+    createCacheStore(create());
+
     expect(raw()).toEqual(before);
+  });
+
+  it('creates no old keys that were not there', () => {
+    (globalThis as unknown as Record<string, unknown>)[NAMESPACE] = {};
+
+    coldInit(create());
+
+    expect(raw()).toEqual({});
   });
 
   it('drops once: the next page opens the empty cache without writing', () => {

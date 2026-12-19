@@ -54,6 +54,30 @@ export const parseCache = (value: unknown): CacheDocument | undefined => {
   return value as CacheDocument;
 };
 
+// The keys orchestrator 4 and the earlier 5.0.0 prereleases wrote. Only emptied, so a cache left at full size next to
+// `cache` cannot keep the quota full; nothing reads them.
+const OLD_KEYS = [
+  'remotes',
+  'shared-externals',
+  'scoped-externals',
+  'cache-state',
+  'shared-chunks',
+];
+
+const holdsSomething = (old: { get: () => unknown }): boolean => {
+  try {
+    const value = old.get();
+    return value !== null && value !== undefined;
+  } catch {
+    return true;
+  }
+};
+
+const freeOldKeys = (config: StorageConfig): void =>
+  OLD_KEYS.map(key => config.storage<unknown>(key, null))
+    .filter(holdsSomething)
+    .forEach(old => old.set(null));
+
 export const createCacheStore = (config: StorageConfig) => {
   const entry = config.storage<unknown>(CACHE_KEY, null);
 
@@ -75,6 +99,7 @@ export const createCacheStore = (config: StorageConfig) => {
   const load = (doc: CacheDocument): void => sections.forEach(section => section.load(doc));
 
   const opened = config.clearStorage ? undefined : readCache();
+  if (!opened) freeOldKeys(config);
   if (opened === undefined) entry.set(emptyCache());
   load(opened ?? emptyCache());
 
