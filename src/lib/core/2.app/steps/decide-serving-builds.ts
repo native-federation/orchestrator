@@ -63,25 +63,12 @@ export function createDecideServingBuilds(
 
     externals.forEach(([name, external], i) => {
       const decided = withServingBuild(
-        toFollow ? follow(pkg, name, external, toFollow, accepts) : external,
+        toFollow ? followServingBuild(external, toFollow, accepts) : external,
         serving?.remote
       );
       if (!sameShape(before[i]!, decided))
         ports.sharedExternalsRepo.addOrUpdate(name, decided, shareScope);
     });
-  }
-
-  function follow(
-    pkg: ExternalName,
-    name: ExternalName,
-    external: SharedExternal,
-    serving: ServingBuild,
-    accepts: AcceptsTag
-  ): SharedExternal {
-    const { external: followed, objector } = followServingBuild(external, serving, accepts);
-    if (objector && config.strict.strictExternalCompatibility)
-      rejectIncompatible(config, objector.copy, `${name}@${objector.tag}`, `${pkg}@${serving.tag}`);
-    return followed;
   }
 
   // The serving copy publishes first, so a remote it covers stays; one it does not runs the package from its own

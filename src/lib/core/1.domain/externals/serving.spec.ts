@@ -769,18 +769,16 @@ describe('followServingBuild', () => {
   const toServing: ServingBuild = { remote: 'serving', tag: '2.0.0' };
   const strict = { strictVersion: true };
 
-  it('scopes a share row whose copies all reject the serving tag strictly, and reports one', () => {
-    const objector = copy('a', ['fw'], strict);
+  it('scopes a share row whose copies all reject the serving tag strictly', () => {
     const record = external(
       version('share', [copy('serving', ['fw'], { requiredVersion: '^2.0.0' })], '2.0.0'),
-      version('share', [objector], '1.0.0')
+      version('share', [copy('a', ['fw'], strict)], '1.0.0')
     );
 
     const result = followServingBuild(record, toServing, accepts);
 
-    expect(shape(result.external)).toEqual(['2.0.0:share:[serving]', '1.0.0:scope:[a]']);
-    expect(result.objector).toEqual({ copy: objector, tag: '1.0.0' });
-    expect(result.external).toBe(record);
+    expect(shape(result)).toEqual(['2.0.0:share:[serving]', '1.0.0:scope:[a]']);
+    expect(result).toBe(record);
   });
 
   it('skips a share row whose copies accept the serving tag or are not strict', () => {
@@ -798,11 +796,7 @@ describe('followServingBuild', () => {
 
     const result = followServingBuild(record, toServing, accepts);
 
-    expect(shape(result.external)).toEqual([
-      '2.0.0:share:[serving]',
-      '1.0.0:skip:[lenient,accepting]',
-    ]);
-    expect(result.objector).toBeUndefined();
+    expect(shape(result)).toEqual(['2.0.0:share:[serving]', '1.0.0:skip:[lenient,accepting]']);
   });
 
   it('splits a mixed share row and merges the split into an existing row of its tag', () => {
@@ -814,15 +808,14 @@ describe('followServingBuild', () => {
 
     const result = followServingBuild(record, toServing, accepts);
 
-    expect(shape(result.external)).toEqual([
+    expect(shape(result)).toEqual([
       '2.0.0:share:[serving]',
       '1.0.0:skip:[lenient]',
       '1.0.0:scope:[a,b]',
     ]);
-    expect(result.objector?.copy.name).toBe('a');
   });
 
-  it('reports the first objector in record order', () => {
+  it('scopes strict share rows on either side of the serving tag', () => {
     const record = external(
       version('share', [copy('first', ['fw'], { ...strict, requiredVersion: '^3.0.0' })], '3.0.0'),
       version('share', [copy('serving', ['fw'], { requiredVersion: '^2.0.0' })], '2.0.0'),
@@ -831,15 +824,11 @@ describe('followServingBuild', () => {
 
     const result = followServingBuild(record, toServing, accepts);
 
-    expect(shape(result.external)).toEqual([
+    expect(shape(result)).toEqual([
       '3.0.0:scope:[first]',
       '2.0.0:share:[serving]',
       '1.0.0:scope:[second]',
     ]);
-    expect(result.objector).toEqual({
-      copy: expect.objectContaining({ name: 'first' }),
-      tag: '3.0.0',
-    });
   });
 
   it('leaves share rows at the serving tag, and skip and scope rows, untouched', () => {
@@ -853,8 +842,7 @@ describe('followServingBuild', () => {
 
     const result = followServingBuild(record, toServing, accepts);
 
-    expect(result.external.versions).toEqual(rows);
-    expect(result.objector).toBeUndefined();
+    expect(result.versions).toEqual(rows);
   });
 });
 
