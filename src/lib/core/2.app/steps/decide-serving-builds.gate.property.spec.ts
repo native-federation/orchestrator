@@ -102,6 +102,8 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
         stored: structuredClone((globalThis as unknown as Record<string, unknown>)[storage]),
       };
     } catch (error) {
+      // A failed oracle in the portfolio would otherwise become the same error in both rigs and pass unseen.
+      if ((error as Error).name === 'AssertionError') throw error;
       return { error: (error as Error).message };
     }
   };
@@ -123,15 +125,15 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
     reelect: () => page(() => (next(), p.reelect())),
     // A startup that finds the cache stamped by another version, or not at all, drops it; the init refetches
     // every remote.
-    upgrade: (entries: RemoteEntry[], stamp: string | null) =>
-      page(() => {
-        // Over a page that commits nothing, so the restamp is what the next one opens.
-        next();
-        restamp(onGlobalThis(storage), stamp);
-        p.reload();
-        expect(p.stored()).toEqual({});
-        return p.runInit(entries);
-      }),
+    // Checked outside `page`, which would turn a failed expect into the same error in both rigs.
+    upgrade: (entries: RemoteEntry[], stamp: string | null) => {
+      // Over a page that commits nothing, so the restamp is what the next one opens.
+      next();
+      restamp(onGlobalThis(storage), stamp);
+      p.reload();
+      expect(p.stored()).toEqual({});
+      return page(() => p.runInit(entries));
+    },
   };
 }
 
