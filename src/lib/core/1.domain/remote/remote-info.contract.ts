@@ -8,6 +8,7 @@ export type RemoteIntegrity = Record<string, string>;
 
 export type RemoteInfo = {
   scopeUrl: RemoteScope;
+  version?: string;
   exposes: RemoteModule[];
   integrity?: RemoteIntegrity;
   chunkImports?: Record<string, string>;

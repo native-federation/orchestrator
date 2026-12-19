@@ -91,6 +91,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
 
 - **$version**: The format of the file; core 5 writes `"v5"`. An entry with `"v4"` or no `$version` is converted to this shape when it is fetched, by `convertLegacyRemoteEntryFn` (see [Remotes built with Native Federation 4](./config.md#remotes-built-with-native-federation-4)); nothing after the fetch reads the older shape.
 - **name**: The name of the remote
+- **version**: Optional. The app's own version, as the build wrote it. It is stored with the remote for tools to read; the orchestrator itself does not use it.
 - **exposes**: Available components for consumption
 - **shared**: Dependencies that can be shared with other micro frontends, also referred to as "externals".
 - **eagerChunks** (on an exposed module or a shared package) and **chunkImports**: Optional. The internal chunks to preload with those files, and the chunks the remote imports by a bare name (see [Chunks](#chunks)).
@@ -158,6 +159,7 @@ classDiagram
     class FederationInfo {
         $version?: string
         name: string
+        version?: string
         exposes: ExposesInfo[]
         shared: DenseSharedInfo[]
         integrity?: Map<.string, string>
@@ -280,6 +282,7 @@ classDiagram
 
     class RemoteInfo {
         scopeUrl: string
+        version?: string
         exposes: RemoteModule[]
         integrity?: Map<.string, string>
         chunkImports?: Map<.string, string>

@@ -12,6 +12,8 @@ type RawRemoteEntry = WireFederationInfo;
 type FederationInfo = Omit<WireFederationInfo, '$version'> & { $version: 'v5' };
 
 type RemoteEntry = FederationInfo & {
+  // The app's version core 4.14 writes (core #369); core's v5 FederationInfo does not declare it yet.
+  version?: string;
   url: RemoteEntryUrl;
   host?: boolean;
   override?: boolean;
