@@ -117,7 +117,7 @@ describe('stored shape', () => {
       remoteInfo: keysOf(remotes),
       remoteModule: keysOf(remotes.flatMap(r => r.exposes)),
       scopedVersion: keysOf(scoped),
-      cacheState: keysOf([storage['cache-state'] as object]),
+      cacheState: keysOf([JSON.parse(storage['cache-state'] as string)]),
     }).toEqual({
       storage: ['cache-state', 'remotes', 'scoped-externals', 'shared-externals'],
       sharedExternal: ['dirty', 'poolName', 'poolWinner', 'servingBuild', 'versions'],

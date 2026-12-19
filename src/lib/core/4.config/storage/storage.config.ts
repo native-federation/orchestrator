@@ -6,7 +6,6 @@ import {
   type StorageOptions,
 } from 'lib/core/2.app/config/storage.contract';
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
-import { cloneEntry } from 'lib/utils/clone-entry';
 import { globalThisStorageEntry } from './global-this.storage';
 import { publishStorageInfo } from './publish-storage-info';
 import { ORCHESTRATOR_VERSION } from 'lib/core/4.config/orchestrator-version';
@@ -27,7 +26,8 @@ const isOutdatedCache = (storage: StorageEntryHandler): boolean => {
 // would otherwise re-stamp the version, and a rollback would re-read the half-written records.
 const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntryHandler => {
   let failed = false;
-  const memory = new Map<string, unknown>();
+  // JSON text, as the built-in storages keep it, so a value reads back the same whether or not its write failed.
+  const memory = new Map<string, string | undefined>();
 
   const write = (key: string, value: unknown, persist: () => void): void => {
     if (!failed) {
@@ -49,13 +49,17 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
         );
       }
     }
-    memory.set(key, cloneEntry(key, value));
+    memory.set(key, JSON.stringify(value));
   };
 
   return <TValue>(key: string, initialValue: TValue) => {
     const inner = storage(key, initialValue);
     const entry: StorageEntry<TValue> = {
-      get: () => (memory.has(key) ? cloneEntry(key, memory.get(key) as TValue) : inner.get()),
+      get: () => {
+        if (!memory.has(key)) return inner.get();
+        const raw = memory.get(key);
+        return raw === undefined ? (raw as TValue) : JSON.parse(raw);
+      },
       set: value => {
         write(key, value, () => void inner.set(value));
         return entry;

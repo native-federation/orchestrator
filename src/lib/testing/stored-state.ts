@@ -18,7 +18,7 @@ type RawStorage = {
   remove: (key: string) => void;
 };
 
-// Web storage holds JSON text; `globalThis` holds values, which are copied so a later page cannot change them.
+// Every built-in storage holds JSON text; an object is what an older orchestrator build leaves on `globalThis`.
 const parsed = (raw: unknown): unknown =>
   (typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw)) ?? null;
 
@@ -48,7 +48,7 @@ export const onGlobalThis = (namespace: string): RawStorage => {
     get: key => namespaceObject()?.[key],
     set: (key, value) => {
       (globalThis as unknown as Record<string, Record<string, unknown>>)[namespace] ??= {};
-      namespaceObject()![key] = value;
+      namespaceObject()![key] = JSON.stringify(value);
     },
     remove: key => void delete namespaceObject()?.[key],
   };

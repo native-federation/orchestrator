@@ -417,10 +417,12 @@ There are two ways to read the state:
 
 | type             | Location of `<key>`                                      |
 | ---------------- | -------------------------------------------------------- |
-| `globalThis`     | `globalThis[namespace][key]`                             |
+| `globalThis`     | `globalThis[namespace][key]` (JSON)                      |
 | `localStorage`   | `localStorage.getItem(\`${namespace}.${key}\`)` (JSON)   |
 | `sessionStorage` | `sessionStorage.getItem(\`${namespace}.${key}\`)` (JSON) |
 | `custom`         | Not directly readable; use `get(key)`                    |
+
+`get(key)` returns the parsed value.
 
 `cache-state` holds `{ version, undecidedScopes }`: the orchestrator version that wrote the cache, and the share scopes a runtime load wrote since their serving builds were last decided (see [One build per package](./version-resolver.md#one-build-per-package)). Each namespace carries its own `version`, because separate orchestrator bundles on one page can publish side by side. A `shared-chunks` key that an earlier orchestrator left in the storage is an ignored orphan: it is never read, written or removed. Publishing never fails `initFederation`: if the global can't be written, the descriptor is simply missing.
 
