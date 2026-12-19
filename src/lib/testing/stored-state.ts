@@ -18,7 +18,8 @@ type RawStorage = {
   remove: (key: string) => void;
 };
 
-// Every built-in storage holds JSON text; an object is what an older orchestrator build leaves on `globalThis`.
+// Every built-in storage holds JSON text; the specs' mock storages hold objects, which are copied so a later
+// page cannot change them.
 const parsed = (raw: unknown): unknown =>
   (typeof raw === 'string' ? JSON.parse(raw) : structuredClone(raw)) ?? null;
 
