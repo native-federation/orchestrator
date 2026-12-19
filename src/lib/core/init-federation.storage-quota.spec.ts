@@ -10,6 +10,7 @@ import {
   mockRemoteEntry_MFE3,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockExposedModuleA } from 'lib/testing/domain/remote-entry/exposes-info.mock';
+import { onWebStorage, readStored } from 'lib/testing/stored-state';
 
 // Before the write guard, a write the storage rejected left `remotes` stored without the externals: initFederation
 // rejected after installing its map, and every later warm page of the origin got `{"imports":{}}`.
@@ -42,7 +43,7 @@ describe.each([
         loadModuleFn: async () => ({}),
       });
 
-    const raw = (key: string) => JSON.parse(webStorage().getItem(`${NS}.${key}`) ?? 'null');
+    const stored = () => readStored(onWebStorage(webStorage(), NS));
 
     const coldMap = async () => {
       await init('reference');
@@ -92,8 +93,8 @@ describe.each([
         [5, expect.stringContaining("'shared-externals'"), expect.any(DOMException)],
       ]);
       // The half-written state: the remotes went in before the throw, and the stamp is gone.
-      expect(Object.keys(raw('remotes'))).toEqual(['team/mfe1', 'team/mfe2']);
-      expect(raw('cache-state')?.version).toBeUndefined();
+      expect(Object.keys(stored().remotes!)).toEqual(['team/mfe1', 'team/mfe2']);
+      expect(stored().version).toBeUndefined();
 
       full.clear();
       fetches = 0;
@@ -109,7 +110,7 @@ describe.each([
 
       await init();
       expect(maps.pop()).toEqual(expected);
-      expect(raw('remotes')).toBeNull();
+      expect(stored().remotes).toBeNull();
 
       full.clear();
       fetches = 0;

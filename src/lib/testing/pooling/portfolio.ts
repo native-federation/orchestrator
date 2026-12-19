@@ -26,6 +26,7 @@ import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
 import { createInitRemoteEntryFlow } from 'lib/core/2.app/flows/init-remote-entry.flow';
 import { hasPoolResults } from 'lib/core/1.domain/pooling/pool-state';
 import { auditDecideWrites } from 'lib/testing/decide-write-audit';
+import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 import { emittedUrls, tearsByPool, withLabelledPools } from './no-tear';
 import { type CopySpec, storedRecord, version } from './portfolio-fixtures';
 import { isChunkRecord } from './generate-portfolio';
@@ -293,8 +294,7 @@ export const portfolio = (
   // back leaves the two apart, and the next page runs another record than this one did.
   const assertStoredAsHeld = () => {
     const repo = adapters.sharedExternalsRepo;
-    const namespace = (globalThis as unknown as Record<string, Record<string, unknown>>)[storage];
-    expect(namespace?.['shared-externals']).toEqual(
+    expect(readStored(onGlobalThis(storage)).shared).toEqual(
       Object.fromEntries(repo.getScopes().map(s => [s, repo.getFromScope(s)]))
     );
   };

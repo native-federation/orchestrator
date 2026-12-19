@@ -353,6 +353,28 @@ describe('initFederation (preloading)', () => {
     });
   });
 
+  // A warm page preloads from the stored record: the shared one (`singleton: true`), or the scoped one.
+  it.each([true, false])(
+    'preloads on a warm page what the cold one did (singleton: %s)',
+    async singleton => {
+      entries = [
+        entry('r0', {
+          lib: { version: '1.0.0', singleton, preload: true, eagerChunks: ['chunk-L.js'] },
+        }),
+      ];
+      await init(entries, { storageNamespace: 'warm' });
+      await vi.waitFor(() => expect(preloads()).toHaveLength(1));
+      const cold = preloads();
+      calls = [];
+      vi.mocked(globalThis.fetch).mockClear();
+
+      await init(entries, { storageNamespace: 'warm' });
+
+      await vi.waitFor(() => expect(preloads()).toEqual(cold));
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+    }
+  );
+
   describe('eager externals at initRemoteEntry', () => {
     // A map the browser refused resolves nothing, so nothing it would have served may be fetched. The
     // rejection goes to the logger and stays unhandled, as it was before preloading, for trackers that
