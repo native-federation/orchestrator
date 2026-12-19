@@ -7,15 +7,11 @@ import { Optional } from 'lib/utils/optional';
 import { RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
-import {
-  mockScopeUrl_HOST,
-  mockScopeUrl_MFE1,
-  mockScopeUrl_MFE2,
-} from 'lib/testing/domain/scope-url.mock';
+import { mockScopeUrl_HOST, mockScopeUrl_MFE1, mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
 import {
   mockRemoteEntry_HOST,
   mockRemoteEntry_MFE1,
-  mockRemoteEntry_MFE2,
+  mockRemoteEntry_MFE2
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 
 describe('createGetRemoteEntries', () => {
@@ -110,10 +106,10 @@ describe('createGetRemoteEntries', () => {
         if (url.startsWith(`${mockScopeUrl_HOST()}remoteEntry.json`)) {
           return Promise.resolve(mockRemoteEntry_HOST());
         }
-        if (url === `${mockScopeUrl_MFE1()}remoteEntry.json`) {
+        if (url.startsWith(`${mockScopeUrl_MFE1()}remoteEntry.json`)) {
           return Promise.resolve(mockRemoteEntry_MFE1());
         }
-        if (url === `${mockScopeUrl_MFE2()}remoteEntry.json`) {
+        if (url.startsWith(`${mockScopeUrl_MFE2()}remoteEntry.json`)) {
           return Promise.resolve(mockRemoteEntry_MFE2());
         }
         return Promise.reject(new NFError(`Fetch of '${url}' returned 404 Not Found`));
@@ -171,6 +167,23 @@ describe('createGetRemoteEntries', () => {
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
         `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=profile-tag`
+      );
+    });
+
+    it('should fall back to the host cacheTag for the other remotes without a profile cacheTag', async () => {
+      config.hostRemoteEntry = {
+        name: 'team/host',
+        url: `${mockScopeUrl_HOST()}remoteEntry.json`,
+        cacheTag: 'host-tag',
+      };
+
+      await getRemoteEntries(mockManifest());
+
+      expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+        `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=host-tag`
+      );
+      expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+        `${mockScopeUrl_MFE2()}remoteEntry.json?cacheTag=host-tag`
       );
     });
 

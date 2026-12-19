@@ -42,6 +42,30 @@ describe('createGetRemoteEntry', () => {
       expect(result.get()).toEqual(mockRemoteEntry_MFE1());
     });
 
+    it('should append the profile cacheTag', async () => {
+      config.profile.cacheTag = 'profile-tag';
+
+      await getRemoteEntry(`${mockScopeUrl_MFE1()}remoteEntry.json`, 'team/mfe1');
+
+      expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+        `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=profile-tag`
+      );
+    });
+
+    it('should fall back to the host cacheTag without a profile cacheTag', async () => {
+      config.hostRemoteEntry = {
+        name: 'team/host',
+        url: 'http://host/remoteEntry.json',
+        cacheTag: 'host-tag',
+      };
+
+      await getRemoteEntry(`${mockScopeUrl_MFE1()}remoteEntry.json?v=1`, 'team/mfe1');
+
+      expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+        `${mockScopeUrl_MFE1()}remoteEntry.json?v=1&cacheTag=host-tag`
+      );
+    });
+
     it('should throw error if remoteEntryProvider fails', async () => {
       const fetchError = new Error('Fetch error');
       adapters.remoteEntryProvider.provide = vi.fn().mockRejectedValue(fetchError);
