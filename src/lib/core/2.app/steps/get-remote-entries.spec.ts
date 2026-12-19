@@ -392,9 +392,7 @@ describe('createGetRemoteEntries', () => {
       await getRemoteEntries({});
 
       expectEvicted(['team/mfe1']);
-      expect(adapters.remoteInfoRepo.commit).not.toHaveBeenCalled();
-      expect(adapters.scopedExternalsRepo.commit).not.toHaveBeenCalled();
-      expect(adapters.sharedExternalsRepo.commit).not.toHaveBeenCalled();
+      expect(adapters.cache.commit).not.toHaveBeenCalled();
     });
   });
 

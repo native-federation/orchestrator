@@ -10,10 +10,11 @@ import {
   mockRemoteEntry_MFE3,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockExposedModuleA } from 'lib/testing/domain/remote-entry/exposes-info.mock';
-import { onWebStorage, readStored } from 'lib/testing/stored-state';
+import { onWebStorage, readStored, restamp } from 'lib/testing/stored-state';
 
 // Before the write guard, a write the storage rejected left `remotes` stored without the externals: initFederation
-// rejected after installing its map, and every later warm page of the origin got `{"imports":{}}`.
+// rejected after installing its map, and every later warm page of the origin got `{"imports":{}}`. A full storage
+// still takes the smallest value, `null`.
 describe.each([
   ['localStorage', localStorageEntry, () => localStorage],
   ['sessionStorage', sessionStorageEntry, () => sessionStorage],
@@ -72,7 +73,7 @@ describe.each([
         key: string,
         value: string
       ) {
-        if (full.has(key))
+        if (full.has(key) && value !== 'null')
           throw new DOMException('The quota has been exceeded.', 'QuotaExceededError');
         return setItem.call(this, key, value);
       });
@@ -82,19 +83,17 @@ describe.each([
       vi.restoreAllMocks();
     });
 
-    it('resolves with the full map when the externals write fails, and the next page starts cold', async () => {
+    it('resolves with the full map when the cache write fails, and the next page starts cold', async () => {
       const expected = await coldMap();
-      full.add(`${NS}.shared-externals`);
+      full.add(`${NS}.cache`);
 
       await expect(init()).resolves.toBeDefined();
 
       expect(maps.pop()).toEqual(expected);
       expect(storageWarnings()).toEqual([
-        [5, expect.stringContaining("'shared-externals'"), expect.any(DOMException)],
+        [5, expect.stringContaining("'cache'"), expect.any(DOMException)],
       ]);
-      // The half-written state: the remotes went in before the throw, and the stamp is gone.
-      expect(Object.keys(stored().remotes!)).toEqual(['team/mfe1', 'team/mfe2']);
-      expect(stored().version).toBeUndefined();
+      expect(stored().remotes).toBeNull();
 
       full.clear();
       fetches = 0;
@@ -104,9 +103,11 @@ describe.each([
       expect(maps.pop()).toEqual(expected);
     });
 
-    it('starts the next page cold when the first write of the commit fails', async () => {
+    it('frees a stale cache it cannot replace, and the next page starts cold', async () => {
       const expected = await coldMap();
-      full.add(`${NS}.remotes`);
+      await init();
+      restamp(onWebStorage(webStorage(), NS), '0.0.1');
+      full.add(`${NS}.cache`);
 
       await init();
       expect(maps.pop()).toEqual(expected);
@@ -122,7 +123,7 @@ describe.each([
 
     it('keeps every page cold and correct while the storage stays full', async () => {
       const expected = await coldMap();
-      full.add(`${NS}.shared-externals`);
+      full.add(`${NS}.cache`);
       await init();
 
       logger.warn.mockClear();
@@ -137,7 +138,7 @@ describe.each([
     it('resolves a runtime load whose commit fails, and the next page starts cold', async () => {
       const expected = await coldMap();
       const page = await init(NS, { strict: true });
-      full.add(`${NS}.remotes`);
+      full.add(`${NS}.cache`);
 
       await expect(page.initRemoteEntry(mfe3.url, 'team/mfe3')).resolves.toBeDefined();
 
@@ -155,7 +156,7 @@ describe.each([
 
     it("keeps this page's commit when a later runtime load rolls back", async () => {
       const page = await init();
-      full.add(`${NS}.shared-externals`);
+      full.add(`${NS}.cache`);
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       await page.initRemoteEntry(mfe3.url, 'team/mfe3');
       const externals = page.adapters.sharedExternalsRepo.getFromScope();

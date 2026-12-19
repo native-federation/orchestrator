@@ -28,18 +28,6 @@ describe('globalThisStorageEntry', () => {
     });
   });
 
-  // Orchestrator 4 and earlier 5.0 prereleases keep objects under the same keys.
-  it('returns an object another orchestrator build left under the key as it is', () => {
-    const left = { 'team/mfe1': { ...mockRemoteInfo_MFE1(), extra: undefined } };
-    (globalThis as any)['namespace'] = { remotes: left };
-
-    const result = storageEntryHandler<typeof left>('remotes', {} as typeof left).get();
-
-    expect(result).toStrictEqual(left);
-    expect(result).not.toBe(left);
-    expect(result!['team/mfe1']).not.toBe(left['team/mfe1']);
-  });
-
   describe('get', () => {
     let entry: StorageEntry<{ 'team/mfe1': RemoteInfo }>;
 
@@ -79,7 +67,9 @@ describe('globalThisStorageEntry', () => {
   describe('clear', () => {
     it('clears the entry back to the initialValue', () => {
       (globalThis as any)['namespace'] = {};
-      (globalThis as any)['namespace']['remotes'] = { 'team/mfe1': mockRemoteInfo_MFE1() };
+      (globalThis as any)['namespace']['remotes'] = JSON.stringify({
+        'team/mfe1': mockRemoteInfo_MFE1(),
+      });
 
       const entry = storageEntryHandler<Record<string, RemoteInfo>>('remotes', {});
 

@@ -14,9 +14,6 @@ import {
 } from 'lib/testing/pooling/generate-portfolio';
 import { TIMEOUT, run } from 'lib/testing/pooling/property-harness';
 import { portfolio } from 'lib/testing/pooling/portfolio';
-import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
-import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
-import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { onGlobalThis, restamp } from 'lib/testing/stored-state';
 
 /**
@@ -105,6 +102,8 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
         stored: structuredClone((globalThis as unknown as Record<string, unknown>)[storage]),
       };
     } catch (error) {
+      // A failed oracle in the portfolio would otherwise become the same error in both rigs and pass unseen.
+      if ((error as Error).name === 'AssertionError') throw error;
       return { error: (error as Error).message };
     }
   };
@@ -126,22 +125,15 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
     reelect: () => page(() => (next(), p.reelect())),
     // A startup that finds the cache stamped by another version, or not at all, drops it; the init refetches
     // every remote.
-    upgrade: (entries: RemoteEntry[], stamp: string | null) =>
-      page(() => {
-        restamp(onGlobalThis(storage), stamp);
-        const { clearStorage } = createStorageConfig(
-          {
-            storage: globalThisStorageEntry,
-            storageNamespace: storage,
-            exposeStorageGetter: false,
-          },
-          createMockLogHandler()
-        );
-        expect(clearStorage).toBe(true);
-        p.reload(true);
-        fresh = false;
-        return p.runInit(entries);
-      }),
+    // Checked outside `page`, which would turn a failed expect into the same error in both rigs.
+    upgrade: (entries: RemoteEntry[], stamp: string | null) => {
+      // Over a page that commits nothing, so the restamp is what the next one opens.
+      next();
+      restamp(onGlobalThis(storage), stamp);
+      p.reload();
+      expect(p.stored()).toEqual({});
+      return page(() => p.runInit(entries));
+    },
   };
 }
 

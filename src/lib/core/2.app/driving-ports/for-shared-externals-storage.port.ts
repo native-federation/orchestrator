@@ -20,6 +20,4 @@ export type ForSharedExternalsStorage = {
   markUndecided: (shareScope: string) => void;
   isUndecided: (shareScope: string) => boolean;
   markDecided: (shareScope: string) => void;
-  commit: () => ForSharedExternalsStorage;
-  rollback: () => ForSharedExternalsStorage;
 };

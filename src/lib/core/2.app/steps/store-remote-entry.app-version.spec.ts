@@ -1,6 +1,6 @@
 import { createStoreRemoteEntry } from './store-remote-entry';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createModeConfig } from 'lib/core/4.config/mode/mode.config';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { mockConfig } from 'lib/testing/config.mock';
@@ -16,7 +16,7 @@ describe('storing the app version of a remote entry', () => {
     ['a v5 entry', 'v5'],
     ['a converted v4 entry', 'v4'],
   ])('keeps the top-level version of %s', (_, $version) => {
-    const remoteInfoRepo = createRemoteInfoRepository({
+    const { remoteInfoRepo } = createCacheStore({
       storage: createStorageHandlerMock({}),
       clearStorage: false,
     });

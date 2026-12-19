@@ -4,7 +4,7 @@ import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockVersionRemote, newestFirst } from 'lib/testing/domain/externals/version.mock';
 import type { SharedVersion } from 'lib/core/1.domain';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createDetermineSharedExternals } from './determine-shared-externals';
@@ -28,10 +28,11 @@ describe('determine: splitting a version on election', () => {
     config = mockConfig();
     adapters = mockAdapters();
     adapters.versionCheck = createVersionCheck();
-    adapters.sharedExternalsRepo = createSharedExternalsRepository({
-      storage: globalThisStorageEntry('nf-split-on-election'),
-      clearStorage: true,
-    });
+    ({ cache: adapters.cache, sharedExternalsRepo: adapters.sharedExternalsRepo } =
+      createCacheStore({
+        storage: globalThisStorageEntry('nf-split-on-election'),
+        clearStorage: true,
+      }));
   });
 
   const version = (

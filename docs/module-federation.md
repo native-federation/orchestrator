@@ -35,7 +35,7 @@ init({
 ```
 
 `createGetShared` reads the resolved externals straight from the orchestrator's
-`shared-externals` storage and derives each URL from the providing remote's scope — the
+shared externals in its storage and derives each URL from the providing remote's scope — the
 same way the import map is generated — so it never re-derives the resolver's
 scope/skip/override decisions and needs no persisted import map.
 

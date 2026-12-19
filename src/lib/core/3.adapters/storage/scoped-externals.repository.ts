@@ -1,23 +1,18 @@
 import type { ScopedExternals } from 'lib/core/1.domain/externals/external.contract';
-import {
-  STORAGE_KEYS,
-  type StorageConfig,
-  type StorageEntry,
-} from 'lib/core/2.app/config/storage.contract';
 import type { ForScopedExternalsStorage } from 'lib/core/2.app/driving-ports/for-scoped-externals-storage.port';
 import type { RemoteName, ScopedVersion } from 'lib/core/1.domain';
 import { Optional } from 'lib/utils/optional';
+import type { CacheSection } from './cache.store';
 
-const createScopedExternalsRepository = (config: StorageConfig): ForScopedExternalsStorage => {
-  const STORAGE: StorageEntry<ScopedExternals> = config.storage(STORAGE_KEYS.scopedExternals, {});
-
-  if (config.clearStorage) STORAGE.clear();
-
-  let _cache: ScopedExternals = STORAGE.get() ?? {};
+const createScopedExternalsRepository = (): {
+  repo: ForScopedExternalsStorage;
+  section: CacheSection<'scoped'>;
+} => {
+  let _cache: ScopedExternals = {};
 
   let _dirty = false;
 
-  return {
+  const repo: ForScopedExternalsStorage = {
     addExternal: function (remoteName: RemoteName, external: string, version: ScopedVersion) {
       if (!_cache[remoteName]) _cache[remoteName] = {};
       _cache[remoteName][external] = version;
@@ -37,18 +32,21 @@ const createScopedExternalsRepository = (config: StorageConfig): ForScopedExtern
     tryGet: function (remoteName: string) {
       return Optional.of(_cache[remoteName]);
     },
-    commit: function () {
-      if (!_dirty) return this;
-      STORAGE.set(_cache);
+  };
+
+  const section: CacheSection<'scoped'> = {
+    load: doc => {
+      _cache = doc.scoped;
       _dirty = false;
-      return this;
     },
-    rollback: function () {
-      _cache = STORAGE.get() ?? {};
+    value: () => ({ scoped: _cache }),
+    hasChanges: () => _dirty,
+    markSaved: () => {
       _dirty = false;
-      return this;
     },
   };
+
+  return { repo, section };
 };
 
 export { createScopedExternalsRepository };

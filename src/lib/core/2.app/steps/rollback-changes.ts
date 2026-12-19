@@ -10,18 +10,21 @@ export const createStateDump =
   (msg: string): void =>
     config.log.debug(0, msg, {
       remotes: { ...ports.remoteInfoRepo.getAll() },
-      'shared-externals': ports.sharedExternalsRepo
+      shared: ports.sharedExternalsRepo
         .getScopes({ includeGlobal: true })
         .reduce(
           (acc, scope) => ({ ...acc, [scope]: ports.sharedExternalsRepo.getFromScope(scope) }),
           {}
         ),
-      'scoped-externals': ports.scopedExternalsRepo.getAll(),
+      scoped: ports.scopedExternalsRepo.getAll(),
     });
 
 export function createRollbackChanges(
   config: LoggingConfig,
-  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
+  ports: Pick<
+    DrivingContract,
+    'cache' | 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'
+  >
 ): ForRollingBackChanges {
   const stateDump = createStateDump(config, ports);
 
@@ -32,9 +35,7 @@ export function createRollbackChanges(
       try {
         stateDump(`${label} STATE DUMP`);
       } finally {
-        ports.remoteInfoRepo.rollback();
-        ports.scopedExternalsRepo.rollback();
-        ports.sharedExternalsRepo.rollback();
+        ports.cache.rollback();
       }
     });
 }

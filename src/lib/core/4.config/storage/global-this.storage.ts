@@ -16,9 +16,7 @@ const globalThisStorageEntry: StorageEntryCreator =
     const entry: StorageEntry<TValue> = {
       get(): TValue {
         if (!(key in storage)) return cloneEntry(key, initialValue);
-        const raw = storage[key];
-        // Another orchestrator build on the page may have left an object under the same key.
-        return typeof raw === 'string' ? JSON.parse(raw) : cloneEntry(key, raw as TValue);
+        return JSON.parse(storage[key] as string);
       },
       set(value: TValue): StorageEntry<TValue> {
         storage[key] = JSON.stringify(value);

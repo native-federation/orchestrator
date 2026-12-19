@@ -5,7 +5,7 @@ import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { Optional } from 'lib/utils/optional';
 import type { RemoteEntry, RemoteInfo } from 'lib/core/1.domain';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createProcessRemoteEntries } from './process-remote-entries';
@@ -24,10 +24,11 @@ describe('store-remote-entry: pool results on write', () => {
     config = mockConfig();
     adapters = mockAdapters();
     adapters.versionCheck = createVersionCheck();
-    adapters.sharedExternalsRepo = createSharedExternalsRepository({
-      storage: globalThisStorageEntry('nf-commit-pool-state'),
-      clearStorage: true,
-    });
+    ({ cache: adapters.cache, sharedExternalsRepo: adapters.sharedExternalsRepo } =
+      createCacheStore({
+        storage: globalThisStorageEntry('nf-commit-pool-state'),
+        clearStorage: true,
+      }));
     adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
       name in SCOPE
         ? Optional.of({ scopeUrl: SCOPE[name as keyof typeof SCOPE], exposes: [] } as RemoteInfo)

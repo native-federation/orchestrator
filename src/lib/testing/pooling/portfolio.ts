@@ -16,10 +16,8 @@ import {
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { Optional } from 'lib/utils/optional';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
-import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
@@ -129,14 +127,15 @@ export const portfolio = (
     config.profile.latestSharedExternal = latestSharedExternal;
     config.profile.mergeManifests = mergeManifests;
     const adapters: DrivingContract = mockAdapters();
-    const storageConfig = { storage: globalThisStorageEntry(storage), clearStorage };
+    const store = createCacheStore({ storage: globalThisStorageEntry(storage), clearStorage });
     adapters.versionCheck = createVersionCheck();
-    adapters.sharedExternalsRepo = createSharedExternalsRepository(storageConfig);
+    adapters.cache = store.cache;
+    adapters.sharedExternalsRepo = store.sharedExternalsRepo;
     if (decideEveryScope) adapters.sharedExternalsRepo.isUndecided = () => true;
 
     if (realRepositories) {
-      adapters.remoteInfoRepo = createRemoteInfoRepository(storageConfig);
-      adapters.scopedExternalsRepo = createScopedExternalsRepository(storageConfig);
+      adapters.remoteInfoRepo = store.remoteInfoRepo;
+      adapters.scopedExternalsRepo = store.scopedExternalsRepo;
     } else {
       adapters.remoteInfoRepo.getAll = vi.fn(() => ({}));
       adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
@@ -366,12 +365,10 @@ export const portfolio = (
   };
 
   // Commits this page and opens the next one over the same storage: a warm page that has refetched nothing, or
-  // with `clearStorage` the page a startup that found the cache outdated opens.
+  // with `clearStorage` a page that starts cold.
   const reload = (clearStorage = false): void => {
     if (!realRepositories) throw new Error('reload() needs realRepositories.');
-    adapters.remoteInfoRepo.commit();
-    adapters.scopedExternalsRepo.commit();
-    adapters.sharedExternalsRepo.commit();
+    adapters.cache.commit();
     ({ config, adapters, drivers } = wire(clearStorage));
     writes = 0;
     page = undefined;

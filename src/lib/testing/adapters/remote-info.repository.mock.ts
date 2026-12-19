@@ -9,6 +9,4 @@ export const mockRemoteInfoRepository = (): Mocked<ForRemoteInfoStorage> => ({
   remove: vi.fn(),
   tryGet: vi.fn(),
   getAll: vi.fn(),
-  commit: vi.fn(),
-  rollback: vi.fn(),
 });

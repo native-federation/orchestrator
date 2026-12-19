@@ -14,6 +14,4 @@ export type ForRemoteInfoStorage = {
   getModuleEagerChunkUrls: (remoteName: RemoteName, exposedModule: string) => string[];
   addOrUpdate: (remoteName: string, remote: RemoteInfo) => ForRemoteInfoStorage;
   getAll: () => Remotes;
-  commit: () => ForRemoteInfoStorage;
-  rollback: () => ForRemoteInfoStorage;
 };

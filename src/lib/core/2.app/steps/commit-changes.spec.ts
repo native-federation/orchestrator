@@ -5,7 +5,7 @@ import { createCommitChanges } from './commit-changes';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockConfig } from 'lib/testing/config.mock';
 import { GLOBAL_SCOPE, STRICT_SCOPE } from 'lib/core/1.domain';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { mockExternal_A } from 'lib/testing/domain/externals/external.mock';
 
@@ -23,9 +23,7 @@ describe('createCommitChanges', () => {
   it('should persist all made changes in the repositories', async () => {
     await commitChanges({ imports: {} });
 
-    expect(adapters.remoteInfoRepo.commit).toHaveBeenCalled();
-    expect(adapters.scopedExternalsRepo.commit).toHaveBeenCalled();
-    expect(adapters.sharedExternalsRepo.commit).toHaveBeenCalled();
+    expect(adapters.cache.commit).toHaveBeenCalled();
   });
 
   it('should append the importmap to the browser by default', async () => {
@@ -46,13 +44,15 @@ describe('createCommitChanges', () => {
   // A runtime load decides no serving build; the scopes it wrote are left for the next init to decide.
   describe('markUndecided', () => {
     beforeEach(() => {
-      adapters.sharedExternalsRepo = createSharedExternalsRepository({
-        storage: globalThisStorageEntry('nf-commit-changes-mark'),
-        clearStorage: true,
-      });
+      ({ cache: adapters.cache, sharedExternalsRepo: adapters.sharedExternalsRepo } =
+        createCacheStore({
+          storage: globalThisStorageEntry('nf-commit-changes-mark'),
+          clearStorage: true,
+        }));
       commitChanges = createCommitChanges(config, adapters);
       const repo = adapters.sharedExternalsRepo;
-      repo.addOrUpdate('a', mockExternal_A()).commit();
+      repo.addOrUpdate('a', mockExternal_A());
+      adapters.cache.commit();
       repo.addOrUpdate('a', mockExternal_A(), 'team');
       repo.addOrUpdate('a', mockExternal_A(), STRICT_SCOPE);
     });

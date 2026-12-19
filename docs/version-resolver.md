@@ -344,7 +344,7 @@ that another build's record joins. Such a build, the host included, is no servin
 build that serves the package, or runs the package from its own build when none does.
 
 Deciding the serving build is the second election stage, after the version election: `dirty` marks an external
-the version election must take again, and `undecidedScopes` (in the `cache-state` storage key) marks a share scope
+the version election must take again, and `undecidedScopes` (in the stored `cache` document) marks a share scope
 the serving-build election must take again. An init decides serving builds only in a share scope that changed: one
 it wrote before deciding (a fetched or evicted remote, a re-election), or one a runtime load wrote since the scope
 was last decided. A load decides none itself; it marks the scopes it wrote, and the next init decides them and

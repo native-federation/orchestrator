@@ -4,9 +4,7 @@ import { createBrowser } from 'lib/core/3.adapters/browser/browser';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createManifestProvider } from 'lib/core/3.adapters/http/manifest-provider';
 import { createRemoteEntryProvider } from 'lib/core/3.adapters/http/remote-entry-provider';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
-import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createSSEHandler } from 'lib/core/3.adapters/browser/sse-handler';
 
 export const createDriving = (
@@ -19,9 +17,7 @@ export const createDriving = (
 
     remoteEntryProvider: createRemoteEntryProvider(config),
 
-    remoteInfoRepo: createRemoteInfoRepository(config),
-    scopedExternalsRepo: createScopedExternalsRepository(config),
-    sharedExternalsRepo: createSharedExternalsRepository(config),
+    ...createCacheStore(config),
 
     browser: createBrowser(config),
     sse: createSSEHandler(config),

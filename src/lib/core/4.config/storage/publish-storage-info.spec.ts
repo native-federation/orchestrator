@@ -41,7 +41,7 @@ describe('publishStorageInfo', () => {
           version,
           type: 'localStorage',
           namespace: '__custom__',
-          keys: ['remotes', 'shared-externals', 'scoped-externals', 'cache-state'],
+          keys: ['cache'],
           get: expect.any(Function),
         },
       },
@@ -106,7 +106,7 @@ describe('publishStorageInfo', () => {
 
     const info = globalThis.__NF_ORCHESTRATOR__!.storage['ns']!;
     expect(info).not.toHaveProperty('get');
-    expect(info.keys).toEqual(['remotes', 'shared-externals', 'scoped-externals', 'cache-state']);
+    expect(info.keys).toEqual(['cache']);
   });
 
   it('is frozen all the way down', () => {
@@ -121,9 +121,9 @@ describe('publishStorageInfo', () => {
 
   describe('get', () => {
     it('reads a known key through the storage handler', () => {
-      publish('custom', 'ns', memoryHandler({ remotes: { 'team/mfe1': {} } }));
+      publish('custom', 'ns', memoryHandler({ cache: { 'team/mfe1': {} } }));
 
-      expect(globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('remotes')).toEqual({
+      expect(globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('cache')).toEqual({
         'team/mfe1': {},
       });
     });
@@ -131,7 +131,7 @@ describe('publishStorageInfo', () => {
     it('returns undefined for a known key that was never written', () => {
       publish('custom', 'ns', memoryHandler({}));
 
-      expect(globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('remotes')).toBeUndefined();
+      expect(globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('cache')).toBeUndefined();
     });
 
     it('does not read keys outside the published set', () => {
@@ -144,16 +144,16 @@ describe('publishStorageInfo', () => {
 
     it('hands out a copy, so callers cannot mutate the stored state', () => {
       // A custom storage returning its live object: the clone in `get` is the only guard.
-      const live = { remotes: { 'team/mfe1': { scopeUrl: 'http://a/' } } };
+      const live = { cache: { 'team/mfe1': { scopeUrl: 'http://a/' } } };
       publish('custom', 'ns', memoryHandler(live));
 
-      const read = globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('remotes') as Record<
+      const read = globalThis.__NF_ORCHESTRATOR__!.storage['ns']!.get!('cache') as Record<
         string,
         { scopeUrl: string }
       >;
       read['team/mfe1']!.scopeUrl = 'http://evil/';
 
-      expect(live.remotes['team/mfe1'].scopeUrl).toBe('http://a/');
+      expect(live.cache['team/mfe1'].scopeUrl).toBe('http://a/');
     });
   });
 });
@@ -234,13 +234,13 @@ describe('createStorageConfig', () => {
       createMockLogHandler(),
       true
     );
-    storage('remotes', {}).set({ 'team/mfe1': { scopeUrl: 'http://a/' } });
+    storage('cache', {}).set({ 'team/mfe1': { scopeUrl: 'http://a/' } });
 
-    expect(
-      globalThis.__NF_ORCHESTRATOR__!.storage['__NATIVE_FEDERATION__']!.get!('remotes')
-    ).toEqual({
-      'team/mfe1': { scopeUrl: 'http://a/' },
-    });
+    expect(globalThis.__NF_ORCHESTRATOR__!.storage['__NATIVE_FEDERATION__']!.get!('cache')).toEqual(
+      {
+        'team/mfe1': { scopeUrl: 'http://a/' },
+      }
+    );
   });
 });
 

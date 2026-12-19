@@ -1,5 +1,6 @@
 import type { ForVersionChecking } from './for-version-checking.port';
 import type { ForBrowserTasks } from './for-browser-tasks';
+import type { ForCacheStorage } from './for-cache-storage.port';
 import type { ForProvidingManifest } from './for-providing-manifest.port';
 import type { ForProvidingRemoteEntries } from './for-providing-remote-entries.port';
 import type { ForRemoteInfoStorage } from './for-remote-info-storage.port';
@@ -11,6 +12,7 @@ export type DrivingContract = {
   versionCheck: ForVersionChecking;
   manifestProvider: ForProvidingManifest;
   remoteEntryProvider: ForProvidingRemoteEntries;
+  cache: ForCacheStorage;
   remoteInfoRepo: ForRemoteInfoStorage;
   scopedExternalsRepo: ForScopedExternalsStorage;
   sharedExternalsRepo: ForSharedExternalsStorage;

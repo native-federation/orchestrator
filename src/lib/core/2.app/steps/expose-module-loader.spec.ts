@@ -6,7 +6,7 @@ import { Optional } from 'lib/utils/optional';
 import { NFError } from 'lib/core/native-federation.error';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockConfig } from 'lib/testing/config.mock';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 
 describe('createExposeModuleLoader', () => {
@@ -118,16 +118,12 @@ describe('createExposeModuleLoader', () => {
       ['an undefined module', 'team/mfe1', undefined],
       ['a remote named constructor', 'constructor', './component-a'],
     ])('preloadRemoteModule never throws, for %s', async (_name, remote, module) => {
-      adapters.remoteInfoRepo = createRemoteInfoRepository({
-        storage: createStorageHandlerMock({
-          remotes: {
-            'team/mfe1': {
-              scopeUrl: 'http://my.service/mfe1/',
-              exposes: [{ moduleName: './component-a', file: 'component-a.js' }],
-            },
-          },
-        }),
+      adapters.remoteInfoRepo = createCacheStore({
+        storage: createStorageHandlerMock({}),
         clearStorage: false,
+      }).remoteInfoRepo.addOrUpdate('team/mfe1', {
+        scopeUrl: 'http://my.service/mfe1/',
+        exposes: [{ moduleName: './component-a', file: 'component-a.js' }],
       });
       const { preloadRemoteModule } = await createExposeModuleLoader(config, adapters)();
 

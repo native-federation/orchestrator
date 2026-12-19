@@ -12,7 +12,7 @@ export function createCommitChanges(
   config: LoggingConfig,
   ports: Pick<
     DrivingContract,
-    'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'browser'
+    'cache' | 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo' | 'browser'
   >
 ): ForCommittingChanges {
   const preload = createPreloadHint(config.log, ports.browser, 5);
@@ -25,7 +25,7 @@ export function createCommitChanges(
       .then(map => addToBrowser(map, browserOpts))
       .then(added => {
         if (markUndecided) markUndecidedScopes();
-        persistRepositoryChanges();
+        ports.cache.commit();
         preloadOnceAdded(added, importMap);
       });
 
@@ -53,12 +53,5 @@ export function createCommitChanges(
     const repo = ports.sharedExternalsRepo;
     for (const shareScope of repo.uncommittedScopes())
       if (repo.scopeType(shareScope) !== 'strict') repo.markUndecided(shareScope);
-  }
-
-  function persistRepositoryChanges() {
-    ports.remoteInfoRepo.commit();
-    ports.scopedExternalsRepo.commit();
-    ports.sharedExternalsRepo.commit();
-    return;
   }
 }
