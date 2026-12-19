@@ -1,9 +1,7 @@
 import { createInitRemoteEntryFlow } from './init-remote-entry.flow';
 import { createInitDrivers } from 'lib/core/5.di/init.factory';
 import { createFederationResult } from 'lib/core/5.di/federation-result.factory';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
-import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { readStored } from 'lib/testing/stored-state';
@@ -50,11 +48,7 @@ const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = 
 // The real repositories over one mock storage, so a spec can read what a load committed.
 const realRepositories = (storageRef: Record<string, unknown>) => {
   const storage = { storage: createStorageHandlerMock(storageRef), clearStorage: false };
-  return {
-    remoteInfoRepo: createRemoteInfoRepository(storage),
-    scopedExternalsRepo: createScopedExternalsRepository(storage),
-    sharedExternalsRepo: createSharedExternalsRepository(storage),
-  };
+  return createCacheStore(storage);
 };
 
 // Bare chunks, so a refused load has chunk rows to leave behind.

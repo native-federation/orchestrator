@@ -8,9 +8,7 @@ import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createFsManifestProvider } from './adapters/fs-manifest-provider';
 import { createFsRemoteEntryProvider } from './adapters/fs-remote-entry-provider';
 import { createNoopSSE } from './adapters/noop-sse';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
-import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 
 import { createConfigHandlers } from 'lib/core/5.di/config.factory';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
@@ -57,9 +55,7 @@ const buildNodeAdapters = (config: ConfigContract): DrivingContract => ({
   versionCheck: createVersionCheck(),
   manifestProvider: createFsManifestProvider(),
   remoteEntryProvider: createFsRemoteEntryProvider(config),
-  remoteInfoRepo: createRemoteInfoRepository(config),
-  scopedExternalsRepo: createScopedExternalsRepository(config),
-  sharedExternalsRepo: createSharedExternalsRepository(config),
+  ...createCacheStore(config),
   browser: createBrowser(config),
   sse: createNoopSSE(),
 });

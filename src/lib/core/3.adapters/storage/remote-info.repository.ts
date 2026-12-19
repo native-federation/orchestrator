@@ -1,22 +1,18 @@
 import type { RemoteInfo, RemoteName, Remotes } from 'lib/core/1.domain';
-import {
-  STORAGE_KEYS,
-  type StorageConfig,
-  type StorageEntry,
-} from 'lib/core/2.app/config/storage.contract';
 import type { ForRemoteInfoStorage } from 'lib/core/2.app/driving-ports/for-remote-info-storage.port';
 import * as _path from 'lib/utils/path';
 import { Optional } from 'lib/utils/optional';
+import type { CacheSection } from './cache.store';
 
-const createRemoteInfoRepository = (config: StorageConfig): ForRemoteInfoStorage => {
-  const STORAGE: StorageEntry<Remotes> = config.storage(STORAGE_KEYS.remotes, {});
-  if (config.clearStorage) STORAGE.clear();
-
-  let _cache: Remotes = STORAGE.get() ?? {};
+const createRemoteInfoRepository = (): {
+  repo: ForRemoteInfoStorage;
+  section: CacheSection<'remotes'>;
+} => {
+  let _cache: Remotes = {};
 
   let _dirty = false;
 
-  return {
+  const repo: ForRemoteInfoStorage = {
     contains: function (remoteName: RemoteName) {
       return !!_cache[remoteName];
     },
@@ -48,18 +44,21 @@ const createRemoteInfoRepository = (config: StorageConfig): ForRemoteInfoStorage
     getAll: function () {
       return _cache;
     },
-    commit: function () {
-      if (!_dirty) return this;
-      STORAGE.set(_cache);
+  };
+
+  const section: CacheSection<'remotes'> = {
+    load: doc => {
+      _cache = doc.remotes;
       _dirty = false;
-      return this;
     },
-    rollback: function () {
-      _cache = STORAGE.get() ?? {};
+    value: () => ({ remotes: _cache }),
+    hasChanges: () => _dirty,
+    markSaved: () => {
       _dirty = false;
-      return this;
     },
   };
+
+  return { repo, section };
 };
 
 export { createRemoteInfoRepository };

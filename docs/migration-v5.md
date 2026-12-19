@@ -103,6 +103,7 @@ The import map's `integrity` block now lists every file in a remote's `integrity
 | `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: see `RemoteInfo.chunkImports`    |
 | `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleEagerChunkUrls`                 |
 | `PoolCause`: `'incompatible' \| 'uncovered'`                 | adds `'conflict'`                         |
+| `commit`, `rollback` on the three repository ports           | `DrivingContract.cache` (`ForCacheStorage`): one `commit` and `rollback` for all three |
 
 A remote loaded with `initRemoteEntry` that serves its own pooled packages because a build already on the page resolves one of them to another version or file is now stored with `poolCause: 'conflict'`. Orchestrator 4 stored `'uncovered'`. What such a remote runs does not change.
 

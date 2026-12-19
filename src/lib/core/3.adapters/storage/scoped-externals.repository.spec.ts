@@ -1,4 +1,4 @@
-import { createScopedExternalsRepository } from './scoped-externals.repository';
+import { createCacheStore } from './cache.store';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { StorageConfig } from 'lib/core/2.app/config';
 import { mockVersion } from 'lib/testing/domain/externals/version.mock';
@@ -16,16 +16,19 @@ describe('createScopedExternalsRepository', () => {
       storage: mockStorageEntry,
       clearStorage: false,
     };
-    const externalsRepo = createScopedExternalsRepository(mockConfig);
-    const entry = mockStorageEntry.mock.results[0]!.value;
-    return { mockStorage, externalsRepo, entry };
+    const { scopedExternalsRepo: externalsRepo, cache } = createCacheStore(mockConfig);
+    const entry =
+      mockStorageEntry.mock.results[
+        mockStorageEntry.mock.calls.findIndex(([k]) => k === 'scoped-externals')
+      ]!.value;
+    return { mockStorage, externalsRepo, entry, cache };
   };
 
   describe('initialization', () => {
     it('should not write to storage before a mutation is committed', () => {
-      const { mockStorage, externalsRepo } = setupWithCache(undefined);
+      const { mockStorage, externalsRepo, cache } = setupWithCache(undefined);
 
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']).toBeUndefined();
       expect(externalsRepo.getAll()).toEqual({});
@@ -42,7 +45,7 @@ describe('createScopedExternalsRepository', () => {
         storage: mockStorageEntry,
         clearStorage: true,
       };
-      createScopedExternalsRepository(mockConfig);
+      createCacheStore(mockConfig);
       expect(mockStorage['scoped-externals']).toEqual({});
     });
   });
@@ -60,7 +63,7 @@ describe('createScopedExternalsRepository', () => {
     });
 
     it('should add external to scope after commit', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: {},
       });
       const newVersion = mockVersion.scoped('9.9.9', 'dep-x');
@@ -69,7 +72,7 @@ describe('createScopedExternalsRepository', () => {
 
       expect(mockStorage['scoped-externals']['team/mfe1']).toEqual({});
 
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']['team/mfe1']).toEqual({
         'dep-x': newVersion,
@@ -77,13 +80,13 @@ describe('createScopedExternalsRepository', () => {
     });
 
     it('should add external to a new scope', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E(), ...mockExternal_F() },
       });
       const newVersion = mockVersion.scoped('9.9.9', 'dep-x');
 
       externalsRepo.addExternal('new-scope', 'dep-x', newVersion);
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']['new-scope']).toEqual({
         'dep-x': newVersion,
@@ -91,7 +94,7 @@ describe('createScopedExternalsRepository', () => {
     });
 
     it('should add multiple externals to a new scope', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E(), ...mockExternal_F() },
       });
       const newVersionA = mockVersion.scoped('8.8.8', 'dep-a');
@@ -100,7 +103,7 @@ describe('createScopedExternalsRepository', () => {
       externalsRepo
         .addExternal('new-scope', 'dep-a', newVersionA)
         .addExternal('new-scope', 'dep-b', newVersionB);
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']['new-scope']).toEqual({
         'dep-a': newVersionA,
@@ -111,12 +114,12 @@ describe('createScopedExternalsRepository', () => {
     it('should overwrite an existing external in a scope', () => {
       const newVersion = mockVersion.scoped('8.8.8', 'new-dep-a');
 
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E(), ...mockExternal_F() },
       });
 
       externalsRepo.addExternal('team/mfe1', 'dep-a', newVersion);
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']['team/mfe1']['dep-a']).toEqual(newVersion);
     });
@@ -132,7 +135,7 @@ describe('createScopedExternalsRepository', () => {
     });
 
     it('should handle complex scoped externals setup with clean syntax', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({});
+      const { externalsRepo, mockStorage, cache } = setupWithCache({});
 
       externalsRepo
         .addExternal('shell-app', 'react', mockVersion.scoped('18.2.0', 'react'))
@@ -141,7 +144,7 @@ describe('createScopedExternalsRepository', () => {
         .addExternal('feature-team-a', 'axios', mockVersion.scoped('1.4.0', 'axios'))
         .addExternal('legacy-app', 'jquery', mockVersion.scoped('3.6.0', 'jquery'));
 
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']).toEqual({
         'shell-app': {
@@ -229,24 +232,24 @@ describe('createScopedExternalsRepository', () => {
 
   describe('remove', () => {
     it('should remove a remoteEntry scope from the cache', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E(), ...mockExternal_F() },
       });
 
       externalsRepo.remove('team/mfe1');
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']).toEqual({});
     });
 
     it('should not remove other remoteEntry scope', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({
+      const { externalsRepo, mockStorage, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E(), ...mockExternal_F() },
         ['team/mfe2']: { ...mockExternal_E(), ...mockExternal_F() },
       });
 
       externalsRepo.remove('team/mfe1');
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']).toEqual({
         ['team/mfe2']: { ...mockExternal_E(), ...mockExternal_F() },
@@ -262,43 +265,43 @@ describe('createScopedExternalsRepository', () => {
 
   describe('commit', () => {
     it('should persist the cache after a mutation', () => {
-      const { entry, externalsRepo } = setupWithCache({});
+      const { entry, externalsRepo, cache } = setupWithCache({});
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.commit();
+      cache.commit();
 
       expect(entry.set).toHaveBeenCalledTimes(1);
     });
 
     it('should not persist the cache when nothing changed', () => {
-      const { entry, externalsRepo } = setupWithCache({
+      const { entry, externalsRepo, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E() },
       });
 
       externalsRepo.tryGet('team/mfe1');
       externalsRepo.getAll();
-      externalsRepo.commit();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should not persist the cache when removing an unknown remote', () => {
-      const { entry, externalsRepo } = setupWithCache({
+      const { entry, externalsRepo, cache } = setupWithCache({
         ['team/mfe1']: { ...mockExternal_E() },
       });
 
       externalsRepo.remove('team/mfe2');
-      externalsRepo.commit();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should not persist the cache twice without a new mutation', () => {
-      const { entry, externalsRepo } = setupWithCache({});
+      const { entry, externalsRepo, cache } = setupWithCache({});
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.commit();
-      externalsRepo.commit();
+      cache.commit();
+      cache.commit();
 
       expect(entry.set).toHaveBeenCalledTimes(1);
     });
@@ -307,13 +310,13 @@ describe('createScopedExternalsRepository', () => {
   // A failed load hands its edits back: the cache returns to what storage last received.
   describe('rollback', () => {
     it('should restore the last commit after an uncommitted write', () => {
-      const { externalsRepo } = setupWithCache({ 'team/mfe1': mockExternal_E() });
+      const { externalsRepo, cache } = setupWithCache({ 'team/mfe1': mockExternal_E() });
       externalsRepo.addExternal('team/mfe2', 'dep-f', mockVersion.scoped('1.2.4', 'dep-f'));
-      externalsRepo.commit();
+      cache.commit();
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
       externalsRepo.addExternal('team/mfe3', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.rollback();
+      cache.rollback();
 
       expect(externalsRepo.getAll()).toEqual({
         'team/mfe1': mockExternal_E(),
@@ -322,52 +325,47 @@ describe('createScopedExternalsRepository', () => {
     });
 
     it('should restore the last commit after an uncommitted remove', () => {
-      const { externalsRepo } = setupWithCache({ 'team/mfe1': mockExternal_E() });
+      const { externalsRepo, cache } = setupWithCache({ 'team/mfe1': mockExternal_E() });
 
       externalsRepo.remove('team/mfe1');
-      externalsRepo.rollback();
+      cache.rollback();
 
       expect(externalsRepo.tryGet('team/mfe1').get()).toEqual(mockExternal_E());
     });
 
     it('should fall back to an empty cache when nothing was committed', () => {
-      const { externalsRepo } = setupWithCache(undefined);
+      const { externalsRepo, cache } = setupWithCache(undefined);
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.rollback();
+      cache.rollback();
 
       expect(externalsRepo.getAll()).toEqual({});
     });
 
     it('should not persist the dropped edit on the next commit', () => {
-      const { externalsRepo, entry } = setupWithCache({});
+      const { externalsRepo, entry, cache } = setupWithCache({});
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.rollback();
-      externalsRepo.commit();
+      cache.rollback();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should persist a write made after the rollback once it is committed', () => {
-      const { externalsRepo, mockStorage } = setupWithCache({});
+      const { externalsRepo, mockStorage, cache } = setupWithCache({});
 
       externalsRepo.addExternal('team/mfe1', 'dep-x', mockVersion.scoped('9.9.9', 'dep-x'));
-      externalsRepo.rollback();
+      cache.rollback();
       externalsRepo.addExternal('team/mfe2', 'dep-f', mockVersion.scoped('1.2.4', 'dep-f'));
 
       expect(mockStorage['scoped-externals']).toEqual({});
 
-      externalsRepo.commit();
+      cache.commit();
 
       expect(mockStorage['scoped-externals']).toEqual({
         'team/mfe2': { 'dep-f': mockVersion.scoped('1.2.4', 'dep-f') },
       });
-    });
-
-    it('should return the repository instance for chaining', () => {
-      const { externalsRepo } = setupWithCache({});
-      expect(externalsRepo.rollback()).toBe(externalsRepo);
     });
   });
 });

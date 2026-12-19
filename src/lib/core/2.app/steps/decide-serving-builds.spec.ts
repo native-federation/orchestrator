@@ -7,7 +7,7 @@ import type {
   SharedVersionAction,
 } from 'lib/core/1.domain';
 import { GLOBAL_SCOPE } from 'lib/core/1.domain';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { NFError } from 'lib/core/native-federation.error';
@@ -28,10 +28,11 @@ describe('createDecideServingBuilds', () => {
     config = mockConfig();
     adapters = mockAdapters();
     adapters.versionCheck = createVersionCheck();
-    adapters.sharedExternalsRepo = createSharedExternalsRepository({
-      storage: globalThisStorageEntry('nf-decide-serving-builds'),
-      clearStorage: true,
-    });
+    ({ cache: adapters.cache, sharedExternalsRepo: adapters.sharedExternalsRepo } =
+      createCacheStore({
+        storage: globalThisStorageEntry('nf-decide-serving-builds'),
+        clearStorage: true,
+      }));
   });
 
   type Copy = {
@@ -613,10 +614,11 @@ describe('createDecideServingBuilds', () => {
     };
 
     const decideOver = async (versions: Record<string, SharedVersion[]>, frozen: boolean) => {
-      adapters.sharedExternalsRepo = createSharedExternalsRepository({
-        storage: globalThisStorageEntry(`nf-decide-frozen-${frozen}`),
-        clearStorage: true,
-      });
+      ({ cache: adapters.cache, sharedExternalsRepo: adapters.sharedExternalsRepo } =
+        createCacheStore({
+          storage: globalThisStorageEntry(`nf-decide-frozen-${frozen}`),
+          clearStorage: true,
+        }));
       seed(versions);
       if (frozen)
         for (const external of Object.values(stored()))
@@ -657,13 +659,13 @@ describe('createDecideServingBuilds', () => {
     });
 
     it('never reads a scope nothing wrote since it was decided', async () => {
-      adapters.sharedExternalsRepo.commit();
+      adapters.cache.commit();
 
       expect(await decidedScopes()).toEqual([]);
     });
 
     it('decides a scope a runtime load left undecided, and stores it as decided', async () => {
-      adapters.sharedExternalsRepo.commit();
+      adapters.cache.commit();
       adapters.sharedExternalsRepo.markUndecided('team');
 
       expect(await decidedScopes()).toEqual(['team']);
@@ -672,7 +674,7 @@ describe('createDecideServingBuilds', () => {
     });
 
     it('decides only the scope this page wrote', async () => {
-      adapters.sharedExternalsRepo.commit();
+      adapters.cache.commit();
       seed({ fw: [row('fw', '1.0.0', 'share', [{ remote: 'c' }])] }, 'team');
 
       expect(await decidedScopes()).toEqual(['team']);
@@ -686,7 +688,7 @@ describe('createDecideServingBuilds', () => {
         fw: [row('fw', '2.0.0', 'share', [shipsAll])],
         'fw/testing': [row('fw/testing', '1.0.0', 'share', [{ remote: 'b', strict: true }])],
       });
-      adapters.sharedExternalsRepo.commit();
+      adapters.cache.commit();
       config.strict.strictExternalCompatibility = true;
 
       await expect(decide()).resolves.toBeUndefined();

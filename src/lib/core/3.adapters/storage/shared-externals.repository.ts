@@ -4,37 +4,22 @@ import {
   GLOBAL_SCOPE,
   STRICT_SCOPE,
 } from 'lib/core/1.domain/externals/external.contract';
-import {
-  STORAGE_KEYS,
-  type StorageConfig,
-  type StorageEntry,
-} from 'lib/core/2.app/config/storage.contract';
 import type { ForSharedExternalsStorage } from 'lib/core/2.app/driving-ports/for-shared-externals-storage.port';
-import { createCacheState } from './cache-state';
 import { Optional } from 'lib/utils/optional';
+import type { CacheSection } from './cache.store';
 
-const createSharedExternalsRepository = (config: StorageConfig): ForSharedExternalsStorage => {
-  const STORAGE: StorageEntry<SharedExternals> = config.storage<SharedExternals>(
-    STORAGE_KEYS.sharedExternals,
-    { [GLOBAL_SCOPE]: {} }
-  );
-
-  const cacheState = createCacheState(config.storage);
-  const storedUndecided = () => new Set(cacheState.read().undecidedScopes);
-
-  if (config.clearStorage) {
-    STORAGE.clear();
-    cacheState.update({ undecidedScopes: [] });
-  }
-
-  let _cache: SharedExternals = STORAGE.get() ?? { [GLOBAL_SCOPE]: {} };
+const createSharedExternalsRepository = (): {
+  repo: ForSharedExternalsStorage;
+  section: CacheSection<'shared' | 'undecidedScopes'>;
+} => {
+  let _cache: SharedExternals = { [GLOBAL_SCOPE]: {} };
 
   const _uncommitted = new Set<string>();
 
-  let _undecided = storedUndecided();
+  let _undecided = new Set<string>();
   let _undecidedChanged = false;
 
-  return {
+  const repo: ForSharedExternalsStorage = {
     getFromScope: function (shareScope?: string) {
       return { ..._cache[shareScope ?? GLOBAL_SCOPE] };
     },
@@ -135,25 +120,23 @@ const createSharedExternalsRepository = (config: StorageConfig): ForSharedExtern
     markDecided: function (shareScope: string) {
       if (_undecided.delete(shareScope)) _undecidedChanged = true;
     },
-    // Records before marks: should their write throw, the stored marks still send the next init to decide them. A
-    // failed cache-state write after the records loses only this load's marks.
-    commit: function () {
-      if (_uncommitted.size > 0) {
-        STORAGE.set(_cache);
-        _uncommitted.clear();
-      }
-      if (_undecidedChanged) cacheState.update({ undecidedScopes: [..._undecided] });
-      _undecidedChanged = false;
-      return this;
+  };
+
+  const section: CacheSection<'shared' | 'undecidedScopes'> = {
+    load: doc => {
+      _cache = doc.shared;
+      _undecided = new Set(doc.undecidedScopes);
+      section.markSaved();
     },
-    rollback: function () {
-      _cache = STORAGE.get() ?? { [GLOBAL_SCOPE]: {} };
+    value: () => ({ undecidedScopes: [..._undecided], shared: _cache }),
+    hasChanges: () => _uncommitted.size > 0 || _undecidedChanged,
+    markSaved: () => {
       _uncommitted.clear();
-      _undecided = storedUndecided();
       _undecidedChanged = false;
-      return this;
     },
   };
+
+  return { repo, section };
 };
 
 export { createSharedExternalsRepository };

@@ -1,4 +1,4 @@
-import { createRemoteInfoRepository } from './remote-info.repository';
+import { createCacheStore } from './cache.store';
 import { Optional } from 'lib/utils/optional';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { StorageConfig } from 'lib/core/2.app/config';
@@ -18,16 +18,19 @@ describe('createRemoteInfoRepository', () => {
       storage: mockStorageEntry,
       clearStorage: false,
     };
-    const remoteInfoRepo = createRemoteInfoRepository(mockConfig);
-    const entry = mockStorageEntry.mock.results[0]!.value;
-    return { mockStorage, mockStorageEntry, remoteInfoRepo, entry };
+    const { remoteInfoRepo, cache } = createCacheStore(mockConfig);
+    const entry =
+      mockStorageEntry.mock.results[
+        mockStorageEntry.mock.calls.findIndex(([k]) => k === 'remotes')
+      ]!.value;
+    return { mockStorage, mockStorageEntry, remoteInfoRepo, entry, cache };
   };
 
   describe('initialization', () => {
     it('should not write to storage before a mutation is committed', () => {
-      const { mockStorage, remoteInfoRepo } = setupWithCache(undefined);
+      const { mockStorage, remoteInfoRepo, cache } = setupWithCache(undefined);
 
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']).toBeUndefined();
       expect(remoteInfoRepo.getAll()).toEqual({});
@@ -44,7 +47,7 @@ describe('createRemoteInfoRepository', () => {
         storage: mockStorageEntry,
         clearStorage: true,
       };
-      createRemoteInfoRepository(mockConfig);
+      createCacheStore(mockConfig);
 
       expect(mockStorage['remotes']).toEqual({});
     });
@@ -98,31 +101,33 @@ describe('createRemoteInfoRepository', () => {
     });
 
     it('should update changes after commit', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({});
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
       expect(mockStorage['remotes']).toEqual({});
 
-      remoteInfoRepo.commit();
+      cache.commit();
       expect(mockStorage['remotes']).toEqual({ 'team/mfe1': mockRemoteInfo_MFE1() });
     });
 
     it('should update if not in list', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({ 'team/mfe1': 'MOCK_REMOTE_INFO' });
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
+        'team/mfe1': 'MOCK_REMOTE_INFO',
+      });
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
     });
 
     it('should not affect other entries', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE2());
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
       expect(mockStorage['remotes']['team/mfe2']).toEqual(mockRemoteInfo_MFE2());
@@ -247,24 +252,24 @@ describe('createRemoteInfoRepository', () => {
 
   describe('remove', () => {
     it('should remove a remoteEntry scope from the cache', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.remove('team/mfe1');
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']).toEqual({});
     });
 
     it('should not remove other remoteEntry scope', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
         'team/mfe2': mockRemoteInfo_MFE2(),
       });
 
       remoteInfoRepo.remove('team/mfe1');
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']).toEqual({
         'team/mfe2': mockRemoteInfo_MFE2(),
@@ -280,43 +285,43 @@ describe('createRemoteInfoRepository', () => {
 
   describe('commit', () => {
     it('should persist the cache after a mutation', () => {
-      const { entry, remoteInfoRepo } = setupWithCache({});
+      const { entry, remoteInfoRepo, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(entry.set).toHaveBeenCalledTimes(1);
     });
 
     it('should not persist the cache when nothing changed', () => {
-      const { entry, remoteInfoRepo } = setupWithCache({
+      const { entry, remoteInfoRepo, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.tryGet('team/mfe1');
       remoteInfoRepo.getAll();
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should not persist the cache when removing an unknown remote', () => {
-      const { entry, remoteInfoRepo } = setupWithCache({
+      const { entry, remoteInfoRepo, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.remove('team/mfe2');
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should not persist the cache twice without a new mutation', () => {
-      const { entry, remoteInfoRepo } = setupWithCache({});
+      const { entry, remoteInfoRepo, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.commit();
-      remoteInfoRepo.commit();
+      cache.commit();
+      cache.commit();
 
       expect(entry.set).toHaveBeenCalledTimes(1);
     });
@@ -325,12 +330,12 @@ describe('createRemoteInfoRepository', () => {
   // A failed load hands its edits back: the cache returns to what storage last received.
   describe('rollback', () => {
     it('should restore the last commit after an uncommitted write', () => {
-      const { remoteInfoRepo } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
+      const { remoteInfoRepo, cache } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
       remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE2());
-      remoteInfoRepo.commit();
+      cache.commit();
 
       remoteInfoRepo.addOrUpdate('team/mfe3', mockRemoteInfo_MFE1());
-      remoteInfoRepo.rollback();
+      cache.rollback();
 
       expect(remoteInfoRepo.getAll()).toEqual({
         'team/mfe1': mockRemoteInfo_MFE1(),
@@ -339,59 +344,54 @@ describe('createRemoteInfoRepository', () => {
     });
 
     it('should restore the last commit after an uncommitted remove', () => {
-      const { remoteInfoRepo } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
+      const { remoteInfoRepo, cache } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
 
       remoteInfoRepo.remove('team/mfe1');
-      remoteInfoRepo.rollback();
+      cache.rollback();
 
       expect(remoteInfoRepo.tryGet('team/mfe1').get()).toEqual(mockRemoteInfo_MFE1());
     });
 
     it('should restore a record changed in place through tryGet', () => {
-      const { remoteInfoRepo } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
+      const { remoteInfoRepo, cache } = setupWithCache({ 'team/mfe1': mockRemoteInfo_MFE1() });
 
       remoteInfoRepo.tryGet('team/mfe1').get()!.exposes.push({ moduleName: './X', file: 'x.js' });
-      remoteInfoRepo.rollback();
+      cache.rollback();
 
       expect(remoteInfoRepo.tryGet('team/mfe1').get()).toEqual(mockRemoteInfo_MFE1());
     });
 
     it('should fall back to an empty cache when nothing was committed', () => {
-      const { remoteInfoRepo } = setupWithCache(undefined);
+      const { remoteInfoRepo, cache } = setupWithCache(undefined);
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.rollback();
+      cache.rollback();
 
       expect(remoteInfoRepo.getAll()).toEqual({});
     });
 
     it('should not persist the dropped edit on the next commit', () => {
-      const { remoteInfoRepo, entry } = setupWithCache({});
+      const { remoteInfoRepo, entry, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.rollback();
-      remoteInfoRepo.commit();
+      cache.rollback();
+      cache.commit();
 
       expect(entry.set).not.toHaveBeenCalled();
     });
 
     it('should persist a write made after the rollback once it is committed', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({});
+      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      remoteInfoRepo.rollback();
+      cache.rollback();
       remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE2());
 
       expect(mockStorage['remotes']).toEqual({});
 
-      remoteInfoRepo.commit();
+      cache.commit();
 
       expect(mockStorage['remotes']).toEqual({ 'team/mfe2': mockRemoteInfo_MFE2() });
-    });
-
-    it('should return the repository instance for chaining', () => {
-      const { remoteInfoRepo } = setupWithCache({});
-      expect(remoteInfoRepo.rollback()).toBe(remoteInfoRepo);
     });
   });
 });

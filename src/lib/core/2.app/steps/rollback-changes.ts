@@ -21,7 +21,10 @@ export const createStateDump =
 
 export function createRollbackChanges(
   config: LoggingConfig,
-  ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
+  ports: Pick<
+    DrivingContract,
+    'cache' | 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'
+  >
 ): ForRollingBackChanges {
   const stateDump = createStateDump(config, ports);
 
@@ -32,9 +35,7 @@ export function createRollbackChanges(
       try {
         stateDump(`${label} STATE DUMP`);
       } finally {
-        ports.remoteInfoRepo.rollback();
-        ports.scopedExternalsRepo.rollback();
-        ports.sharedExternalsRepo.rollback();
+        ports.cache.rollback();
       }
     });
 }

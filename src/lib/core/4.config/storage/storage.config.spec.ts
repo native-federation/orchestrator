@@ -2,8 +2,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { createStorageConfig } from './storage.config';
 import { globalThisStorageEntry } from './global-this.storage';
 import { ORCHESTRATOR_VERSION } from 'lib/core/4.config/orchestrator-version';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { createCacheState } from 'lib/core/3.adapters/storage/cache-state';
 import type { StorageEntryCreator } from 'lib/core/2.app/config/storage.contract';
@@ -59,9 +58,9 @@ const seedUnstampedCache = () => {
 
 const coldInit = (config: ReturnType<typeof create>) => {
   expect(config.clearStorage).toBe(true);
-  expect(createSharedExternalsRepository(config).getFromScope()).toEqual({});
+  expect(createCacheStore(config).sharedExternalsRepo.getFromScope()).toEqual({});
   // The remotes go too, or a warm init would skip refetching them and never refill the externals.
-  expect(createRemoteInfoRepository(config).tryGet('team/mfe1').isPresent()).toBe(false);
+  expect(createCacheStore(config).remoteInfoRepo.tryGet('team/mfe1').isPresent()).toBe(false);
 };
 
 // vitest defines __NF_ORCHESTRATOR_VERSION__ from package.json, as build.js does, so this is a real release
@@ -77,7 +76,7 @@ describe('createStorageConfig: orchestrator version stamp', () => {
 
   const warmInit = (config: ReturnType<typeof create>) => {
     expect(config.clearStorage).toBe(false);
-    expect(createRemoteInfoRepository(config).tryGet('team/mfe1').isPresent()).toBe(true);
+    expect(createCacheStore(config).remoteInfoRepo.tryGet('team/mfe1').isPresent()).toBe(true);
   };
 
   it('stamps the running orchestrator version', () => {
@@ -105,7 +104,7 @@ describe('createStorageConfig: orchestrator version stamp', () => {
       version: ORCHESTRATOR_VERSION,
       undecidedScopes: ['team'],
     });
-    expect(createSharedExternalsRepository(config).isUndecided('team')).toBe(true);
+    expect(createCacheStore(config).sharedExternalsRepo.isUndecided('team')).toBe(true);
   });
 
   it('drops a cache that has records but no cache-state', () => {
@@ -179,6 +178,11 @@ describe('createStorageConfig: write failures', () => {
       log
     );
   const mfe2 = { scopeUrl: 'http://mfe2/', exposes: [] } as never;
+  const commitMfe2 = (config: ReturnType<typeof createFailing>) => {
+    const { remoteInfoRepo, cache } = createCacheStore(config);
+    remoteInfoRepo.addOrUpdate('team/mfe2', mfe2);
+    cache.commit();
+  };
 
   beforeEach(() => {
     delete (globalThis as unknown as Record<string, unknown>)[NAMESPACE];
@@ -189,14 +193,16 @@ describe('createStorageConfig: write failures', () => {
   });
 
   it('keeps the value that failed to persist, on an entry opened before the failure', () => {
-    // Repositories open their entries at construction, before any commit.
-    const remotes = createRemoteInfoRepository(createFailing());
+    // The store opens its entries at construction, before any commit.
+    const { remoteInfoRepo: remotes, cache } = createCacheStore(createFailing());
     failing.add('remotes');
+    remotes.addOrUpdate('team/mfe2', mfe2);
 
-    expect(() => remotes.addOrUpdate('team/mfe2', mfe2).commit()).not.toThrow();
+    expect(() => cache.commit()).not.toThrow();
 
     expect(Object.keys(stored('remotes') as object)).toEqual(['team/mfe1']);
-    expect(remotes.rollback().contains('team/mfe2')).toBe(true);
+    cache.rollback();
+    expect(remotes.contains('team/mfe2')).toBe(true);
   });
 
   // Read back from memory, a value has the shape the storage would have returned: here no undefined field.
@@ -216,7 +222,7 @@ describe('createStorageConfig: write failures', () => {
   it('unstamps the cache, so the next page starts cold', () => {
     const config = createFailing();
     failing.add('remotes');
-    createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit();
+    commitMfe2(config);
 
     expect(stored('cache-state')).toBeNull();
     failing.clear();
@@ -227,7 +233,7 @@ describe('createStorageConfig: write failures', () => {
     const config = createFailing();
     const scoped = config.storage<Record<string, unknown>>('scoped-externals', {});
     failing.add('remotes');
-    createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit();
+    commitMfe2(config);
     failing.clear();
 
     scoped.set({ team: ['dep.js'] });
@@ -243,7 +249,7 @@ describe('createStorageConfig: write failures', () => {
   it('warns once, at the commit step, with the key and the error', () => {
     const config = createFailing();
     failing.add('remotes').add('scoped-externals');
-    createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit();
+    commitMfe2(config);
     config.storage('scoped-externals', {}).set({});
 
     expect(log.warn).toHaveBeenCalledTimes(1);
@@ -258,9 +264,7 @@ describe('createStorageConfig: write failures', () => {
     const config = createFailing();
     failing.add('remotes').add('cache-state');
 
-    expect(() =>
-      createRemoteInfoRepository(config).addOrUpdate('team/mfe2', mfe2).commit()
-    ).not.toThrow();
+    expect(() => commitMfe2(config)).not.toThrow();
     expect(log.warn).toHaveBeenCalledTimes(1);
   });
 

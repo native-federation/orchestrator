@@ -18,13 +18,10 @@ describe('createRollbackChanges', () => {
     rollbackChanges = createRollbackChanges(config, adapters);
   });
 
-  // Mirrors commit-changes.spec: a fourth repository should fail both.
-  it('should roll back all repositories', async () => {
+  it('should roll back the cache', async () => {
     await rollbackChanges('[label]');
 
-    expect(adapters.remoteInfoRepo.rollback).toHaveBeenCalled();
-    expect(adapters.scopedExternalsRepo.rollback).toHaveBeenCalled();
-    expect(adapters.sharedExternalsRepo.rollback).toHaveBeenCalled();
+    expect(adapters.cache.rollback).toHaveBeenCalled();
   });
 
   // The dump has to show what the failed load wrote, so it must come before the rollback wipes it.
@@ -38,7 +35,7 @@ describe('createRollbackChanges', () => {
       expect.objectContaining({ remotes: {} })
     );
     const dumpedAt = vi.mocked(config.log.debug).mock.invocationCallOrder[0]!;
-    const rolledBackAt = vi.mocked(adapters.remoteInfoRepo.rollback).mock.invocationCallOrder[0]!;
+    const rolledBackAt = vi.mocked(adapters.cache.rollback).mock.invocationCallOrder[0]!;
     expect(dumpedAt).toBeLessThan(rolledBackAt);
   });
 
@@ -49,8 +46,6 @@ describe('createRollbackChanges', () => {
 
     await expect(rollbackChanges('[label]')).rejects.toThrow('logger failed');
 
-    expect(adapters.remoteInfoRepo.rollback).toHaveBeenCalled();
-    expect(adapters.scopedExternalsRepo.rollback).toHaveBeenCalled();
-    expect(adapters.sharedExternalsRepo.rollback).toHaveBeenCalled();
+    expect(adapters.cache.rollback).toHaveBeenCalled();
   });
 });
