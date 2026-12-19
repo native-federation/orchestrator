@@ -4,13 +4,16 @@ import {
   type ScopedExternals,
   type SharedExternals,
 } from 'lib/core/1.domain';
-import { STORAGE_KEYS, type StorageConfig } from 'lib/core/2.app/config/storage.contract';
+import { CACHE_KEY, type StorageConfig } from 'lib/core/2.app/config/storage.contract';
 import type { ForCacheStorage } from 'lib/core/2.app/driving-ports/for-cache-storage.port';
-import { createCacheState } from './cache-state';
+import { ORCHESTRATOR_VERSION } from 'lib/core/2.app/config/orchestrator-version';
 import { createRemoteInfoRepository } from './remote-info.repository';
 import { createScopedExternalsRepository } from './scoped-externals.repository';
 import { createSharedExternalsRepository } from './shared-externals.repository';
 
+// `version` is the orchestrator version that wrote the document: any other drops the whole cache, since a warm
+// init never refetches a remote it still has. `undecidedScopes` are the share scopes a runtime load wrote since
+// their serving builds were last decided.
 export type CacheDocument = {
   version: string;
   undecidedScopes: string[];
@@ -27,58 +30,70 @@ export type CacheSection<TField extends keyof CacheDocument> = {
   markSaved: () => void;
 };
 
+const emptyCache = (): CacheDocument => ({
+  version: ORCHESTRATOR_VERSION,
+  undecidedScopes: [],
+  remotes: {},
+  scoped: {},
+  shared: { [GLOBAL_SCOPE]: {} },
+});
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+export const parseCache = (value: unknown): CacheDocument | undefined => {
+  if (!isObject(value) || value['version'] !== ORCHESTRATOR_VERSION) return undefined;
+  const { undecidedScopes, remotes, scoped, shared } = value;
+  if (
+    !Array.isArray(undecidedScopes) ||
+    !isObject(remotes) ||
+    !isObject(scoped) ||
+    !isObject(shared)
+  )
+    return undefined;
+  return value as CacheDocument;
+};
+
 export const createCacheStore = (config: StorageConfig) => {
-  const remotesEntry = config.storage<Remotes>(STORAGE_KEYS.remotes, {});
-  const scopedEntry = config.storage<ScopedExternals>(STORAGE_KEYS.scopedExternals, {});
-  const sharedEntry = config.storage<SharedExternals>(STORAGE_KEYS.sharedExternals, {
-    [GLOBAL_SCOPE]: {},
-  });
-  const cacheState = createCacheState(config.storage);
+  const entry = config.storage<unknown>(CACHE_KEY, null);
 
   const remoteInfo = createRemoteInfoRepository();
   const scopedExternals = createScopedExternalsRepository();
   const sharedExternals = createSharedExternalsRepository();
   const sections = [remoteInfo.section, scopedExternals.section, sharedExternals.section];
 
-  if (config.clearStorage) {
-    remotesEntry.clear();
-    scopedEntry.clear();
-    sharedEntry.clear();
-    cacheState.update({ undecidedScopes: [] });
-  }
-
-  let storedMarks: string[] = [];
-
-  const load = (): void => {
-    const state = cacheState.read();
-    const doc: CacheDocument = {
-      version: state.version ?? '',
-      undecidedScopes: state.undecidedScopes ?? [],
-      remotes: remotesEntry.get() ?? {},
-      scoped: scopedEntry.get() ?? {},
-      shared: sharedEntry.get() ?? { [GLOBAL_SCOPE]: {} },
-    };
-    storedMarks = [...doc.undecidedScopes];
-    sections.forEach(section => section.load(doc));
+  // `null` when the key holds nothing; `undefined` when it holds something unreadable, foreign or stale.
+  const readCache = (): CacheDocument | null | undefined => {
+    try {
+      const value = entry.get();
+      return value === null || value === undefined ? null : parseCache(value);
+    } catch {
+      return undefined;
+    }
   };
 
-  load();
+  const load = (doc: CacheDocument): void => sections.forEach(section => section.load(doc));
+
+  const opened = config.clearStorage ? undefined : readCache();
+  if (opened === undefined) entry.set(emptyCache());
+  load(opened ?? emptyCache());
 
   const cache: ForCacheStorage = {
-    // Records before marks: should their write throw, the stored marks still send the next init to decide them.
     commit: () => {
-      if (remoteInfo.section.hasChanges()) remotesEntry.set(remoteInfo.section.value().remotes);
-      if (scopedExternals.section.hasChanges())
-        scopedEntry.set(scopedExternals.section.value().scoped);
-      const { shared, undecidedScopes } = sharedExternals.section.value();
-      if (sharedExternals.repo.uncommittedScopes().length > 0) sharedEntry.set(shared);
-      if (undecidedScopes.join('\n') !== storedMarks.join('\n')) {
-        cacheState.update({ undecidedScopes });
-        storedMarks = undecidedScopes;
-      }
+      if (!sections.some(section => section.hasChanges())) return;
+      const { undecidedScopes, shared } = sharedExternals.section.value();
+      const doc: CacheDocument = {
+        version: ORCHESTRATOR_VERSION,
+        undecidedScopes,
+        ...remoteInfo.section.value(),
+        ...scopedExternals.section.value(),
+        shared,
+      };
+      entry.set(doc);
       sections.forEach(section => section.markSaved());
     },
-    rollback: load,
+    // Read again: another tab may have committed since this page opened.
+    rollback: () => load(readCache() ?? emptyCache()),
   };
 
   return {

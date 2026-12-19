@@ -8,10 +8,12 @@ import {
   mockRemoteInfo_MFE2,
 } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
+import { cacheDocument } from 'lib/testing/stored-state';
 
 describe('createRemoteInfoRepository', () => {
   const setupWithCache = (storage: any) => {
-    const mockStorage = { remotes: storage };
+    const mockStorage: Record<string, any> =
+      storage === undefined ? {} : { cache: cacheDocument({ remotes: storage }) };
     const mockStorageEntry = createStorageHandlerMock(mockStorage);
 
     const mockConfig: StorageConfig = {
@@ -19,28 +21,24 @@ describe('createRemoteInfoRepository', () => {
       clearStorage: false,
     };
     const { remoteInfoRepo, cache } = createCacheStore(mockConfig);
-    const entry =
-      mockStorageEntry.mock.results[
-        mockStorageEntry.mock.calls.findIndex(([k]) => k === 'remotes')
-      ]!.value;
-    return { mockStorage, mockStorageEntry, remoteInfoRepo, entry, cache };
+    const entry = mockStorageEntry.mock.results[0]!.value;
+    const stored = () => mockStorage['cache']?.remotes;
+    return { stored, mockStorageEntry, remoteInfoRepo, entry, cache };
   };
 
   describe('initialization', () => {
     it('should not write to storage before a mutation is committed', () => {
-      const { mockStorage, remoteInfoRepo, cache } = setupWithCache(undefined);
+      const { stored, remoteInfoRepo, cache } = setupWithCache(undefined);
 
       cache.commit();
 
-      expect(mockStorage['remotes']).toBeUndefined();
+      expect(stored()).toBeUndefined();
       expect(remoteInfoRepo.getAll()).toEqual({});
     });
 
     it('should reset cache when in config', () => {
       const mockStorage = {
-        remotes: {
-          'team/mfe1': mockRemoteInfo_MFE1(),
-        },
+        cache: cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } }),
       };
       const mockStorageEntry = createStorageHandlerMock(mockStorage);
       const mockConfig: StorageConfig = {
@@ -49,7 +47,7 @@ describe('createRemoteInfoRepository', () => {
       };
       createCacheStore(mockConfig);
 
-      expect(mockStorage['remotes']).toEqual({});
+      expect(mockStorage.cache).toEqual(cacheDocument());
     });
   });
 
@@ -93,44 +91,44 @@ describe('createRemoteInfoRepository', () => {
 
   describe('addOrUpdate', () => {
     it('should not alter storage if not committed', () => {
-      const { remoteInfoRepo, mockStorage } = setupWithCache({});
+      const { remoteInfoRepo, stored } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
 
-      expect(mockStorage['remotes']).toEqual({});
+      expect(stored()).toEqual({});
     });
 
     it('should update changes after commit', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({});
+      const { remoteInfoRepo, stored, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
-      expect(mockStorage['remotes']).toEqual({});
+      expect(stored()).toEqual({});
 
       cache.commit();
-      expect(mockStorage['remotes']).toEqual({ 'team/mfe1': mockRemoteInfo_MFE1() });
+      expect(stored()).toEqual({ 'team/mfe1': mockRemoteInfo_MFE1() });
     });
 
     it('should update if not in list', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
+      const { remoteInfoRepo, stored, cache } = setupWithCache({
         'team/mfe1': 'MOCK_REMOTE_INFO',
       });
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
       cache.commit();
 
-      expect(mockStorage['remotes']['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
+      expect(stored()['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
     });
 
     it('should not affect other entries', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
+      const { remoteInfoRepo, stored, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE2());
       cache.commit();
 
-      expect(mockStorage['remotes']['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
-      expect(mockStorage['remotes']['team/mfe2']).toEqual(mockRemoteInfo_MFE2());
+      expect(stored()['team/mfe1']).toEqual(mockRemoteInfo_MFE1());
+      expect(stored()['team/mfe2']).toEqual(mockRemoteInfo_MFE2());
     });
 
     it('should return the repository instance for chaining', () => {
@@ -252,18 +250,18 @@ describe('createRemoteInfoRepository', () => {
 
   describe('remove', () => {
     it('should remove a remoteEntry scope from the cache', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
+      const { remoteInfoRepo, stored, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
       });
 
       remoteInfoRepo.remove('team/mfe1');
       cache.commit();
 
-      expect(mockStorage['remotes']).toEqual({});
+      expect(stored()).toEqual({});
     });
 
     it('should not remove other remoteEntry scope', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({
+      const { remoteInfoRepo, stored, cache } = setupWithCache({
         'team/mfe1': mockRemoteInfo_MFE1(),
         'team/mfe2': mockRemoteInfo_MFE2(),
       });
@@ -271,7 +269,7 @@ describe('createRemoteInfoRepository', () => {
       remoteInfoRepo.remove('team/mfe1');
       cache.commit();
 
-      expect(mockStorage['remotes']).toEqual({
+      expect(stored()).toEqual({
         'team/mfe2': mockRemoteInfo_MFE2(),
       });
     });
@@ -381,17 +379,17 @@ describe('createRemoteInfoRepository', () => {
     });
 
     it('should persist a write made after the rollback once it is committed', () => {
-      const { remoteInfoRepo, mockStorage, cache } = setupWithCache({});
+      const { remoteInfoRepo, stored, cache } = setupWithCache({});
 
       remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
       cache.rollback();
       remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE2());
 
-      expect(mockStorage['remotes']).toEqual({});
+      expect(stored()).toEqual({});
 
       cache.commit();
 
-      expect(mockStorage['remotes']).toEqual({ 'team/mfe2': mockRemoteInfo_MFE2() });
+      expect(stored()).toEqual({ 'team/mfe2': mockRemoteInfo_MFE2() });
     });
   });
 });

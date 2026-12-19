@@ -7,6 +7,8 @@ import {
   mockRemoteEntry_MFE2,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
+import { parseCache } from './3.adapters/storage/cache.store';
+import { onWebStorage, restamp } from 'lib/testing/stored-state';
 
 describe('initFederation (storage commits)', () => {
   let setItem: ReturnType<typeof vi.spyOn<Storage, 'setItem'>>;
@@ -46,19 +48,38 @@ describe('initFederation (storage commits)', () => {
     vi.restoreAllMocks();
   });
 
-  it('should write every storage key exactly once on a cold init', async () => {
+  const writtenKeys = () => setItem.mock.calls.map(([key]) => key);
+  const storedCache = (namespace: string) =>
+    parseCache(JSON.parse(sessionStorage.getItem(`${namespace}.cache`)!));
+
+  it('should write the cache exactly once on a cold init', async () => {
     await init('cold');
 
-    const keys = setItem.mock.calls.map(([key]) => key);
+    expect(writtenKeys()).toEqual(['cold.cache']);
+  });
 
-    expect(keys).toEqual([...new Set(keys)]);
-    // `cache-state` carries the version stamp a cold storage gets once; see `createStorageConfig`.
-    expect([...keys].sort()).toEqual([
-      'cold.cache-state',
-      'cold.remotes',
-      'cold.scoped-externals',
-      'cold.shared-externals',
-    ]);
+  // Dropped at startup, so it is written once more when the init commits.
+  it('should replace a cache stamped by another version, and store a valid one', async () => {
+    await init('stale');
+    restamp(onWebStorage(sessionStorage, 'stale'), '0.0.1');
+    setItem.mockClear();
+    fetches = 0;
+
+    await init('stale');
+
+    expect(fetches).toBe(Object.keys(mockManifest()).length);
+    expect(writtenKeys()).toEqual(['stale.cache', 'stale.cache']);
+    expect(storedCache('stale')).toBeDefined();
+  });
+
+  it('should start cold on a cache it cannot parse', async () => {
+    sessionStorage.setItem('corrupt.cache', '{');
+    setItem.mockClear();
+
+    await expect(init('corrupt')).resolves.toBeDefined();
+
+    expect(fetches).toBe(Object.keys(mockManifest()).length);
+    expect(storedCache('corrupt')).toBeDefined();
   });
 
   // 4.x stored shared chunks under their own key; v5 keeps them on their owners and leaves that key alone, an
@@ -75,7 +96,7 @@ describe('initFederation (storage commits)', () => {
     const touched = [...getItem.mock.calls, ...setItem.mock.calls, ...removeItem.mock.calls].map(
       ([key]) => key
     );
-    expect(touched).toContain('orphan.remotes');
+    expect(touched).toContain('orphan.cache');
     expect(touched).not.toContain('orphan.shared-chunks');
     expect(sessionStorage.getItem('orphan.shared-chunks')).toBe(orphan);
   });
@@ -142,9 +163,7 @@ describe('initFederation (storage commits)', () => {
     );
 
     expect(fetches).toBe(1);
-    expect(setItem.mock.calls.map(([key]) => key)).toEqual(
-      expect.arrayContaining(['added.remotes', 'added.shared-externals'])
-    );
+    expect(writtenKeys()).toEqual(['added.cache']);
   });
 
   it('should reproduce the cold result when every cached remote is overridden', async () => {

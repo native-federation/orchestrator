@@ -14,9 +14,6 @@ import {
 } from 'lib/testing/pooling/generate-portfolio';
 import { TIMEOUT, run } from 'lib/testing/pooling/property-harness';
 import { portfolio } from 'lib/testing/pooling/portfolio';
-import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
-import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
-import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { onGlobalThis, restamp } from 'lib/testing/stored-state';
 
 /**
@@ -128,18 +125,11 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
     // every remote.
     upgrade: (entries: RemoteEntry[], stamp: string | null) =>
       page(() => {
+        // Over a page that commits nothing, so the restamp is what the next one opens.
+        next();
         restamp(onGlobalThis(storage), stamp);
-        const { clearStorage } = createStorageConfig(
-          {
-            storage: globalThisStorageEntry,
-            storageNamespace: storage,
-            exposeStorageGetter: false,
-          },
-          createMockLogHandler()
-        );
-        expect(clearStorage).toBe(true);
-        p.reload(true);
-        fresh = false;
+        p.reload();
+        expect(p.stored()).toEqual({});
         return p.runInit(entries);
       }),
   };

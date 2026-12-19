@@ -1,5 +1,5 @@
 import {
-  STORAGE_KEYS,
+  CACHE_KEY,
   type StorageConfig,
   type StorageEntry,
   type StorageEntryHandler,
@@ -8,22 +8,9 @@ import {
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
 import { globalThisStorageEntry } from './global-this.storage';
 import { publishStorageInfo } from './publish-storage-info';
-import { ORCHESTRATOR_VERSION } from 'lib/core/4.config/orchestrator-version';
-import { createCacheState } from 'lib/core/3.adapters/storage/cache-state';
 
-// Every entry goes, not only the outdated one: a warm init skips fetching any remote it still has
-// cached, so a dropped externals entry would never be refilled.
-const isOutdatedCache = (storage: StorageEntryHandler): boolean => {
-  const cacheState = createCacheState(storage);
-  if (cacheState.read().version === ORCHESTRATOR_VERSION) return false;
-  cacheState.update({ version: ORCHESTRATOR_VERSION, undecidedScopes: [] });
-  return Object.values(STORAGE_KEYS)
-    .filter(key => key !== STORAGE_KEYS.cacheState)
-    .some(key => storage(key, null).get() !== null);
-};
-
-// After one failed write the page stops persisting and keeps every later write in memory: a cache-state update
-// would otherwise re-stamp the version, and a rollback would re-read the half-written records.
+// After one failed write the page stops persisting and keeps every later write in memory: the next page starts
+// cold, as the warning says, and a rollback reads this page's last commit.
 const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntryHandler => {
   let failed = false;
   // JSON text, as the built-in storages keep it, so a value reads back the same whether or not its write failed.
@@ -37,8 +24,8 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
       } catch (error) {
         failed = true;
         try {
-          // Replaces the stamp with the smallest value, so the next page clears the cache.
-          storage(STORAGE_KEYS.cacheState, null).set(null);
+          // Replaces the stale cache with the smallest value, which frees its quota; the next page starts cold.
+          storage(CACHE_KEY, null).set(null);
         } catch {
           /* the next page may inherit the broken cache */
         }
@@ -89,10 +76,5 @@ export const createStorageConfig = (
       exposeGetter: override.exposeStorageGetter ?? true,
     });
   }
-  const outdated = isOutdatedCache(storage);
-
-  return {
-    storage,
-    clearStorage: (override.clearStorage ?? false) || outdated,
-  };
+  return { storage, clearStorage: override.clearStorage ?? false };
 };

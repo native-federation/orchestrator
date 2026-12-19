@@ -365,7 +365,7 @@ export const portfolio = (
   };
 
   // Commits this page and opens the next one over the same storage: a warm page that has refetched nothing, or
-  // with `clearStorage` the page a startup that found the cache outdated opens.
+  // with `clearStorage` a page that starts cold.
   const reload = (clearStorage = false): void => {
     if (!realRepositories) throw new Error('reload() needs realRepositories.');
     adapters.cache.commit();

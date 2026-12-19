@@ -10,13 +10,13 @@ export const createStateDump =
   (msg: string): void =>
     config.log.debug(0, msg, {
       remotes: { ...ports.remoteInfoRepo.getAll() },
-      'shared-externals': ports.sharedExternalsRepo
+      shared: ports.sharedExternalsRepo
         .getScopes({ includeGlobal: true })
         .reduce(
           (acc, scope) => ({ ...acc, [scope]: ports.sharedExternalsRepo.getFromScope(scope) }),
           {}
         ),
-      'scoped-externals': ports.scopedExternalsRepo.getAll(),
+      scoped: ports.scopedExternalsRepo.getAll(),
     });
 
 export function createRollbackChanges(

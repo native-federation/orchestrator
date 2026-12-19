@@ -39,6 +39,14 @@ describe('createRollbackChanges', () => {
     expect(dumpedAt).toBeLessThan(rolledBackAt);
   });
 
+  // Named like the sections of the stored document.
+  it('should dump the remotes, scoped and shared externals', async () => {
+    await rollbackChanges('[label]');
+
+    const [, , dump] = vi.mocked(config.log.debug).mock.calls[0]!;
+    expect(Object.keys(dump as object).sort()).toEqual(['remotes', 'scoped', 'shared']);
+  });
+
   it('should still roll back when the logger throws, then reject with its error', async () => {
     vi.mocked(config.log.debug).mockImplementation(() => {
       throw new Error('logger failed');

@@ -373,11 +373,11 @@ classDiagram
 
 #### Example Cached Externals
 
-`entries` maps every specifier a copy ships to its file, and `eagerChunks` is the list as received; `chunkImports` is stored with the remote. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
+Both sections of the stored `cache` document; `entries` maps every specifier a copy ships to its file, and `eagerChunks` is the list as received; `chunkImports` is stored with the remote. Scoped externals are stored per remote name. The action field is calculated during the dependency resolution phase:
 
 ```json
 {
-  "shared-externals": {
+  "shared": {
     "__GLOBAL__": {
       "dep-a": {
         "dirty": false,
@@ -457,7 +457,7 @@ classDiagram
       }
     }
   },
-  "scoped-externals": {
+  "scoped": {
     "team/mfe1": {
       "dep-b": {
         "tag": "4.5.6",

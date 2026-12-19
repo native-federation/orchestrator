@@ -15,18 +15,10 @@ type StorageEntryCreator = {
   type?: StorageType;
 };
 
-const STORAGE_KEYS = {
-  remotes: 'remotes',
-  sharedExternals: 'shared-externals',
-  scopedExternals: 'scoped-externals',
-  cacheState: 'cache-state',
-} as const;
+// Permanent: a shipped key can never be renamed or removed, so new cross-page state becomes a field of it.
+const CACHE_KEY = 'cache';
 
-type StorageKey = (typeof STORAGE_KEYS)[keyof typeof STORAGE_KEYS];
-
-// The orchestrator version that wrote the cache, beside the records: a cache stamped with any other is dropped.
-// `undecidedScopes` are the share scopes a runtime load wrote since their serving builds were last decided.
-type CacheState = { version: string; undecidedScopes: string[] };
+type StorageKey = typeof CACHE_KEY;
 
 type StorageEntryHandler = <TValue>(key: string, initialValue: TValue) => StorageEntry<TValue>;
 
@@ -51,6 +43,5 @@ export {
   StorageEntryCreator,
   StorageType,
   StorageKey,
-  STORAGE_KEYS,
-  CacheState,
+  CACHE_KEY,
 };
