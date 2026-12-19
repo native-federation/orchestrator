@@ -17,7 +17,7 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
-import { onGlobalThis, readStored, restamp } from 'lib/testing/stored-state';
+import { onGlobalThis, restamp } from 'lib/testing/stored-state';
 
 /**
  * The serving-build step decides only the share scopes something wrote: this init before deciding, or a runtime
@@ -100,7 +100,9 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
       const importMap = await step();
       return {
         importMap,
-        stored: readStored(onGlobalThis(storage)),
+        // Both rigs run the same build, so the raw namespace is compared as it is: whatever the storage layout,
+        // a key one rig writes and the other skips shows up.
+        stored: structuredClone((globalThis as unknown as Record<string, unknown>)[storage]),
       };
     } catch (error) {
       return { error: (error as Error).message };
