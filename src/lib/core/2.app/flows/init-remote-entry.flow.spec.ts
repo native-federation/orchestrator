@@ -6,6 +6,7 @@ import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/sco
 import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
+import { readStored } from 'lib/testing/stored-state';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockConfig } from 'lib/testing/config.mock';
 import { NFError } from 'lib/core/native-federation.error';
@@ -45,6 +46,16 @@ const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = 
     shared: deps,
     ...o,
   }) as unknown as RemoteEntry;
+
+// The real repositories over one mock storage, so a spec can read what a load committed.
+const realRepositories = (storageRef: Record<string, unknown>) => {
+  const storage = { storage: createStorageHandlerMock(storageRef), clearStorage: false };
+  return {
+    remoteInfoRepo: createRemoteInfoRepository(storage),
+    scopedExternalsRepo: createScopedExternalsRepository(storage),
+    sharedExternalsRepo: createSharedExternalsRepository(storage),
+  };
+};
 
 // Bare chunks, so a refused load has chunk rows to leave behind.
 const withChunks = (chunk: string): Partial<RemoteEntry> => ({
@@ -98,7 +109,6 @@ describe('init-remote-entry flow: a failed load', () => {
 
   beforeEach(async () => {
     storageRef = {};
-    const storage = { storage: createStorageHandlerMock(storageRef), clearStorage: false };
 
     config = mockConfig();
     config.strict.strictExternalCompatibility = true;
@@ -106,9 +116,7 @@ describe('init-remote-entry flow: a failed load', () => {
 
     adapters = {
       ...mockAdapters(),
-      remoteInfoRepo: createRemoteInfoRepository(storage),
-      scopedExternalsRepo: createScopedExternalsRepository(storage),
-      sharedExternalsRepo: createSharedExternalsRepository(storage),
+      ...realRepositories(storageRef),
       versionCheck: createVersionCheck(),
     };
     served = {};
@@ -349,14 +357,11 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
 
   beforeEach(async () => {
     storageRef = {};
-    const storage = { storage: createStorageHandlerMock(storageRef), clearStorage: false };
     const config = mockConfig();
     config.strict.strictExternalCompatibility = true;
     adapters = {
       ...mockAdapters(),
-      remoteInfoRepo: createRemoteInfoRepository(storage),
-      scopedExternalsRepo: createScopedExternalsRepository(storage),
-      sharedExternalsRepo: createSharedExternalsRepository(storage),
+      ...realRepositories(storageRef),
       versionCheck: createVersionCheck(),
     };
     served = {};
@@ -380,7 +385,7 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
   });
 
   it('starts from an init that leaves nothing to decide', () => {
-    expect(storageRef['cache-state']).toBeUndefined();
+    expect(readStored({ get: key => storageRef[key] }).undecidedScopes).toEqual([]);
   });
 
   it('marks exactly the share scopes the load wrote', async () => {
@@ -392,7 +397,10 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
 
     await initRemoteEntry('http://r1/remoteEntry.json', 'r1');
 
-    expect(storageRef['cache-state']).toEqual({ undecidedScopes: [GLOBAL_SCOPE, 'team'] });
+    expect(readStored({ get: key => storageRef[key] }).undecidedScopes).toEqual([
+      GLOBAL_SCOPE,
+      'team',
+    ]);
   });
 
   it('marks nothing for a load it rolls back', async () => {
@@ -406,8 +414,67 @@ describe('init-remote-entry flow: the scopes left to decide', () => {
       "Could not process remote 'r1'"
     );
 
-    expect(storageRef['cache-state']).toBeUndefined();
+    expect(readStored({ get: key => storageRef[key] }).undecidedScopes).toEqual([]);
     expect(adapters.sharedExternalsRepo.isUndecided('team')).toBe(false);
+  });
+});
+
+// Nothing waits between get-remote-entry's "is it stored" check and update-cache's write, so a second load of a
+// remote whose first load is still fetching finds it stored once its own fetch returns. Any real wait added between
+// the two (a timer, I/O) would let both loads write it.
+describe('init-remote-entry flow: overlapping loads', () => {
+  let storageRef: Record<string, unknown>;
+  let adapters: DrivingContract;
+  let initRemoteEntry: InitRemoteEntryFlow;
+
+  beforeEach(() => {
+    storageRef = {};
+    const config = mockConfig();
+    adapters = {
+      ...mockAdapters(),
+      ...realRepositories(storageRef),
+      versionCheck: createVersionCheck(),
+    };
+    const drivers = createInitDrivers({ config, adapters });
+    initRemoteEntry = createInitRemoteEntryFlow({ flow: drivers, adapters, config });
+  });
+
+  it('stores a remote once when it is loaded again while its first load is still fetching', async () => {
+    const served: Record<string, () => RemoteEntry> = {
+      'http://a/remoteEntry.json': () =>
+        entry('a', [
+          shared('x', '1.0.0', '^1.0.0'),
+          shared('z', '1.0.0', '^1.0.0'),
+          shared('y', '1.0.0', '^1.0.0', { singleton: false }),
+        ]),
+      'http://b/remoteEntry.json': () => entry('b', [shared('x', '1.0.0', '^1.0.0')]),
+    };
+    // In call order: the first `a` returns last, after `b` and after the second `a`.
+    const delays = [5, 0, 1];
+    adapters.remoteEntryProvider.provide = vi.fn(
+      (url: string) =>
+        new Promise<RemoteEntry>(resolve =>
+          setTimeout(() => resolve(served[url]!()), delays.shift())
+        )
+    );
+
+    await Promise.all([
+      initRemoteEntry('http://a/remoteEntry.json', 'a'),
+      initRemoteEntry('http://b/remoteEntry.json', 'b'),
+      initRemoteEntry('http://a/remoteEntry.json', 'a'),
+    ]);
+
+    const { remotes, shared: externals, scoped } = readStored({ get: key => storageRef[key] });
+    expect(Object.keys(remotes!).sort()).toEqual(['a', 'b']);
+    const rowsOf = (remote: string) =>
+      Object.values(externals!)
+        .flatMap(scope => Object.values(scope))
+        .flatMap(external => external.versions)
+        .flatMap(version => version.remotes.filter(copy => copy.name === remote))
+        .map(copy => Object.keys(copy.entries));
+    expect(rowsOf('a').sort()).toEqual([['x'], ['z']]);
+    expect(rowsOf('b')).toEqual([['x']]);
+    expect(Object.keys(scoped!['a']!)).toEqual(['y']);
   });
 });
 

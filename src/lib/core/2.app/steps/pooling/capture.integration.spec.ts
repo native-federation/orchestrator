@@ -1,6 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
+import {
+  GLOBAL_SCOPE,
+  type ImportMap,
+  type RemoteEntry,
+  type SharedExternal,
+} from 'lib/core/1.domain';
 import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
@@ -11,6 +16,7 @@ import {
   findSplitRemotes,
   packageOfInScope,
 } from 'lib/testing/pooling/no-tear';
+import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 
 /**
  * The recorded portfolios from `e2e/fixtures`, through the real init flow in jsdom, judged by both no-tear
@@ -61,12 +67,7 @@ async function init(names: string[]) {
 
   const maps = document.head.querySelectorAll('script[type="importmap"]');
   const importMap = JSON.parse(maps[maps.length - 1]!.textContent!) as ImportMap;
-  const stored = (
-    globalThis as unknown as Record<
-      string,
-      Record<string, Record<string, Record<string, SharedExternal>>>
-    >
-  )[ns]!['shared-externals']!['__GLOBAL__']!;
+  const stored = readStored(onGlobalThis(ns)).shared![GLOBAL_SCOPE];
   // Per pool: outside a pool the unit is the package, not the family, and two pools are coordinated by
   // nobody, so each is judged on its own.
   const pools = new Map<string, Record<string, SharedExternal>>();

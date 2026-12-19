@@ -1,11 +1,12 @@
 import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { join, resolve } from 'node:path';
-import type { ImportMap, RemoteEntry, RemoteInfo, SharedExternals } from 'lib/core/1.domain';
+import type { ImportMap, RemoteEntry, SharedExternals } from 'lib/core/1.domain';
 import { compile, startServer, MANIFEST_URL, PAGE_HOST, type Harness } from './server';
 import type { BootOptions, Session } from './boot';
 import { labelSharedInfoByNpmScope } from 'lib/testing/pooling/label-by-npm-scope';
 import { type GroupTear, tearsByPool } from 'lib/testing/pooling/no-tear';
+import { readStored } from 'lib/testing/stored-state';
 
 /**
  * The test fixture. `nf.init` is one page load: the browser fetches the manifest and the remote
@@ -221,6 +222,10 @@ export const test = base.extend<{ nf: Federation }, Worker>({
     };
 
     const session = () => call<Session>(page, 'session');
+    const stored = async (namespace: string) => {
+      const storage = await call<Record<string, string>>(page, 'storage');
+      return readStored({ get: key => storage[`${namespace}.${key}`] });
+    };
 
     const nf: Federation = {
       init: async (remotes, opts = {}) => {
@@ -307,23 +312,16 @@ export const test = base.extend<{ nf: Federation }, Worker>({
       },
 
       tears: async (namespace = storedIn) => {
-        const storage = await call<Record<string, string>>(page, 'storage');
-        const remotes = JSON.parse(storage[`${namespace}.remotes`] ?? '{}') as Record<
-          string,
-          RemoteInfo
-        >;
+        const { remotes } = await stored(namespace);
         const scopeUrls = Object.fromEntries(
-          Object.entries(remotes).map(([name, info]) => [name, info.scopeUrl])
+          Object.entries(remotes ?? {}).map(([name, info]) => [name, info.scopeUrl])
         );
         const importMap = merge(await nf.maps());
         return tearsByPool({ importMap, externals: await nf.store(namespace), scopeUrls, hosts });
       },
 
       store: async (namespace = 'e2e') =>
-        JSON.parse(
-          (await call<Record<string, string>>(page, 'storage'))[`${namespace}.shared-externals`] ??
-            '{}'
-        ) as SharedExternals,
+        (await stored(namespace)).shared ?? ({} as SharedExternals),
     };
 
     await use(nf);

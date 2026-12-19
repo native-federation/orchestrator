@@ -6,6 +6,7 @@ import {
   mockRemoteEntry_MFE1,
   mockRemoteEntry_MFE2,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
+import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
 
 describe('initFederation (storage commits)', () => {
   let setItem: ReturnType<typeof vi.spyOn<Storage, 'setItem'>>;
@@ -93,6 +94,36 @@ describe('initFederation (storage commits)', () => {
     expect(fetches).toBe(0);
     expect(setItem).not.toHaveBeenCalled();
     expect(storageSnapshot()).toEqual(afterCold);
+  });
+
+  // The warm match rebuilds a stored remote's URL as `<scope>remoteEntry.json`, so an entry with another file name,
+  // or listed with a query, never matches and is fetched again on every warm page. These rows pin today's behaviour.
+  it.each([
+    ['remoteEntry.json', 0],
+    ['entry.json', 1],
+    ['remoteEntry.json?v=1', 1],
+  ])('should fetch a remote listed as %s %i time(s) on a warm init', async (file, warmFetches) => {
+    globalThis.fetch = vi.fn(async () => {
+      fetches++;
+      return { ok: true, json: async () => mockRemoteEntry_MFE1() } as Response;
+    });
+    const initListing = () =>
+      initFederation(
+        { 'team/mfe1': mockScopeUrl_MFE1({ file }) },
+        {
+          storage: sessionStorageEntry,
+          storageNamespace: `listed-as-${file}`,
+          setImportMapFn: async importMap => importMap,
+          loadModuleFn: async () => ({}),
+        }
+      );
+    await initListing();
+    expect(fetches).toBe(1);
+    fetches = 0;
+
+    await initListing();
+
+    expect(fetches).toBe(warmFetches);
   });
 
   it('should write to storage again once a new remote is added', async () => {

@@ -17,6 +17,7 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
+import { onGlobalThis, readStored, restamp } from 'lib/testing/stored-state';
 
 /**
  * The serving-build step decides only the share scopes something wrote: this init before deciding, or a runtime
@@ -27,7 +28,7 @@ import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
  * Each sequence starts cold and ends with two warm inits, so the first warm init after the cold one, and the
  * inits after runtime loads, are always compared. Between them: runtime loads (on the page, or on a reloaded page
  * with no init of its own), redeploys to a new URL (eviction, a dropped package), `touch`, `reelect`, and an
- * upgrade: a startup that finds `cache-state` missing or stamped by another version. Portfolios
+ * upgrade: a startup that finds the cache unstamped or stamped by another version. Portfolios
  * draw strict or not, a host, declared and chunked builds, label noise, `latestSharedExternal`, and remotes in the
  * global and a named share scope side by side. `portfolio()` also checks after every commit that storage holds
  * the record the page holds, which a write the gate skipped would break.
@@ -99,7 +100,7 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
       const importMap = await step();
       return {
         importMap,
-        stored: structuredClone((globalThis as unknown as Record<string, unknown>)[storage]),
+        stored: readStored(onGlobalThis(storage)),
       };
     } catch (error) {
       return { error: (error as Error).message };
@@ -125,11 +126,7 @@ function rigFor(spec: PortfolioSpec, decideEveryScope: boolean) {
     // every remote.
     upgrade: (entries: RemoteEntry[], stamp: string | null) =>
       page(() => {
-        const namespace = (globalThis as unknown as Record<string, Record<string, unknown>>)[
-          storage
-        ]!;
-        if (stamp === null) delete namespace['cache-state'];
-        else namespace['cache-state'] = { ...(namespace['cache-state'] as object), version: stamp };
+        restamp(onGlobalThis(storage), stamp);
         const { clearStorage } = createStorageConfig(
           {
             storage: globalThisStorageEntry,

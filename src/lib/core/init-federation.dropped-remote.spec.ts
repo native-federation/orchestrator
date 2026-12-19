@@ -3,6 +3,7 @@ import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
 import type { ModeProfileConfig } from './2.app/config/mode.contract';
 import { cachingProfile, defaultProfile } from './4.config/mode';
+import { onWebStorage, readStored, restamp } from 'lib/testing/stored-state';
 
 /**
  * With `profile.mergeManifests: false`, a warm init after the manifest dropped a remote must build what a cold init
@@ -19,6 +20,7 @@ describe('initFederation (a remote the manifest does not list)', () => {
     requiredVersion?: string;
     strictVersion?: boolean;
     pool?: string;
+    singleton?: boolean;
   };
 
   const entry = (name: string, shared: Record<string, Shared>) => ({
@@ -28,7 +30,7 @@ describe('initFederation (a remote the manifest does not list)', () => {
     exposes: [{ key: './x', outFileName: 'x.js' }],
     shared: Object.entries(shared).map(([packageName, s]) => ({
       packageName,
-      singleton: true,
+      singleton: s.singleton ?? true,
       strictVersion: s.strictVersion ?? false,
       requiredVersion: s.requiredVersion ?? `^${s.version}`,
       version: s.version,
@@ -72,14 +74,11 @@ describe('initFederation (a remote the manifest does not list)', () => {
     return { result, importMap: importMap! };
   };
 
-  // Every storage key but `cache-state`, whose marks record what this page decided, not what it holds.
-  const records = (namespace: string) =>
-    Object.fromEntries(
-      ['remotes', 'shared-externals', 'scoped-externals'].map(key => [
-        key,
-        JSON.parse(sessionStorage.getItem(`${namespace}.${key}`) ?? 'null'),
-      ])
-    );
+  // The stored records, without the stamp and the marks, which record what this page decided, not what it holds.
+  const records = (namespace: string) => {
+    const { remotes, shared, scoped } = readStored(onWebStorage(sessionStorage, namespace));
+    return { remotes, shared, scoped };
+  };
 
   const expectWarmAsCold = async (
     all: ReturnType<typeof entry>[],
@@ -166,7 +165,7 @@ describe('initFederation (a remote the manifest does not list)', () => {
 
     const page2 = await init('dynamic', [entries[0]!]);
 
-    expect(Object.keys(records('dynamic')['remotes'])).toEqual(['r0']);
+    expect(Object.keys(records('dynamic').remotes!)).toEqual(['r0']);
     expect(JSON.stringify(page2.importMap)).not.toContain('http://r1/');
     vi.mocked(globalThis.fetch).mockClear();
     await page2.result.initRemoteEntry('http://r1/remoteEntry.json', 'r1');
@@ -187,10 +186,27 @@ describe('initFederation (a remote the manifest does not list)', () => {
 
     const page2 = await init('merged', [entries[0]!], { profile });
 
-    expect(Object.keys(records('merged')['remotes']).sort()).toEqual(['r0', 'r1']);
+    expect(Object.keys(records('merged').remotes!).sort()).toEqual(['r0', 'r1']);
     expect(page2.importMap.imports).toMatchObject({
       rx: 'http://r1/rx.js',
       'r1/./x': 'http://r1/x.js',
     });
+  });
+
+  // Another version's stamp purges the whole cache, so a remote the next manifest omits takes its scoped copies along.
+  // Compared on the map only: a cold page leaves `scoped` unwritten where a purged one stores it empty.
+  it('builds what a cold page builds after a version change drops a remote with scoped externals', async () => {
+    entries = [
+      entry('r0', { rx: { version: '7.0.0' } }),
+      entry('r1', { rx: { version: '7.1.0' }, lib: { version: '1.0.0', singleton: false } }),
+    ];
+    const kept = [entries[0]!];
+    const cold = await init('purge-cold', kept, { profile: {} });
+    await init('purge', entries, { profile: {} });
+    restamp(onWebStorage(sessionStorage, 'purge'), '0.0.0');
+
+    const warm = await init('purge', kept, { profile: {} });
+
+    expect(warm.importMap).toEqual(cold.importMap);
   });
 });

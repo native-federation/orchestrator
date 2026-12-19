@@ -21,6 +21,9 @@ import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
  *   dense-chunked (`team-b`);
  * - dynamic: the `initRemoteEntry` path, which no init row reaches;
  * - preload: the bundle chunks of an eager `preload: true` record, preloaded only when its build serves.
+ *
+ * The warm rows load `mixed`, `pooled`, `preload` and `strict` (copies in the `strict` share scope) a second time over
+ * the first page's storage: what the first page stored must rebuild its map and preloads without a fetch.
  */
 const FIXTURES = resolve(__dirname, '../../../e2e/fixtures');
 
@@ -98,6 +101,9 @@ const INPUTS: Record<string, () => Entry> = {
   'b-mfe4': () => copy('mfe4', 'team-b', 'team/b-mfe4'),
   'b-mfe8': () => copy('mfe8', 'team-b', 'team/b-mfe8'),
   'b-mfe8b': () => copy('mfe8', 'team-b', 'team/b-mfe8b'),
+  's-mfe1': () => copy('mfe1', 'strict', 'team/s-mfe1'),
+  's-mfe3': () => copy('mfe3', 'strict', 'team/s-mfe3'),
+  's-v410': () => copy('legacy/v410', 'strict', 'team/s-v410'),
 };
 
 const url = (key: string) => `http://${key}/remoteEntry.json`;
@@ -117,16 +123,22 @@ const sortDeep = (value: unknown): unknown =>
 const settle = () => new Promise(r => setTimeout(r));
 
 let namespace = 0;
+let fetches = 0;
 
-async function pin(keys: string[], dynamic: string[]) {
+async function pin(
+  keys: string[],
+  dynamic: string[],
+  storageNamespace = `nf-legacy-pin-${namespace++}`
+) {
   const entries = new Map([...keys, ...dynamic].map(k => [url(k), INPUTS[k]!()]));
-  vi.stubGlobal('fetch', (u: string) =>
-    Promise.resolve({
+  vi.stubGlobal('fetch', (u: string) => {
+    fetches++;
+    return Promise.resolve({
       ok: true,
       status: 200,
       json: () => Promise.resolve(structuredClone(entries.get(u))),
-    })
-  );
+    });
+  });
 
   const maps: ImportMap[] = [];
   const preloaded: string[][] = [];
@@ -134,7 +146,7 @@ async function pin(keys: string[], dynamic: string[]) {
     Object.fromEntries(keys.map(k => [entries.get(url(k))!.name, url(k)])),
     {
       storage: globalThisStorageEntry,
-      storageNamespace: `nf-legacy-pin-${namespace++}`,
+      storageNamespace,
       logger: { debug: () => {}, warn: () => {}, error: () => {} },
       setImportMapFn: async map => {
         maps.push(structuredClone(map));
@@ -169,6 +181,18 @@ async function pin(keys: string[], dynamic: string[]) {
   return JSON.stringify(sortDeep(pinned), null, 2) + '\n';
 }
 
+const POOLED = [
+  'mfe3',
+  't-mfe1',
+  't-mfe3',
+  't-mfe4',
+  't-mfe8',
+  'b-mfe3',
+  'b-mfe4',
+  'b-mfe8',
+  'b-mfe8b',
+];
+
 describe('initFederation (legacy import map pin)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
@@ -179,16 +203,28 @@ describe('initFederation (legacy import map pin)', () => {
 
   it.each([
     ['mixed', [...MFES, 'v410'], []],
-    [
-      'pooled',
-      ['mfe3', 't-mfe1', 't-mfe3', 't-mfe4', 't-mfe8', 'b-mfe3', 'b-mfe4', 'b-mfe8', 'b-mfe8b'],
-      [],
-    ],
+    ['pooled', POOLED, []],
     ['dynamic', ['mfe3'], ['v410', 'mfe2', 'mfe10', 'mfe1', 't-mfe1', 't-mfe3', 't-mfe8', 'mfe6']],
     ['preload', ['v410'], []],
   ])('%s', async (row, keys, dynamic) => {
     await expect(await pin(keys, dynamic)).toMatchFileSnapshot(
       resolve(FIXTURES, 'legacy', `${row}.importmap.json`)
     );
+  });
+
+  it.each([
+    ['mixed', [...MFES, 'v410']],
+    ['pooled', POOLED],
+    ['preload', ['v410']],
+    ['strict', ['mfe3', 's-mfe1', 's-mfe3', 's-v410']],
+  ])('%s: a warm page fetches nothing and builds what the cold one did', async (_, keys) => {
+    const storageNamespace = `nf-legacy-warm-${namespace++}`;
+    const cold = await pin(keys, [], storageNamespace);
+    fetches = 0;
+
+    const warm = await pin(keys, [], storageNamespace);
+
+    expect(fetches).toBe(0);
+    expect(warm).toBe(cold);
   });
 });

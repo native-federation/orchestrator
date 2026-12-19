@@ -1,14 +1,9 @@
-import type {
-  DenseSharedInfo,
-  RemoteEntry,
-  RemoteInfo,
-  SharedExternal,
-  SharedExternals,
-} from 'lib/core/1.domain';
+import type { DenseSharedInfo, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
+import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 
 /**
  * A cache stamped by another orchestrator version is dropped (`cache-state`), so a
@@ -104,15 +99,15 @@ describe('stored shape', () => {
     ]);
     p.reload();
 
+    // The key names are pinned off the raw namespace, the sections through the reader every spec uses.
     const storage = (globalThis as unknown as Record<string, Record<string, unknown>>)[NAMESPACE]!;
-    const externals = Object.values(storage['shared-externals'] as SharedExternals).flatMap(scope =>
+    const stored = readStored(onGlobalThis(NAMESPACE));
+    const externals = Object.values(stored.shared!).flatMap(scope =>
       Object.values(scope)
     ) as SharedExternal[];
     const versions = externals.flatMap(e => e.versions);
-    const remotes = Object.values(storage['remotes'] as Record<string, RemoteInfo>);
-    const scoped = Object.values(
-      storage['scoped-externals'] as Record<string, Record<string, object>>
-    ).flatMap(byExternal => Object.values(byExternal));
+    const remotes = Object.values(stored.remotes!);
+    const scoped = Object.values(stored.scoped!).flatMap(byExternal => Object.values(byExternal));
 
     expect({
       storage: Object.keys(storage).sort(),
