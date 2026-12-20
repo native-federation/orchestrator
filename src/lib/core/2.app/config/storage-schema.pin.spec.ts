@@ -18,7 +18,7 @@ import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
  * drops one fails here, and the fix is to update the list and say so in the release notes.
  *
  * The keys are read off what a real page commits, so the portfolio below must exercise every optional
- * field: a host with exposes, integrity and chunks, a scoped external with a bundle, a copy published dense
+ * field: a host with a version, exposes, integrity and chunks, a scoped external with a bundle, a copy published dense
  * (`dense`), a subpool (`servedBy`), an island (`poolCause`) and a stored election (`poolName`, `poolWinner`).
  */
 describe('stored shape', () => {
@@ -72,6 +72,7 @@ describe('stored shape', () => {
         'host',
         {
           exposes: [{ key: './App', outFileName: 'app.js' }],
+          version: '1.0.0',
           integrity: { 'fw_core.js': 'sha384-pinned' },
           chunks: { 'browser-shared': ['chunk-1.js'] },
         },
@@ -131,7 +132,7 @@ describe('stored shape', () => {
         'servedBy',
         'strictVersion',
       ],
-      remoteInfo: ['exposes', 'integrity', 'scopeUrl'],
+      remoteInfo: ['exposes', 'integrity', 'scopeUrl', 'version'],
       remoteModule: ['file', 'moduleName'],
       scopedVersion: ['bundle', 'entries', 'tag'],
       cacheState: ['undecidedScopes', 'version'],
