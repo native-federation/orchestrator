@@ -19,7 +19,10 @@ const sriOf = async (input: string): Promise<string> => {
   return 'sha384-' + btoa(bin);
 };
 
-const provided = () => mockRemoteEntry_MFE1();
+const provided = () => {
+  const { remoteEntryUrl: _, ...fetched } = mockRemoteEntry_MFE1();
+  return fetched;
+};
 
 const mockBytesFetch = (body: string) => {
   global.fetch = vi.fn(async () => {

@@ -7,6 +7,7 @@ import { Optional } from 'lib/utils/optional';
 import { RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { mockFederationInfo_MFE2 } from 'lib/testing/domain/remote-entry/federation-info.mock';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import {
@@ -204,15 +205,19 @@ describe('createGetRemoteEntries', () => {
       // Setup storage to contain one of the remotes
       adapters.remoteInfoRepo.tryGet = vi
         .fn()
-        .mockImplementation(_ =>
-          Optional.of({ scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] })
-        );
+        .mockImplementation(_ => Optional.of(mockRemoteInfo(mockScopeUrl_MFE1({ folder: 'v1' }))));
 
       const actual = await getRemoteEntries({
         'team/mfe1': `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`,
       });
 
-      expect(actual).toEqual([{ ...mockRemoteEntry_MFE1(), override: true }]);
+      expect(actual).toEqual([
+        {
+          ...mockRemoteEntry_MFE1(),
+          remoteEntryUrl: mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' }),
+          override: true,
+        },
+      ]);
       expect(config.log.debug).toHaveBeenCalledWith(
         1,
         `Overriding existing remote 'team/mfe1' with '${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}'.`
@@ -229,9 +234,7 @@ describe('createGetRemoteEntries', () => {
       // Setup storage to contain one of the remotes
       adapters.remoteInfoRepo.tryGet = vi
         .fn()
-        .mockImplementation(_ =>
-          Optional.of({ scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] })
-        );
+        .mockImplementation(_ => Optional.of(mockRemoteInfo(mockScopeUrl_MFE1({ folder: 'v1' }))));
 
       const actual = await getRemoteEntries({
         'team/mfe1': `${mockScopeUrl_MFE1({ folder: 'v1', file: 'remoteEntry.json' })}`,
@@ -252,9 +255,7 @@ describe('createGetRemoteEntries', () => {
       // Setup storage to contain one of the remotes
       adapters.remoteInfoRepo.tryGet = vi
         .fn()
-        .mockImplementation(_ =>
-          Optional.of({ scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] })
-        );
+        .mockImplementation(_ => Optional.of(mockRemoteInfo(mockScopeUrl_MFE1({ folder: 'v1' }))));
 
       const actual = await getRemoteEntries({
         'team/mfe1': `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`,
@@ -274,15 +275,19 @@ describe('createGetRemoteEntries', () => {
       // Setup storage to contain one of the remotes
       adapters.remoteInfoRepo.tryGet = vi
         .fn()
-        .mockImplementation(_ =>
-          Optional.of({ scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] })
-        );
+        .mockImplementation(_ => Optional.of(mockRemoteInfo(mockScopeUrl_MFE1({ folder: 'v1' }))));
 
       const actual = await getRemoteEntries({
         'team/mfe1': `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`,
       });
 
-      expect(actual).toEqual([{ ...mockRemoteEntry_MFE1(), override: true }]);
+      expect(actual).toEqual([
+        {
+          ...mockRemoteEntry_MFE1(),
+          remoteEntryUrl: mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' }),
+          override: true,
+        },
+      ]);
       expect(config.log.debug).toHaveBeenCalledWith(
         1,
         `Overriding existing remote 'team/mfe1' with '${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}'.`
@@ -301,11 +306,11 @@ describe('createGetRemoteEntries', () => {
     const stored = (remotes: Record<string, string>) => {
       adapters.remoteInfoRepo.getAll = vi.fn(() =>
         Object.fromEntries(
-          Object.entries(remotes).map(([name, scopeUrl]) => [name, { scopeUrl, exposes: [] }])
+          Object.entries(remotes).map(([name, scopeUrl]) => [name, mockRemoteInfo(scopeUrl)])
         )
       );
       adapters.remoteInfoRepo.tryGet = vi.fn(name =>
-        Optional.of(name in remotes ? { scopeUrl: remotes[name]!, exposes: [] } : undefined)
+        Optional.of(name in remotes ? mockRemoteInfo(remotes[name]!) : undefined)
       ) as any;
     };
 
@@ -365,12 +370,17 @@ describe('createGetRemoteEntries', () => {
       expectEvicted(['team/mfe1']);
     });
 
-    // prepareRemoteEntry stores a remote under its fetched name when it differs from the manifest key; matching
-    // keys alone would drop and refetch it on every warm init.
+    // prepareRemoteEntry stores a remote under its fetched name when it differs from the manifest key, so only its
+    // stored entry URL can keep it. Only `getAll` feeds `isListed`, and it holds a form `<scope>remoteEntry.json`
+    // doesn't rebuild.
     it('should keep a remote stored under another name than its manifest key', async () => {
+      const listed = mockScopeUrl_MFE1({ file: 'entry.json?v=1' });
       stored({ 'team/mfe1': mockScopeUrl_MFE1() });
+      vi.mocked(adapters.remoteInfoRepo.getAll).mockReturnValue({
+        'team/mfe1': { ...mockRemoteInfo(mockScopeUrl_MFE1()), remoteEntryUrl: listed },
+      });
 
-      await getRemoteEntries({ 'other/name': `${mockScopeUrl_MFE1()}remoteEntry.json` });
+      await getRemoteEntries({ 'other/name': listed });
 
       expectEvicted([]);
     });

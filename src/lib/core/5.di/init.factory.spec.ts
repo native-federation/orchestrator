@@ -3,7 +3,6 @@ import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockRemoteEntry_MFE1 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
-import type { RemoteEntry } from 'lib/core/1.domain';
 
 describe('INIT_FLOW_FACTORY', () => {
   // A host with its own remote entry provider passes it in here (as node does), so the transform must apply to it.
@@ -11,7 +10,7 @@ describe('INIT_FLOW_FACTORY', () => {
     const adapters = mockAdapters();
     vi.mocked(adapters.remoteEntryProvider.provide).mockResolvedValue(mockRemoteEntry_MFE1());
     const config = mockConfig();
-    config.devtools.transformRemoteEntryFn = (entry: RemoteEntry) => ({ ...entry, exposes: [] });
+    config.devtools.transformRemoteEntryFn = entry => ({ ...entry, exposes: [] });
 
     const factory = INIT_FLOW_FACTORY({ config, adapters });
 
@@ -26,7 +25,7 @@ describe('INIT_FLOW_FACTORY', () => {
     vi.mocked(adapters.remoteEntryProvider.provide).mockResolvedValue(mockRemoteEntry_MFE1());
     const config = mockConfig();
     delete (config.devtools as { enable?: boolean }).enable;
-    config.devtools.transformRemoteEntryFn = (entry: RemoteEntry) => ({ ...entry, exposes: [] });
+    config.devtools.transformRemoteEntryFn = entry => ({ ...entry, exposes: [] });
 
     await expect(
       INIT_FLOW_FACTORY({ config, adapters }).adapters.remoteEntryProvider.provide(
@@ -39,7 +38,7 @@ describe('INIT_FLOW_FACTORY', () => {
     const adapters = mockAdapters();
     const config = mockConfig();
     config.devtools.enable = false;
-    config.devtools.transformRemoteEntryFn = (entry: RemoteEntry) => entry;
+    config.devtools.transformRemoteEntryFn = entry => entry;
 
     expect(INIT_FLOW_FACTORY({ config, adapters }).adapters).toBe(adapters);
   });

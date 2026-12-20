@@ -5,11 +5,11 @@ import { mockSharedVersion } from 'lib/testing/domain/externals/version.mock';
 import {
   GLOBAL_SCOPE,
   STRICT_SCOPE,
-  type RemoteInfo,
   type SharedExternal,
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
 import { Optional } from 'lib/utils/optional';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 
 const scopeTypeOf = (scope: string): 'global' | 'strict' | 'shareScope' =>
   scope === GLOBAL_SCOPE ? 'global' : scope === STRICT_SCOPE ? 'strict' : 'shareScope';
@@ -31,7 +31,7 @@ const setup = (opts: SetupOptions) => {
   );
   ports.remoteInfoRepo.tryGet.mockImplementation((name: string) => {
     const scopeUrl = opts.remotes?.[name];
-    return scopeUrl ? Optional.of<RemoteInfo>({ scopeUrl, exposes: [] }) : Optional.empty();
+    return scopeUrl ? Optional.of(mockRemoteInfo(scopeUrl)) : Optional.empty();
   });
   return ports;
 };

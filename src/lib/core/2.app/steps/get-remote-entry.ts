@@ -56,7 +56,7 @@ export function createGetRemoteEntry(
 
       if (ports.remoteInfoRepo.contains(remoteEntry.name))
         return warnInitialized(remoteEntry.name, remoteEntryUrl);
-      return Optional.of(checkForSSE(remoteEntry));
+      return Optional.of(checkForSSE({ ...remoteEntry, remoteEntryUrl }));
     } catch (error) {
       config.log.error(
         7,
@@ -75,7 +75,7 @@ export function createGetRemoteEntry(
   function warnInitialized(name: RemoteName, remoteEntryUrl: string): Optional<RemoteEntry> {
     const initializedFrom = ports.remoteInfoRepo
       .tryGet(name)
-      .map(info => _path.join(info.scopeUrl, 'remoteEntry.json'))
+      .map(info => info.remoteEntryUrl)
       .get();
     config.log.warn(
       7,
@@ -86,7 +86,7 @@ export function createGetRemoteEntry(
 
   function findCachedRemoteAt(remoteEntryUrl: string): RemoteName | undefined {
     return Object.entries(ports.remoteInfoRepo.getAll()).find(
-      ([, info]) => _path.join(info.scopeUrl, 'remoteEntry.json') === remoteEntryUrl
+      ([, info]) => info.remoteEntryUrl === remoteEntryUrl
     )?.[0];
   }
 

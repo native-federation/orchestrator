@@ -15,9 +15,13 @@ type RemoteEntry = FederationInfo & {
   // The app's version core 4.14 writes (core #369); core's v5 FederationInfo does not declare it yet.
   version?: string;
   url: RemoteEntryUrl;
+  // As given, for the warm match: `url` may carry a cacheTag or a transform's rewrite.
+  remoteEntryUrl: RemoteEntryUrl;
   host?: boolean;
   override?: boolean;
 };
+
+type FetchedRemoteEntry = Omit<RemoteEntry, 'remoteEntryUrl'>;
 
 type SharedInfoActions = Record<
   string,
@@ -30,6 +34,7 @@ type SharedInfoActions = Record<
 export {
   RawRemoteEntry,
   RemoteEntry,
+  FetchedRemoteEntry,
   FederationInfo,
   ExposesInfo,
   DenseSharedInfo,

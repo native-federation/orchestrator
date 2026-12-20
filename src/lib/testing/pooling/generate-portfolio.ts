@@ -534,6 +534,7 @@ export function toRemoteEntry(
     $version: 'v5',
     name,
     url: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
+    remoteEntryUrl: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
     shared,
     ...(spec.chunks === 'dense' && index === 0 && shared.length > 0 ? { chunkImports } : {}),

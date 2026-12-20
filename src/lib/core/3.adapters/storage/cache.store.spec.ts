@@ -1,7 +1,10 @@
 import { createCacheStore, parseCache } from './cache.store';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { cacheDocument } from 'lib/testing/stored-state';
-import { mockRemoteInfo_MFE1 } from 'lib/testing/domain/remote-info/remote-info.mock';
+import {
+  mockRemoteInfo,
+  mockRemoteInfo_MFE1,
+} from 'lib/testing/domain/remote-info/remote-info.mock';
 import { mockExternal_A } from 'lib/testing/domain/externals/external.mock';
 import { GLOBAL_SCOPE } from 'lib/core/1.domain';
 import { ORCHESTRATOR_VERSION } from 'lib/core/2.app/config/orchestrator-version';
@@ -191,7 +194,7 @@ describe('createCacheStore: orchestrator version stamp', () => {
   it('stamps what it commits with the running orchestrator version', () => {
     expect(ORCHESTRATOR_VERSION).toMatch(/^\d+\.\d+\.\d+/);
     const { remoteInfoRepo, cache } = createCacheStore(create());
-    remoteInfoRepo.addOrUpdate('team/mfe1', { scopeUrl: 'http://mfe1/', exposes: [] });
+    remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo('http://mfe1/'));
     cache.commit();
 
     expect(stored('cache').version).toBe(ORCHESTRATOR_VERSION);

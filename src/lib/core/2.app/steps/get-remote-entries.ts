@@ -80,7 +80,7 @@ export function createGetRemoteEntries(
     );
     // A remote fetched under another name than its manifest key is stored under the fetched one.
     const isListed = (remoteName: RemoteName, info: RemoteInfo) =>
-      Object.hasOwn(manifest, remoteName) || listedUrls.has(storedEntryUrl(info));
+      Object.hasOwn(manifest, remoteName) || listedUrls.has(info.remoteEntryUrl);
 
     const unlisted = new Set(
       Object.entries(ports.remoteInfoRepo.getAll())
@@ -94,10 +94,6 @@ export function createGetRemoteEntries(
       );
     removeCachedRemoteEntries(unlisted);
     return manifest;
-  }
-
-  function storedEntryUrl(info: RemoteInfo): RemoteEntryUrl {
-    return _path.join(info.scopeUrl, 'remoteEntry.json');
   }
 
   function normalizeEntry(descriptor: RemoteEntryDescriptor): {
@@ -143,7 +139,7 @@ export function createGetRemoteEntries(
     ports.remoteInfoRepo.tryGet(remoteName).ifPresent(cachedRemoteInfo => {
       if (
         config.profile.overrideCachedRemotes !== 'never' &&
-        (remoteEntryUrl !== storedEntryUrl(cachedRemoteInfo) ||
+        (remoteEntryUrl !== cachedRemoteInfo.remoteEntryUrl ||
           config.profile.overrideCachedRemotesIfURLMatches)
       ) {
         config.log.debug(1, `Overriding existing remote '${remoteName}' with '${remoteEntryUrl}'.`);
@@ -168,7 +164,7 @@ export function createGetRemoteEntries(
         `Fetched '${remoteEntry.name}' from '${remoteEntry.url}', exposing: ${JSON.stringify(remoteEntry.exposes)}`
       );
 
-      return prepareRemoteEntry(remoteEntry, remoteName, isOverride);
+      return prepareRemoteEntry({ ...remoteEntry, remoteEntryUrl }, remoteName, isOverride);
     } catch (error) {
       if (config.strict.strictRemoteEntry) {
         config.log.error(1, `Could not fetch remote '${remoteName}'.`, error);

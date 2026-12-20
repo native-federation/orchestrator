@@ -10,7 +10,7 @@ import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.st
 import { createDetermineSharedExternals } from './determine-shared-externals';
 import { createGenerateImportMap } from './generate-import-map';
 import { Optional } from 'lib/utils/optional';
-import type { RemoteInfo } from 'lib/core/1.domain';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { createProcessRemoteEntries } from './process-remote-entries';
 import { mockRemoteEntry_MFE2 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
@@ -488,10 +488,7 @@ describe('determine: splitting a version on election', () => {
     adapters.remoteInfoRepo.getAll = vi.fn(() => ({}));
     adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
     adapters.remoteInfoRepo.tryGet = vi.fn(remote =>
-      Optional.of({
-        scopeUrl: `http://${remote.slice('team/'.length)}/`,
-        exposes: [],
-      } as RemoteInfo)
+      Optional.of(mockRemoteInfo(`http://${remote.slice('team/'.length)}/`))
     );
     const importMap = await createGenerateImportMap(config, adapters)();
     expect(importMap.imports).toEqual({

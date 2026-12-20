@@ -113,11 +113,21 @@ describe('createGetRemoteEntry', () => {
   // whatever overrideCachedRemotes says: that setting only applies to initFederation.
   describe('a remote that is already initialized', () => {
     const url = (folder: string) => mockScopeUrl_MFE1({ folder, file: 'remoteEntry.json' });
-    const ignored = (folder: string) =>
-      `[team/mfe1] Already initialized from '${url('v1')}', ignoring '${url(folder)}'.`;
+    // Stored with a query, so only the URL as listed matches: `<scope>remoteEntry.json` is another URL.
+    const listed = mockScopeUrl_MFE1({ folder: 'v1', file: 'remoteEntry.json?v=1' });
+    const ignored = (other: string) =>
+      `[team/mfe1] Already initialized from '${listed}', ignoring '${other}'.`;
+    const others = [
+      { other: url('v2'), form: 'another URL' },
+      { other: url('v1'), form: 'its URL without the query' },
+    ];
 
     beforeEach(() => {
-      const info: RemoteInfo = { scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] };
+      const info: RemoteInfo = {
+        remoteEntryUrl: listed,
+        scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }),
+        exposes: [],
+      };
       adapters.remoteInfoRepo.contains = vi.fn(name => name === 'team/mfe1');
       adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
         name === 'team/mfe1' ? Optional.of(info) : Optional.empty<RemoteInfo>()
@@ -144,41 +154,47 @@ describe('createGetRemoteEntry', () => {
       it.each(refs)(
         'should omit the fetch of the URL it is initialized from given $label',
         async ({ ref }) => {
-          const result = await getRemoteEntry(url('v1'), ref);
+          const result = await getRemoteEntry(listed, ref);
 
           expect(adapters.remoteEntryProvider.provide).not.toHaveBeenCalled();
           expect(result.isPresent()).toBe(false);
           expect(config.log.warn).not.toHaveBeenCalled();
           expect(config.log.debug).toHaveBeenCalledWith(
             7,
-            `Found remote 'team/mfe1' at '${url('v1')}' in storage, omitting fetch.`
+            `Found remote 'team/mfe1' at '${listed}' in storage, omitting fetch.`
           );
         }
       );
 
-      it('should warn and omit another URL requested by its name, without fetching it', async () => {
-        const result = await getRemoteEntry(url('v2'), 'team/mfe1');
+      it.each(others)(
+        'should warn and omit $form requested by its name, without fetching it',
+        async ({ other }) => {
+          const result = await getRemoteEntry(other, 'team/mfe1');
 
-        expect(adapters.remoteEntryProvider.provide).not.toHaveBeenCalled();
-        expect(result.isPresent()).toBe(false);
-        expect(config.log.warn).toHaveBeenCalledWith(7, ignored('v2'));
-      });
+          expect(adapters.remoteEntryProvider.provide).not.toHaveBeenCalled();
+          expect(result.isPresent()).toBe(false);
+          expect(config.log.warn).toHaveBeenCalledWith(7, ignored(other));
+        }
+      );
 
       // Without its name the remote is only known once its entry is fetched.
-      it.each(refs.slice(1))('should warn and omit another URL given $label', async ({ ref }) => {
-        const result = await getRemoteEntry(url('v2'), ref);
+      it.each(refs.slice(1).flatMap(ref => others.map(other => ({ ...ref, ...other }))))(
+        'should warn and omit $form given $label',
+        async ({ ref, other }) => {
+          const result = await getRemoteEntry(other, ref);
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalled();
-        expect(result.isPresent()).toBe(false);
-        expect(config.log.warn).toHaveBeenCalledWith(7, ignored('v2'));
-      });
+          expect(adapters.remoteEntryProvider.provide).toHaveBeenCalled();
+          expect(result.isPresent()).toBe(false);
+          expect(config.log.warn).toHaveBeenCalledWith(7, ignored(other));
+        }
+      );
     });
 
     it('should warn and omit a fetched remote that is initialized under another name than requested', async () => {
       const result = await getRemoteEntry(url('v2'), 'team/mfe2');
 
       expect(result.isPresent()).toBe(false);
-      expect(config.log.warn).toHaveBeenCalledWith(7, ignored('v2'));
+      expect(config.log.warn).toHaveBeenCalledWith(7, ignored(url('v2')));
     });
   });
 

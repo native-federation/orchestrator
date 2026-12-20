@@ -31,6 +31,7 @@ const entry = (
   ({
     name,
     url: `${scopeOf(name)}remoteEntry.json`,
+    remoteEntryUrl: `${scopeOf(name)}remoteEntry.json`,
     exposes: o.exposes ?? [],
     shared: o.dep
       ? [

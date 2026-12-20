@@ -52,6 +52,7 @@ describe('island warnings (contract)', () => {
       $version: 'v5',
       name,
       url: `${SCOPE[name]}remoteEntry.json`,
+      remoteEntryUrl: `${SCOPE[name]}remoteEntry.json`,
       exposes: [],
       shared: labelSharedInfoByNpmScope(
         shared.map(([pkg, version, requiredVersion]) =>
@@ -608,6 +609,7 @@ describe('island warnings (contract)', () => {
           $version: 'v5',
           name,
           url: `http://${name}/remoteEntry.json`,
+          remoteEntryUrl: `http://${name}/remoteEntry.json`,
           exposes: [],
           shared: sharedInfo,
         }) as RemoteEntry;

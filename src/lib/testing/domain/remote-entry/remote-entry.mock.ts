@@ -29,6 +29,7 @@ export const mockRemoteEntry = (
   ...federationInfo,
   ...opts,
   url: scopeUrl({ file: 'remoteEntry.json' }),
+  remoteEntryUrl: scopeUrl({ file: 'remoteEntry.json' }),
 });
 
 export const mockRemoteEntry_MFE1 = (opts: MockRemoteEntryOptions = {}): RemoteEntry =>

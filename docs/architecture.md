@@ -281,6 +281,7 @@ classDiagram
     }
 
     class RemoteInfo {
+        remoteEntryUrl: string
         scopeUrl: string
         version?: string
         exposes: RemoteModule[]

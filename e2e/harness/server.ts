@@ -130,8 +130,12 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
   for (const entry of entries) {
     const host = hostOf(entry.url);
     const files = site(host);
-    // The served entry is the recorded document: no `url`, since the provider adds that on fetch.
-    const { url: _url, ...document } = entry as RemoteEntry & Record<string, unknown>;
+    // As published: the provider adds `url`, the step `remoteEntryUrl`.
+    const {
+      url: _url,
+      remoteEntryUrl: _remoteEntryUrl,
+      ...document
+    } = entry as RemoteEntry & Record<string, unknown>;
     const body = JSON.stringify(document);
     const problems = checkV5Entry(JSON.parse(body));
     if (problems.length > 0)

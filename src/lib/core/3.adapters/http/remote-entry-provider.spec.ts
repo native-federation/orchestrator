@@ -50,8 +50,9 @@ describe('createRemoteEntryProvider', () => {
 
       const result = await remoteEntryProvider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`);
 
+      const { remoteEntryUrl: _, ...fetched } = mockRemoteEntry_MFE1();
       expect(fetch).toHaveBeenCalledWith(`${mockScopeUrl_MFE1()}remoteEntry.json`);
-      expect(result).toEqual(mockRemoteEntry_MFE1());
+      expect(result).toEqual(fetched);
     });
 
     it('passes the $version gate NFError through unwrapped', async () => {

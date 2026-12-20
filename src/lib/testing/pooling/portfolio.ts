@@ -15,6 +15,7 @@ import {
 } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { Optional } from 'lib/utils/optional';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
@@ -141,7 +142,7 @@ export const portfolio = (
       adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
       adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
         name in scopeUrls
-          ? Optional.of({ scopeUrl: scopeUrls[name]!, exposes: [] } as RemoteInfo)
+          ? Optional.of(mockRemoteInfo(scopeUrls[name]!))
           : Optional.empty<RemoteInfo>()
       );
     }
@@ -154,7 +155,7 @@ export const portfolio = (
       provide: url => {
         const entry = published.get(url.split('?')[0]!);
         if (!entry) return Promise.reject(new Error(`404 - ${url}`));
-        const fetched = structuredClone(entry);
+        const { remoteEntryUrl: _, ...fetched } = structuredClone(entry);
         // Only a declared v4 entry is converted: hand-written entries without `$version` keep every record.
         return Promise.resolve(
           (fetched.$version as string) === 'v4'
@@ -316,7 +317,7 @@ export const portfolio = (
         : Object.fromEntries(
             Object.entries(adapters.remoteInfoRepo.getAll()).map(([name, info]) => [
               name,
-              `${info.scopeUrl}remoteEntry.json`,
+              info.remoteEntryUrl,
             ])
           );
 

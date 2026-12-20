@@ -65,6 +65,7 @@ describe('a pooling error', () => {
       $version: 'v5',
       name,
       url: `http://${name.split('/')[1]}/remoteEntry.json`,
+      remoteEntryUrl: `http://${name.split('/')[1]}/remoteEntry.json`,
       exposes: [],
       shared: labelSharedInfoByNpmScope(
         NAMES.map(pkg =>

@@ -118,6 +118,7 @@ describe('a copy accepts its own version (integration)', () => {
         $version: 'v5',
         name: 'team/mfe-b',
         url: 'http://mfe-b/remoteEntry.json',
+        remoteEntryUrl: 'http://mfe-b/remoteEntry.json',
         exposes: [],
         shared: labelSharedInfoByNpmScope(
           names.map(name =>
