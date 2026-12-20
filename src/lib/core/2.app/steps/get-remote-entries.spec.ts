@@ -370,12 +370,17 @@ describe('createGetRemoteEntries', () => {
       expectEvicted(['team/mfe1']);
     });
 
-    // prepareRemoteEntry stores a remote under its fetched name when it differs from the manifest key; matching
-    // keys alone would drop and refetch it on every warm init.
+    // prepareRemoteEntry stores a remote under its fetched name when it differs from the manifest key, so only its
+    // stored entry URL can keep it. Only `getAll` feeds `isListed`, and it holds a form `<scope>remoteEntry.json`
+    // doesn't rebuild.
     it('should keep a remote stored under another name than its manifest key', async () => {
+      const listed = mockScopeUrl_MFE1({ file: 'entry.json?v=1' });
       stored({ 'team/mfe1': mockScopeUrl_MFE1() });
+      vi.mocked(adapters.remoteInfoRepo.getAll).mockReturnValue({
+        'team/mfe1': { ...mockRemoteInfo(mockScopeUrl_MFE1()), remoteEntryUrl: listed },
+      });
 
-      await getRemoteEntries({ 'other/name': `${mockScopeUrl_MFE1()}remoteEntry.json` });
+      await getRemoteEntries({ 'other/name': listed });
 
       expectEvicted([]);
     });

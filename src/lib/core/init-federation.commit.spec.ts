@@ -116,34 +116,57 @@ describe('initFederation (storage commits)', () => {
     expect(storageSnapshot()).toEqual(afterCold);
   });
 
-  // The warm match rebuilds a stored remote's URL as `<scope>remoteEntry.json`, so an entry with another file name,
-  // or listed with a query, never matches and is fetched again on every warm page. These rows pin today's behaviour.
-  it.each([
-    ['remoteEntry.json', 0],
-    ['entry.json', 1],
-    ['remoteEntry.json?v=1', 1],
-  ])('should fetch a remote listed as %s %i time(s) on a warm init', async (file, warmFetches) => {
+  const initListing = (namespace: string, file: string, profile: { cacheTag?: string } = {}) =>
+    initFederation(
+      { 'team/mfe1': mockScopeUrl_MFE1({ file }) },
+      {
+        storage: sessionStorageEntry,
+        storageNamespace: namespace,
+        setImportMapFn: async importMap => importMap,
+        loadModuleFn: async () => ({}),
+        profile,
+      }
+    );
+  const servingMfe1 = () => {
     globalThis.fetch = vi.fn(async () => {
       fetches++;
       return { ok: true, json: async () => mockRemoteEntry_MFE1() } as Response;
     });
-    const initListing = () =>
-      initFederation(
-        { 'team/mfe1': mockScopeUrl_MFE1({ file }) },
-        {
-          storage: sessionStorageEntry,
-          storageNamespace: `listed-as-${file}`,
-          setImportMapFn: async importMap => importMap,
-          loadModuleFn: async () => ({}),
-        }
-      );
-    await initListing();
-    expect(fetches).toBe(1);
-    fetches = 0;
+  };
 
-    await initListing();
+  // A stored remote's entry URL is compared as listed, so these rows use forms `<scope>remoteEntry.json` doesn't
+  // rebuild, and a cacheTag, which the fetch adds but the stored URL leaves out.
+  it.each([
+    ['entry.json', 'entry.json', {}],
+    ['remoteEntry.json?v=1', 'remoteEntry.json?v=1', {}],
+    ['remoteEntry.json with a cacheTag', 'remoteEntry.json', { cacheTag: 'tag' }],
+  ])(
+    'should fetch nothing on a warm init for a remote listed as %s',
+    async (label, file, profile) => {
+      servingMfe1();
+      await initListing(`listed-as-${label}`, file, profile);
+      expect(fetches).toBe(1);
+      fetches = 0;
 
-    expect(fetches).toBe(warmFetches);
+      await initListing(`listed-as-${label}`, file, profile);
+
+      expect(fetches).toBe(0);
+    }
+  );
+
+  // The accepted regression: two spellings of one remote that differ after the last `/` never match each other,
+  // so pages that alternate them refetch it on every page.
+  it('should fetch a remote again on each page that lists it in another form than the last', async () => {
+    servingMfe1();
+    const perPage: number[] = [];
+
+    for (const file of ['remoteEntry.json', 'remoteEntry.json?v=1', 'remoteEntry.json']) {
+      fetches = 0;
+      await initListing('alternating', file);
+      perPage.push(fetches);
+    }
+
+    expect(perPage).toEqual([1, 1, 1]);
   });
 
   it('should write to storage again once a new remote is added', async () => {

@@ -155,7 +155,7 @@ export const portfolio = (
       provide: url => {
         const entry = published.get(url.split('?')[0]!);
         if (!entry) return Promise.reject(new Error(`404 - ${url}`));
-        const fetched = structuredClone(entry);
+        const { remoteEntryUrl: _, ...fetched } = structuredClone(entry);
         // Only a declared v4 entry is converted: hand-written entries without `$version` keep every record.
         return Promise.resolve(
           (fetched.$version as string) === 'v4'
@@ -317,7 +317,7 @@ export const portfolio = (
         : Object.fromEntries(
             Object.entries(adapters.remoteInfoRepo.getAll()).map(([name, info]) => [
               name,
-              `${info.scopeUrl}remoteEntry.json`,
+              info.remoteEntryUrl,
             ])
           );
 

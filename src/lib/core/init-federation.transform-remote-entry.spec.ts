@@ -37,6 +37,12 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
     shared: entry.shared.map(shared => ({ ...shared, singleton: false })),
   });
 
+  // Serves every remote's files from a mirror: `http://my.service/mfe1/` becomes `http://my.service/mfe1-mirror/`.
+  const mirror: TransformRemoteEntry = entry => ({
+    ...entry,
+    url: entry.url.replace(/\/(mfe\d)\//, '/$1-mirror/'),
+  });
+
   const init = (
     namespace: string,
     transformRemoteEntryFn?: TransformRemoteEntry,
@@ -182,6 +188,19 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
         page1Map.scopes?.[mockScopeUrl_MFE1()]
       );
     });
+
+    // The match compares the URL the manifest lists, not the one the transform rewrote.
+    it('fetches no remote whose url the function rewrote, and serves it from the rewritten url', async () => {
+      await init('mirrored', mirror);
+      const page1Map = maps.pop()!;
+      expect(page1Map.imports['dep-a']).toBe('http://my.service/mfe1-mirror/dep-a.js');
+      vi.mocked(globalThis.fetch).mockClear();
+
+      await init('mirrored', mirror);
+
+      expect(globalThis.fetch).not.toHaveBeenCalled();
+      expect(maps.pop()).toEqual(page1Map);
+    });
   });
 
   describe('initRemoteEntry', () => {
@@ -203,6 +222,17 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
       await page.initRemoteEntry(mfe3.url, 'team/mfe3');
 
       expect(transform).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches nothing on a later page for a nameless load of a remote whose url the function rewrote', async () => {
+      const page1 = await init('dynamic-mirrored', mirror);
+      await page1.initRemoteEntry(mfe3.url, 'team/mfe3');
+      const page2 = await init('dynamic-mirrored', mirror);
+      vi.mocked(globalThis.fetch).mockClear();
+
+      await page2.initRemoteEntry(mfe3.url);
+
+      expect(globalThis.fetch).not.toHaveBeenCalled();
     });
 
     it('rolls a throwing function back like a failed fetch', async () => {
