@@ -56,7 +56,7 @@ export function createGetRemoteEntry(
 
       if (ports.remoteInfoRepo.contains(remoteEntry.name))
         return warnInitialized(remoteEntry.name, remoteEntryUrl);
-      return Optional.of(checkForSSE(remoteEntry));
+      return Optional.of(checkForSSE({ ...remoteEntry, remoteEntryUrl }));
     } catch (error) {
       config.log.error(
         7,

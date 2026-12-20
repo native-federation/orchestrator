@@ -32,7 +32,10 @@ describe('storing the app version of a remote entry', () => {
     );
     const fetched = { $version, name: 'mfe1', version: '1.2.3', exposes: [], shared: [] };
 
-    storeRemoteEntry(normalizeRemoteEntry(fetched, URL, config), () => {});
+    storeRemoteEntry(
+      { ...normalizeRemoteEntry(fetched, URL, config), remoteEntryUrl: URL },
+      () => {}
+    );
 
     expect(remoteInfoRepo.tryGet('mfe1').get()?.version).toBe('1.2.3');
   });

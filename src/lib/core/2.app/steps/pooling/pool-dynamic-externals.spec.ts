@@ -15,6 +15,7 @@ import { labelStoredByNpmScope } from 'lib/testing/pooling/label-by-npm-scope';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { Optional } from 'lib/utils/optional';
 import type { RemoteInfo } from 'lib/core/1.domain';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import type { DrivingContract } from '../../driving-ports/driving.contract';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 
@@ -72,6 +73,7 @@ const entryWith = (...externals: DenseSharedInfo[]): RemoteEntry => ({
   $version: 'v5',
   name: 'mfe',
   url: 'http://mfe/remoteEntry.json',
+  remoteEntryUrl: 'http://mfe/remoteEntry.json',
   exposes: [],
   shared: externals,
 });
@@ -949,7 +951,7 @@ describe('createPoolDynamicExternals', () => {
     const scopeUrls = (...remotes: string[]) => {
       adapters.remoteInfoRepo.tryGet = vi.fn(name =>
         remotes.includes(name)
-          ? Optional.of({ scopeUrl: `http://${name}/`, exposes: [] } as RemoteInfo)
+          ? Optional.of(mockRemoteInfo(`http://${name}/`))
           : Optional.empty<RemoteInfo>()
       );
     };

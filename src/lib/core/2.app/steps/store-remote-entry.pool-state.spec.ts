@@ -5,6 +5,7 @@ import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { Optional } from 'lib/utils/optional';
 import type { RemoteEntry, RemoteInfo } from 'lib/core/1.domain';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
@@ -31,7 +32,7 @@ describe('store-remote-entry: pool results on write', () => {
       }));
     adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
       name in SCOPE
-        ? Optional.of({ scopeUrl: SCOPE[name as keyof typeof SCOPE], exposes: [] } as RemoteInfo)
+        ? Optional.of(mockRemoteInfo(SCOPE[name as keyof typeof SCOPE]))
         : Optional.empty<RemoteInfo>()
     );
   });
@@ -41,6 +42,7 @@ describe('store-remote-entry: pool results on write', () => {
       $version: 'v5',
       name,
       url: `${SCOPE[name]}remoteEntry.json`,
+      remoteEntryUrl: `${SCOPE[name]}remoteEntry.json`,
       exposes: [],
       shared: [
         mockSharedInfo('@fam/core', {

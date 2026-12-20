@@ -1308,6 +1308,7 @@ describe('pooling regressions', () => {
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
+      remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared: sharedInfo,
     });
@@ -1665,6 +1666,7 @@ describe('pooling regressions', () => {
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
+      remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared: sharedInfo,
     });
@@ -1751,9 +1753,11 @@ describe('pooling regressions', () => {
           },
         ],
       }) as unknown as RawRemoteEntry;
-    // Natively dense input, normalized as the provider does.
-    const dense = (entry: RawRemoteEntry) =>
-      normalizeRemoteEntry(entry, `http://${entry.name}/remoteEntry.json`, mockConfig());
+    // Natively dense input, normalized and stamped as the provider and the step do.
+    const dense = (entry: RawRemoteEntry): RemoteEntry => {
+      const url = `http://${entry.name}/remoteEntry.json`;
+      return { ...normalizeRemoteEntry(entry, url, mockConfig()), remoteEntryUrl: url };
+    };
     const host = () => dense(raw('host', '18.1.1', '^18.1.1', false, '@p0/m0/sub'));
     const r1 = () => dense(raw('r1', '17.0.0', '^17.0.0', true, '@p0/m0'));
 
@@ -1797,6 +1801,7 @@ describe('pooling regressions', () => {
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
+      remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared,
     });

@@ -168,7 +168,7 @@ export function createGetRemoteEntries(
         `Fetched '${remoteEntry.name}' from '${remoteEntry.url}', exposing: ${JSON.stringify(remoteEntry.exposes)}`
       );
 
-      return prepareRemoteEntry(remoteEntry, remoteName, isOverride);
+      return prepareRemoteEntry({ ...remoteEntry, remoteEntryUrl }, remoteName, isOverride);
     } catch (error) {
       if (config.strict.strictRemoteEntry) {
         config.log.error(1, `Could not fetch remote '${remoteName}'.`, error);

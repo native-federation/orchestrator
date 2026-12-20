@@ -120,6 +120,7 @@ describe('createProcessRemoteEntries', () => {
 
       expect(adapters.remoteInfoRepo.addOrUpdate).toHaveBeenCalledTimes(1);
       expect(adapters.remoteInfoRepo.addOrUpdate).toHaveBeenCalledWith('team/mfe1', {
+        remoteEntryUrl: mockScopeUrl_MFE1({ file: 'remoteEntry.json' }),
         scopeUrl: mockScopeUrl_MFE1(),
         exposes: [mockRemoteModuleA()],
       });
@@ -132,6 +133,7 @@ describe('createProcessRemoteEntries', () => {
       await processRemoteEntries(remoteEntries);
 
       expect(adapters.remoteInfoRepo.addOrUpdate).toHaveBeenCalledWith('team/mfe1', {
+        remoteEntryUrl: mockScopeUrl_MFE1({ file: 'remoteEntry.json' }),
         scopeUrl: mockScopeUrl_MFE1(),
         exposes: [mockRemoteModuleA()],
         integrity,

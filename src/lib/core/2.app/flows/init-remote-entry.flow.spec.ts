@@ -40,6 +40,7 @@ const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = 
   ({
     name,
     url: `http://${name}/remoteEntry.json`,
+    remoteEntryUrl: `http://${name}/remoteEntry.json`,
     exposes: [{ key: './Cmp', outFileName: 'cmp.js' }],
     shared: deps,
     ...o,

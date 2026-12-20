@@ -5,6 +5,7 @@ import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { cacheDocument } from 'lib/testing/stored-state';
 import type { StorageConfig, StorageEntryCreator } from 'lib/core/2.app/config/storage.contract';
+import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 
 const NAMESPACE = '__NF_STORAGE_CONFIG_SPEC__';
 const raw = () => (globalThis as unknown as Record<string, Record<string, unknown>>)[NAMESPACE]!;
@@ -30,7 +31,7 @@ const seedCache = (fields: object = {}) => {
   seed(
     'cache',
     cacheDocument({
-      remotes: { 'team/mfe1': { scopeUrl: 'http://mfe1/', exposes: [] } },
+      remotes: { 'team/mfe1': mockRemoteInfo('http://mfe1/') },
       ...fields,
     })
   );
@@ -71,7 +72,7 @@ describe('createStorageConfig: write failures', () => {
       { storage: failingStorage, storageNamespace: NAMESPACE, exposeStorageGetter: false },
       log
     );
-  const mfe2 = { scopeUrl: 'http://mfe2/', exposes: [] } as never;
+  const mfe2 = mockRemoteInfo('http://mfe2/');
   const commitMfe2 = (config: StorageConfig) => {
     const { remoteInfoRepo, cache } = createCacheStore(config);
     remoteInfoRepo.addOrUpdate('team/mfe2', mfe2);

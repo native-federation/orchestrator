@@ -1,6 +1,6 @@
 import type {
   FederationInfo,
-  RemoteEntry,
+  FetchedRemoteEntry,
 } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { NFError } from 'lib/core/native-federation.error';
@@ -9,7 +9,7 @@ const normalizeRemoteEntry = (
   raw: { $version?: string },
   remoteEntryUrl: string,
   config: ModeConfig
-): RemoteEntry => {
+): FetchedRemoteEntry => {
   const v5 =
     raw.$version === 'v5' ? (raw as FederationInfo) : fromLegacy(raw, remoteEntryUrl, config);
   return { ...v5, url: remoteEntryUrl };

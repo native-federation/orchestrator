@@ -117,7 +117,11 @@ describe('createGetRemoteEntry', () => {
       `[team/mfe1] Already initialized from '${url('v1')}', ignoring '${url(folder)}'.`;
 
     beforeEach(() => {
-      const info: RemoteInfo = { scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }), exposes: [] };
+      const info: RemoteInfo = {
+        remoteEntryUrl: url('v1'),
+        scopeUrl: mockScopeUrl_MFE1({ folder: 'v1' }),
+        exposes: [],
+      };
       adapters.remoteInfoRepo.contains = vi.fn(name => name === 'team/mfe1');
       adapters.remoteInfoRepo.tryGet = vi.fn((name: string) =>
         name === 'team/mfe1' ? Optional.of(info) : Optional.empty<RemoteInfo>()

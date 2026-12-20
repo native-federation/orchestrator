@@ -24,6 +24,7 @@ describe('store-remote-entry: preload fields', () => {
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
+    remoteEntryUrl: `http://${name}/remoteEntry.json`,
     exposes: [
       {
         key: './x',

@@ -77,6 +77,7 @@ describe('a converted native-federation-core#169 remote', () => {
           $version: 'v5',
           name: 'shell',
           url: 'http://shell/remoteEntry.json',
+          remoteEntryUrl: 'http://shell/remoteEntry.json',
           exposes: [],
           shared: [
             ...(pool ? [dense(CORE, [CORE], pool)] : []),
@@ -101,6 +102,7 @@ describe('a v5 entry that lists one package at two tags', () => {
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
+    remoteEntryUrl: `http://${name}/remoteEntry.json`,
     exposes: [],
     shared: [record(COMMON, '17.1.1', [COMMON]), record(COMMON, '17.1.0', [HTTP])],
   });
@@ -143,6 +145,7 @@ describe('a v5 entry that lists one package at two tags', () => {
       $version: 'v5',
       name: 'other',
       url: 'http://other/remoteEntry.json',
+      remoteEntryUrl: 'http://other/remoteEntry.json',
       exposes: [],
       shared: [record(CORE, '17.1.1', [CORE])],
     };

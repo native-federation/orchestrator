@@ -1,7 +1,7 @@
 import { initFederation } from './init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
-import type { RemoteEntry, TransformRemoteEntry } from '../options.index';
+import type { TransformRemoteEntry } from '../options.index';
 import { mockManifest } from 'lib/testing/domain/manifest.mock';
 import {
   mockRemoteEntry_MFE1,
@@ -32,7 +32,7 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
   };
   const remoteEntries = [mockRemoteEntry_MFE1(), mockRemoteEntry_MFE2(), mfe3, mfe2Moved];
 
-  const unshare = (entry: RemoteEntry): RemoteEntry => ({
+  const unshare: TransformRemoteEntry = entry => ({
     ...entry,
     shared: entry.shared.map(shared => ({ ...shared, singleton: false })),
   });
@@ -76,7 +76,7 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
   });
 
   it('calls the function once per fetched remoteEntry, with only that entry', async () => {
-    const transform = vi.fn((entry: RemoteEntry) => entry);
+    const transform = vi.fn<TransformRemoteEntry>(entry => entry);
 
     await init('calls', transform);
 
@@ -93,7 +93,7 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
 
   // #131: the transform is a devtool, so `devtools.enable: false` switches it off.
   it('does not call the function when devtools are disabled', async () => {
-    const transform = vi.fn((entry: RemoteEntry) => entry);
+    const transform = vi.fn<TransformRemoteEntry>(entry => entry);
 
     await initFederation(mockManifest(), {
       storage: sessionStorageEntry,
@@ -172,7 +172,7 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
       const page1Map = maps.pop()!;
       expect(page1Map.scopes?.[mockScopeUrl_MFE1()]).toHaveProperty('dep-a');
 
-      const page2 = vi.fn((entry: RemoteEntry) => entry);
+      const page2 = vi.fn<TransformRemoteEntry>(entry => entry);
       await init('cached', page2, { ...mockManifest(), 'team/mfe2': mfe2Moved.url });
 
       expect(page2).toHaveBeenCalledTimes(1);

@@ -27,8 +27,8 @@ const shape = (spec: Partial<RemoteSpec>) =>
     Object.keys(s.entries),
   ]);
 
-// As published: the provider adds `url`.
-const wire = ({ url: _, ...entry }: RemoteEntry) => entry;
+// As published: the provider adds `url`, the step `remoteEntryUrl`.
+const wire = ({ url: _url, remoteEntryUrl: _remoteEntryUrl, ...entry }: RemoteEntry) => entry;
 
 const chunk = (name: string) => [`${name}.js`];
 

@@ -553,6 +553,7 @@ describe('findChunkTornRemotes', () => {
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
+      remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared: [
         mockSharedInfo('@fw/core', {

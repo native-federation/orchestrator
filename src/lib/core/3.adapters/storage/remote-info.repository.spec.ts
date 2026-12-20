@@ -148,6 +148,7 @@ describe('createRemoteInfoRepository', () => {
       expect(actual.isPresent()).toBe(true);
       expect(actual.get()).toEqual({
         exposes: [{ file: 'component-a.js', moduleName: './wc-comp-a' }],
+        remoteEntryUrl: 'http://my.service/mfe1/remoteEntry.json',
         scopeUrl: 'http://my.service/mfe1/',
       });
     });
@@ -165,6 +166,7 @@ describe('createRemoteInfoRepository', () => {
 
   describe('getModuleEagerChunkUrls', () => {
     const withChunks = (eagerChunks?: string[]): RemoteInfo => ({
+      remoteEntryUrl: mockScopeUrl_MFE1({ file: 'remoteEntry.json' }),
       scopeUrl: mockScopeUrl_MFE1(),
       exposes: [
         { moduleName: './wc-comp-a', file: 'component-a.js', ...(eagerChunks && { eagerChunks }) },

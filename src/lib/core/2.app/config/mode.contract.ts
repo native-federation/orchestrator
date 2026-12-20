@@ -1,4 +1,4 @@
-import type { FederationInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { FederationInfo, FetchedRemoteEntry } from 'lib/core/1.domain';
 
 export type ModeProfileConfig = {
   latestSharedExternal: boolean;
@@ -37,6 +37,8 @@ export type ModeOptions = {
   convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
 };
 
-export type TransformRemoteEntry = (entry: RemoteEntry) => RemoteEntry | Promise<RemoteEntry>;
+export type TransformRemoteEntry = (
+  entry: FetchedRemoteEntry
+) => FetchedRemoteEntry | Promise<FetchedRemoteEntry>;
 
 export type ConvertLegacyRemoteEntry = (legacy: { $version?: string }) => FederationInfo;

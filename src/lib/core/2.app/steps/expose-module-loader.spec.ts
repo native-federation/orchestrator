@@ -122,6 +122,7 @@ describe('createExposeModuleLoader', () => {
         storage: createStorageHandlerMock({}),
         clearStorage: false,
       }).remoteInfoRepo.addOrUpdate('team/mfe1', {
+        remoteEntryUrl: 'http://my.service/mfe1/remoteEntry.json',
         scopeUrl: 'http://my.service/mfe1/',
         exposes: [{ moduleName: './component-a', file: 'component-a.js' }],
       });

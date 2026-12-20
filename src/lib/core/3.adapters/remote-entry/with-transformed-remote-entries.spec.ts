@@ -3,12 +3,12 @@ import { mockRemoteEntryProvider } from 'lib/testing/adapters/remote-entry-provi
 import { mockRemoteEntry_MFE1 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
 import { NFError } from 'lib/core/native-federation.error';
-import type { RemoteEntry } from 'lib/core/1.domain';
+import type { TransformRemoteEntry } from 'lib/core/2.app/config/mode.contract';
 
 describe('withTransformedRemoteEntries', () => {
   const url = mockScopeUrl_MFE1({ file: 'remoteEntry.json' });
 
-  const provide = (transformRemoteEntryFn: (entry: RemoteEntry) => RemoteEntry) => {
+  const provide = (transformRemoteEntryFn: TransformRemoteEntry) => {
     const provider = mockRemoteEntryProvider();
     provider.provide.mockResolvedValue(mockRemoteEntry_MFE1());
     return {
@@ -59,7 +59,7 @@ describe('withTransformedRemoteEntries', () => {
 
   it("passes the provider's rejection through untouched, without calling the function", async () => {
     const fetchError = new NFError(`Fetch of '${url}' returned 404 Not Found`);
-    const transform = vi.fn((entry: RemoteEntry) => entry);
+    const transform = vi.fn<TransformRemoteEntry>(entry => entry);
     const { provider, decorated } = provide(transform);
     provider.provide.mockRejectedValue(fetchError);
 

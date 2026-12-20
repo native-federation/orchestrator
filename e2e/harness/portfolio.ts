@@ -141,6 +141,7 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
     $version: 'v5',
     name,
     url: `${scopeUrl}remoteEntry.json`,
+    remoteEntryUrl: `${scopeUrl}remoteEntry.json`,
     exposes: [mockExposedModule(EXPOSED, 'comp.js')],
     shared,
   } as RemoteEntry;
@@ -213,6 +214,7 @@ export const fixture = (name: FixtureName): RemoteEntry => {
   return {
     ...converted,
     url: `http://${name}/remoteEntry.json`,
+    remoteEntryUrl: `http://${name}/remoteEntry.json`,
     shared: converted.shared.map(s => (isV4ChunkRecord(s) ? { ...s, [CHUNK_RECORD]: true } : s)),
   };
 };

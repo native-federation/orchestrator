@@ -13,6 +13,7 @@ import {
 } from './remote-module.mock';
 
 export const mockRemoteInfo = (scopeUrl: string, exposes: RemoteModule[] = []): RemoteInfo => ({
+  remoteEntryUrl: `${scopeUrl}remoteEntry.json`,
   scopeUrl,
   exposes: exposes ?? [],
 });
