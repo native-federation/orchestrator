@@ -1,5 +1,6 @@
 import { DrivingContract } from 'lib/core/2.app/driving-ports/driving.contract';
 import { mockBrowser } from './adapters/browser.mock';
+import { mockCacheStorage } from './adapters/cache-storage.mock';
 import { mockRemoteInfoRepository } from './adapters/remote-info.repository.mock';
 import { mockScopedExternalsRepository } from './adapters/scoped-externals.repository.mock';
 import { mockSharedExternalsRepository } from './adapters/shared-externals.repository.mock';
@@ -9,6 +10,7 @@ import { mockRemoteEntryProvider } from './adapters/remote-entry-provider.mock';
 import { mockSSE } from './adapters/sse.mock';
 
 export const mockAdapters = (): DrivingContract => ({
+  cache: mockCacheStorage(),
   remoteInfoRepo: mockRemoteInfoRepository(),
   sharedExternalsRepo: mockSharedExternalsRepository(),
   scopedExternalsRepo: mockScopedExternalsRepository(),

@@ -3,9 +3,7 @@ import { createDetermineSharedExternals } from './determine-shared-externals';
 import { createGenerateImportMap } from './generate-import-map';
 import { createUpdateCache } from './update-cache';
 import { createConvertToImportMap } from './convert-to-import-map';
-import { createRemoteInfoRepository } from 'lib/core/3.adapters/storage/remote-info.repository';
-import { createScopedExternalsRepository } from 'lib/core/3.adapters/storage/scoped-externals.repository';
-import { createSharedExternalsRepository } from 'lib/core/3.adapters/storage/shared-externals.repository';
+import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
 import { mockConfig } from 'lib/testing/config.mock';
@@ -55,9 +53,7 @@ function setup() {
   const storageRef: Record<string, unknown> = {};
   const storage = { storage: createStorageHandlerMock(storageRef), clearStorage: false };
   const ports = {
-    remoteInfoRepo: createRemoteInfoRepository(storage),
-    scopedExternalsRepo: createScopedExternalsRepository(storage),
-    sharedExternalsRepo: createSharedExternalsRepository(storage),
+    ...createCacheStore(storage),
     versionCheck: createVersionCheck(),
   } as unknown as DrivingContract;
   const config = mockConfig();

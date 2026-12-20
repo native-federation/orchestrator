@@ -1,15 +1,12 @@
 import type { DenseSharedInfo, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
-import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
-import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
-import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 
 /**
- * A cache stamped by another orchestrator version is dropped (`cache-state`), so a
+ * A cache stamped by another orchestrator version is dropped (the top-level `version`), so a
  * released shape change needs no bump of its own. Within one version it does matter: unbundled builds all
  * stamp 'dev' and keep each other's caches, and the release notes must say when an upgrade changes what is
- * stored. This pins the stored keys so such a change is a visible decision: a change that adds, renames or
+ * stored. This pins the stored key and fields so such a change is a visible decision: a change that adds, renames or
  * drops one fails here, and the fix is to update the list and say so in the release notes.
  *
  * The keys are read off what a real page commits, so the portfolio below must exercise every optional
@@ -51,15 +48,6 @@ describe('stored shape', () => {
   const keysOf = (objects: object[]) => [...new Set(objects.flatMap(o => Object.keys(o)))].sort();
 
   it('lists every stored key', async () => {
-    // Stamps the version as a real page's startup does, before the repositories open.
-    createStorageConfig(
-      {
-        storage: globalThisStorageEntry,
-        storageNamespace: NAMESPACE,
-        exposeStorageGetter: false,
-      },
-      createMockLogHandler()
-    );
     const p = portfolio({}, { hosts: ['host'], storage: NAMESPACE, realRepositories: true });
     await p.runInit([
       entry(
@@ -117,9 +105,9 @@ describe('stored shape', () => {
       remoteInfo: keysOf(remotes),
       remoteModule: keysOf(remotes.flatMap(r => r.exposes)),
       scopedVersion: keysOf(scoped),
-      cacheState: keysOf([JSON.parse(storage['cache-state'] as string)]),
+      cache: keysOf([JSON.parse(storage['cache'] as string)]),
     }).toEqual({
-      storage: ['cache-state', 'remotes', 'scoped-externals', 'shared-externals'],
+      storage: ['cache'],
       sharedExternal: ['dirty', 'poolName', 'poolWinner', 'servingBuild', 'versions'],
       sharedVersion: ['action', 'host', 'remotes', 'tag'],
       sharedVersionMeta: [
@@ -136,7 +124,7 @@ describe('stored shape', () => {
       remoteInfo: ['chunkImports', 'exposes', 'integrity', 'scopeUrl', 'version'],
       remoteModule: ['eagerChunks', 'file', 'moduleName'],
       scopedVersion: ['eagerChunks', 'entries', 'tag'],
-      cacheState: ['undecidedScopes', 'version'],
+      cache: ['remotes', 'scoped', 'shared', 'undecidedScopes', 'version'],
     });
   });
 });

@@ -3,17 +3,17 @@ import type {
   NFOrchestratorStorageInfo,
 } from 'lib/core/2.app/config/orchestrator-global.contract';
 import {
-  STORAGE_KEYS,
+  CACHE_KEY,
   type StorageEntryHandler,
   type StorageKey,
   type StorageType,
 } from 'lib/core/2.app/config/storage.contract';
 import { cloneEntry } from 'lib/utils/clone-entry';
-import { ORCHESTRATOR_VERSION } from 'lib/core/4.config/orchestrator-version';
+import { ORCHESTRATOR_VERSION } from 'lib/core/2.app/config/orchestrator-version';
 
-const KEYS: readonly StorageKey[] = Object.freeze(Object.values(STORAGE_KEYS));
+const KEYS: readonly StorageKey[] = Object.freeze([CACHE_KEY]);
 
-const isStorageKey = (key: string): key is StorageKey => (KEYS as readonly string[]).includes(key);
+const isStorageKey = (key: string): key is StorageKey => key === CACHE_KEY;
 
 type StorageInfoOptions = {
   type: StorageType;

@@ -7,6 +7,8 @@ import {
   mockRemoteEntry_MFE2,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
+import { parseCache } from './3.adapters/storage/cache.store';
+import { onWebStorage, restamp } from 'lib/testing/stored-state';
 
 describe('initFederation (storage commits)', () => {
   let setItem: ReturnType<typeof vi.spyOn<Storage, 'setItem'>>;
@@ -46,38 +48,56 @@ describe('initFederation (storage commits)', () => {
     vi.restoreAllMocks();
   });
 
-  it('should write every storage key exactly once on a cold init', async () => {
+  const writtenKeys = () => setItem.mock.calls.map(([key]) => key);
+  const storedCache = (namespace: string) =>
+    parseCache(JSON.parse(sessionStorage.getItem(`${namespace}.cache`)!));
+
+  it('should write the cache exactly once on a cold init', async () => {
     await init('cold');
 
-    const keys = setItem.mock.calls.map(([key]) => key);
-
-    expect(keys).toEqual([...new Set(keys)]);
-    // `cache-state` carries the version stamp a cold storage gets once; see `createStorageConfig`.
-    expect([...keys].sort()).toEqual([
-      'cold.cache-state',
-      'cold.remotes',
-      'cold.scoped-externals',
-      'cold.shared-externals',
-    ]);
+    expect(writtenKeys()).toEqual(['cold.cache']);
   });
 
-  // 4.x stored shared chunks under their own key; v5 keeps them on their owners and leaves that key alone, an
-  // orphan the page neither purges nor touches (docs/config.md, storage keys).
-  it('should never read, write or remove a pre-seeded `shared-chunks` value', async () => {
+  // Dropped at startup, so it is written once more when the init commits.
+  it('should replace a cache stamped by another version, and store a valid one', async () => {
+    await init('stale');
+    restamp(onWebStorage(sessionStorage, 'stale'), '0.0.1');
+    setItem.mockClear();
+    fetches = 0;
+
+    await init('stale');
+
+    expect(fetches).toBe(Object.keys(mockManifest()).length);
+    expect(writtenKeys()).toEqual(['stale.cache', 'stale.cache']);
+    expect(storedCache('stale')).toBeDefined();
+  });
+
+  it('should start cold on a cache it cannot parse', async () => {
+    sessionStorage.setItem('corrupt.cache', '{');
+    setItem.mockClear();
+
+    await expect(init('corrupt')).resolves.toBeDefined();
+
+    expect(fetches).toBe(Object.keys(mockManifest()).length);
+    expect(storedCache('corrupt')).toBeDefined();
+  });
+
+  // 4.x stored shared chunks under their own key; v5 keeps them on their owners. A page that finds no usable
+  // cache empties that key once, so an old cache can't keep the quota full next to `cache`; a warm page leaves it.
+  it('should empty a pre-seeded `shared-chunks` value once, on the page that finds no cache', async () => {
     const orphan = JSON.stringify({ 'team/mfe1': { 'browser-shared': ['chunk-A.js'] } });
     sessionStorage.setItem('orphan.shared-chunks', orphan);
     setItem.mockClear();
-    const getItem = vi.spyOn(Storage.prototype, 'getItem');
-    const removeItem = vi.spyOn(Storage.prototype, 'removeItem');
 
     await init('orphan');
 
-    const touched = [...getItem.mock.calls, ...setItem.mock.calls, ...removeItem.mock.calls].map(
-      ([key]) => key
-    );
-    expect(touched).toContain('orphan.remotes');
-    expect(touched).not.toContain('orphan.shared-chunks');
-    expect(sessionStorage.getItem('orphan.shared-chunks')).toBe(orphan);
+    expect(sessionStorage.getItem('orphan.shared-chunks')).toBe('null');
+    expect(setItem.mock.calls.filter(([key]) => key === 'orphan.shared-chunks')).toHaveLength(1);
+
+    setItem.mockClear();
+    await init('orphan');
+
+    expect(setItem).not.toHaveBeenCalled();
   });
 
   it('should not write to storage on a warm init', async () => {
@@ -142,9 +162,7 @@ describe('initFederation (storage commits)', () => {
     );
 
     expect(fetches).toBe(1);
-    expect(setItem.mock.calls.map(([key]) => key)).toEqual(
-      expect.arrayContaining(['added.remotes', 'added.shared-externals'])
-    );
+    expect(writtenKeys()).toEqual(['added.cache']);
   });
 
   it('should reproduce the cold result when every cached remote is overridden', async () => {
