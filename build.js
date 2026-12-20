@@ -362,13 +362,13 @@ async function runBuilds(configs) {
       
       return true;
     } catch (err) {
-      logger.error(`❌ ${name}: ${err.message}`);
+      logger.error(`${name}: ${err.message}`);
       return false;
     }
   });
   
   const results = await Promise.all(buildPromises);
-  return results.every(Boolean);
+  if (!results.every(Boolean)) throw new Error('a bundle failed');
 }
 
 async function copyProjectFiles() {
