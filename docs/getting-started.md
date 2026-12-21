@@ -386,7 +386,7 @@ await initFederation(manifest, {
 });
 ```
 
-The `profile.cacheTag` appends a `?cacheTag=<value>` query param to **every** remoteEntry.json request, so changing it forces the browser to re-download all remotes. The host's own `hostRemoteEntry.cacheTag` (see below) takes precedence for the host remoteEntry when both are set.
+The `profile.cacheTag` appends a `?cacheTag=<value>` query param to **every** remoteEntry.json request, so changing it forces the browser to re-download all remotes. The host's own `hostRemoteEntry.cacheTag` (see below) takes precedence for the host remoteEntry when both are set. The `hostRemoteEntry.cacheTag` is only used for the host remoteEntry: when `profile.cacheTag` is not set, the other remoteEntry requests, including a dynamic init, get no `cacheTag`.
 
 **Optimize your orchestrator**: Different applications can have different tolerance for risk. A strict mode setup fails fast when dependency versions are incompatible, The errors will still be runtime so be aware! The caching profile optimizes for performance by skipping already downloaded micro frontends. This can be useful but will cause the orchestrator to miss recently deployed versions of the remotes since it only takes from cache.
 

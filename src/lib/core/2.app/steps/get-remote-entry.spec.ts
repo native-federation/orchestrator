@@ -42,6 +42,64 @@ describe('createGetRemoteEntry', () => {
       expect(result.get()).toEqual(mockRemoteEntry_MFE1());
     });
 
+    describe('cacheTag', () => {
+      const entryUrl = `${mockScopeUrl_MFE1()}remoteEntry.json`;
+
+      it('should add the profile cacheTag to the fetched url', async () => {
+        config.profile.cacheTag = 'profile-tag';
+
+        await getRemoteEntry(entryUrl, 'team/mfe1');
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+          `${entryUrl}?cacheTag=profile-tag`
+        );
+      });
+
+      it('should add the profile cacheTag when the remote is given without a name', async () => {
+        config.profile.cacheTag = 'profile-tag';
+
+        await getRemoteEntry(entryUrl);
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+          `${entryUrl}?cacheTag=profile-tag`
+        );
+      });
+
+      it('should add the host cacheTag when the remote is the host', async () => {
+        config.profile.cacheTag = 'profile-tag';
+        config.hostRemoteEntry = { name: 'team/mfe1', url: entryUrl, cacheTag: 'host-tag' };
+
+        await getRemoteEntry(entryUrl, 'team/mfe1');
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+          `${entryUrl}?cacheTag=host-tag`
+        );
+      });
+
+      it('should not add the host cacheTag to another remote', async () => {
+        config.hostRemoteEntry = {
+          name: 'team/host',
+          url: 'http://host.service/remoteEntry.json',
+          cacheTag: 'host-tag',
+        };
+
+        await getRemoteEntry(entryUrl, 'team/mfe1');
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(entryUrl);
+      });
+
+      it('should pass integrity along with the tagged url', async () => {
+        config.profile.cacheTag = 'profile-tag';
+
+        await getRemoteEntry(entryUrl, { name: 'team/mfe1', integrity: 'sha384-AAA' });
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+          `${entryUrl}?cacheTag=profile-tag`,
+          { integrity: 'sha384-AAA' }
+        );
+      });
+    });
+
     it('should throw error if remoteEntryProvider fails', async () => {
       const fetchError = new Error('Fetch error');
       adapters.remoteEntryProvider.provide = vi.fn().mockRejectedValue(fetchError);

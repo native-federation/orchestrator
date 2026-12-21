@@ -13,6 +13,7 @@ import type { ModeConfig } from '../config/mode.contract';
 import type { HostConfig } from '../config/host.contract';
 import * as _path from 'lib/utils/path';
 import { createRemoveCachedRemoteEntries } from './store-remote-entry';
+import { resolveCacheTag, withCacheTag } from './with-cache-tag';
 
 export function createGetRemoteEntries(
   config: LoggingConfig & ModeConfig & HostConfig,
@@ -108,22 +109,6 @@ export function createGetRemoteEntries(
     return typeof descriptor === 'string' ? { url: descriptor } : descriptor;
   }
 
-  function withCacheTag(url: string, cacheTag?: string): string {
-    if (!cacheTag) return url;
-    return `${url}${url.includes('?') ? '&' : '?'}cacheTag=${cacheTag}`;
-  }
-
-  function resolveCacheTag(remoteName: RemoteName): string | undefined {
-    if (
-      config.hostRemoteEntry &&
-      remoteName === config.hostRemoteEntry.name &&
-      config.hostRemoteEntry.cacheTag
-    ) {
-      return config.hostRemoteEntry.cacheTag;
-    }
-    return config.profile.cacheTag;
-  }
-
   async function fetchRemoteEntries(
     manifest: FederationManifest
   ): Promise<(RemoteEntry | false)[]> {
@@ -157,7 +142,7 @@ export function createGetRemoteEntries(
 
     if (skip) return false;
 
-    const fetchUrl = withCacheTag(remoteEntryUrl, resolveCacheTag(remoteName));
+    const fetchUrl = withCacheTag(remoteEntryUrl, resolveCacheTag(config, remoteName));
 
     try {
       const remoteEntry = integrity
