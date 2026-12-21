@@ -170,7 +170,8 @@ describe('createGetRemoteEntries', () => {
       );
     });
 
-    it('should fall back to the host cacheTag for the other remotes without a profile cacheTag', async () => {
+    // The host cacheTag only busts the host's own remoteEntry, it is not a fallback for the other remotes.
+    it('should not add the host cacheTag to the other remotes without a profile cacheTag', async () => {
       config.hostRemoteEntry = {
         name: 'team/host',
         url: `${mockScopeUrl_HOST()}remoteEntry.json`,
@@ -180,10 +181,13 @@ describe('createGetRemoteEntries', () => {
       await getRemoteEntries(mockManifest());
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=host-tag`
+        `${mockScopeUrl_HOST()}remoteEntry.json?cacheTag=host-tag`
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE2()}remoteEntry.json?cacheTag=host-tag`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`
+      );
+      expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
+        `${mockScopeUrl_MFE2()}remoteEntry.json`
       );
     });
 
