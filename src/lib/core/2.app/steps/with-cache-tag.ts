@@ -7,11 +7,14 @@ export function withCacheTag(url: string, cacheTag?: string): string {
   return `${url}${url.includes('?') ? '&' : '?'}cacheTag=${encodeURIComponent(cacheTag)}`;
 }
 
-export function resolveCacheTag(config: ModeConfig & HostConfig, remoteName?: RemoteName | string): string | undefined {
+export function resolveCacheTag(
+  config: ModeConfig & HostConfig,
+  remoteName?: RemoteName | string
+): string | undefined {
   if (
-      config.hostRemoteEntry &&
-      remoteName === config.hostRemoteEntry.name &&
-      config.hostRemoteEntry.cacheTag
+    config.hostRemoteEntry &&
+    remoteName === config.hostRemoteEntry.name &&
+    config.hostRemoteEntry.cacheTag
   ) {
     return config.hostRemoteEntry.cacheTag;
   }

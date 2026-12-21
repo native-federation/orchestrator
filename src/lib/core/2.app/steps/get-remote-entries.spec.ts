@@ -7,11 +7,15 @@ import { Optional } from 'lib/utils/optional';
 import { RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
-import { mockScopeUrl_HOST, mockScopeUrl_MFE1, mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
+import {
+  mockScopeUrl_HOST,
+  mockScopeUrl_MFE1,
+  mockScopeUrl_MFE2,
+} from 'lib/testing/domain/scope-url.mock';
 import {
   mockRemoteEntry_HOST,
   mockRemoteEntry_MFE1,
-  mockRemoteEntry_MFE2
+  mockRemoteEntry_MFE2,
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 
 describe('createGetRemoteEntries', () => {

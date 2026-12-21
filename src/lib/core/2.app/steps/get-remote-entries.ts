@@ -2,7 +2,7 @@ import type { RemoteEntry } from 'lib/core/1.domain/remote-entry/remote-entry.co
 import type {
   FederationManifest,
   RemoteEntryDescriptor,
-  RemoteEntryUrl
+  RemoteEntryUrl,
 } from 'lib/core/1.domain/remote-entry/manifest.contract';
 import type { RemoteInfo, RemoteName } from 'lib/core/1.domain/remote/remote-info.contract';
 import type { ForGettingRemoteEntries } from '../driver-ports/init/for-getting-remote-entries.port';
