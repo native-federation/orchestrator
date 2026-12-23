@@ -231,8 +231,8 @@ export function openPortfolio(
 // Inits the spec. Under `strictExternalCompatibility` a refusal is legal only when it is sound (some strict
 // copy rejects a foreign tag) and is the refusal itself: an `NFError` from pooling or the resolver. The
 // caller's checks are skipped for it.
-export async function initOrRefuse(spec: PortfolioSpec) {
-  const entries = toRemoteEntries(spec);
+export async function initOrRefuse(spec: PortfolioSpec, publish = (e: RemoteEntry) => e) {
+  const entries = toRemoteEntries(spec).map(publish);
   const host = hostOf(spec);
   const rig = openPortfolio({
     strict: spec.strict,

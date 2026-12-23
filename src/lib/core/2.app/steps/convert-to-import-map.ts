@@ -2,7 +2,6 @@ import type { ImportMap } from 'lib/core/1.domain/import-map/import-map.contract
 import { addChunkImports } from 'lib/core/1.domain/import-map/chunk-imports';
 import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
 import { mappedUrls } from 'lib/core/1.domain/import-map/mapped-urls';
-import { unservedEntries } from 'lib/core/1.domain/import-map/unserved-entries';
 import { type DenseSharedInfo, type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
 import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from '../config/mode.contract';
@@ -21,11 +20,10 @@ export function createConvertToImportMap(
     addRemoteInfos(entry, importMap);
     const remote = { ...entry, scopeUrl: _path.getScope(entry.url) };
     addChunkImports(importMap, remote);
-    if (remote.integrity) {
-      const mapped = mappedUrls(importMap);
-      const isServed = (file: string) => mapped.has(_path.join(remote.scopeUrl, file));
-      addIntegrity(importMap, remote, unservedEntries(entry.shared, isServed));
-    }
+    const mapped = mappedUrls(importMap);
+    addIntegrity(importMap, remote, entry.shared, file =>
+      mapped.has(_path.join(remote.scopeUrl, file))
+    );
     log.debug(9, `[${entry.name}] Processed actions:`, actions);
     return importMap;
   };

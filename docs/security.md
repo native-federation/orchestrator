@@ -194,7 +194,7 @@ When `@softarc/native-federation` is built with `features.integrityHashes: true`
 }
 ```
 
-For every remote in the cache, the orchestrator resolves each of these files against the remote's URL and writes its hash into the `integrity` block of the import map it injects into the DOM. That includes files the map has no entry for, such as a chunk imported relatively or lazily. The one exception is the entry files of a shared copy the map doesn't use, because another remote serves that package. Code imports a shared package by name, which the map resolves to the other remote's file, so the page never fetches these:
+For every remote in the cache, the orchestrator resolves each of these files against the remote's URL and writes its hash into the `integrity` block of the import map it injects into the DOM. That includes files the map has no entry for, such as a chunk imported relatively or lazily:
 
 ```html
 <script type="importmap">
@@ -211,6 +211,8 @@ For every remote in the cache, the orchestrator resolves each of these files aga
 }
 </script>
 ```
+
+The entry files of a shared copy get no hash when the map uses none of them, because another remote serves that package.
 
 A file the build did not hash is simply omitted from the `integrity` block (matching the SRI spec).
 
@@ -232,7 +234,8 @@ Start with `Integrity-Policy-Report-Only`, which reports what would be blocked. 
 - **Build every remote with `features.integrityHashes: true`.** Every file of a remote without hashes is blocked.
 - **Give every script tag `integrity` and `crossorigin`,** including the one that starts the orchestrator. Without `crossorigin` a classic script is blocked even when its hash is right.
 - **Hash the host's own files yourself.** The orchestrator only knows the files in a `remoteEntry.json`, not the host application's `main`, `polyfills` and lazy chunks.
-- **Import shared packages by name.** If a build imports the entry file of another shared package by relative path, that file is blocked when another remote serves the package.
+- **Import shared packages by name.** If a build imports the entry file of another shared package by relative path, that file is blocked when another remote serves the package. Watch for a lazy `import('../other-lib/src/index')` between two shared mappings: it can keep its relative path in the output. Import the library by its mapped name instead.
+- **Check `getShared()` if you use it.** After a runtime load in the `strict` share scope it can offer [another build than the map serves](./module-federation.md#secondary-entrypoints), and that file may have no hash.
 - **Safari blocks too much.** Safari 26 supports the header, but it blocks module scripts even when the import map has their hash ([WebKit bug 326340](https://bugs.webkit.org/show_bug.cgi?id=326340)). Chrome and Edge support it from 138.
 
 In shim mode the header does nothing for modules, because es-module-shims fetches them itself and runs them from `blob:` URLs. Set its own option instead, which rejects a module without a hash:

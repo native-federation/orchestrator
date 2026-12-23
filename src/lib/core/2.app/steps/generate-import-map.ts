@@ -13,7 +13,6 @@ import {
 import { forEachVersionEntry } from 'lib/core/1.domain/externals/basis';
 import { addChunkImports } from 'lib/core/1.domain/import-map/chunk-imports';
 import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
-import { unservedEntries } from 'lib/core/1.domain/import-map/unserved-entries';
 import { claimTable, versionClaims, type Claim } from 'lib/core/1.domain/externals/claims';
 import { servedScopes } from 'lib/core/1.domain/externals/serving';
 import type { Specifier } from 'lib/core/1.domain/externals/specifier';
@@ -26,7 +25,7 @@ export function createGenerateImportMap(
   config: LoggingConfig & ModeConfig,
   ports: Pick<DrivingContract, 'remoteInfoRepo' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): ForGeneratingImportMap {
-  let servedFiles = new Map<RemoteName, Set<string>>();
+  const servedFiles = new Map<RemoteName, Set<string>>();
 
   /**
    * Step 4: Generate an importMap from the cached remoteEntries
@@ -36,7 +35,7 @@ export function createGenerateImportMap(
    */
   return () => {
     const importMap: ImportMap = { imports: {} };
-    servedFiles = new Map();
+    servedFiles.clear();
     try {
       addScopedExternals(importMap);
       addNamedShareScopes(importMap);
@@ -449,16 +448,13 @@ export function createGenerateImportMap(
    */
   function addRemoteInfos(importMap: ImportMap): void {
     const remotes = ports.remoteInfoRepo.getAll();
-    let copies: Map<RemoteName, SharedVersionMeta[]> | undefined;
+    const copies = sharedCopies();
 
     for (const [remoteName, remote] of Object.entries(remotes)) {
       addRemoteExposedModules(importMap, remoteName, remote);
       addChunkImports(importMap, remote);
-      if (!remote.integrity) continue;
-      copies ??= sharedCopies();
       const served = servedFiles.get(remoteName);
-      const isServed = (file: string) => served?.has(file) ?? false;
-      addIntegrity(importMap, remote, unservedEntries(copies.get(remoteName) ?? [], isServed));
+      addIntegrity(importMap, remote, copies.get(remoteName) ?? [], file => !!served?.has(file));
     }
   }
 
@@ -475,8 +471,8 @@ export function createGenerateImportMap(
     return copies;
   }
 
-  // The only way a remote's file gets its URL here: a shared entry that is mapped without being recorded would lose
-  // its integrity row.
+  // Maps a shared, scoped or exposed file and records it: a shared entry mapped any other way would lose its
+  // integrity row.
   function serve(remoteName: RemoteName, scope: string, file: string): string {
     let files = servedFiles.get(remoteName);
     if (!files) servedFiles.set(remoteName, (files = new Set()));

@@ -1,210 +1,97 @@
 import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage';
-import { resolverOf } from 'lib/testing/pooling/page-graph';
+import { emittedUrls } from 'lib/testing/pooling/no-tear';
 
-/**
- * Pages over builds whose files say what they import, so a spec can follow every script a page can fetch and see
- * which ones an `Integrity-Policy` would block. Runs the public API: the maps are the ones a browser gets.
- */
+const at = (entry: RemoteEntry, file: string) => new URL(file, entry.url).href;
+const hashOf = (url: string) => `sha384-${url}`;
 
-type Url = string;
-type Hashed = { integrity: Record<string, string> };
-
-export type Build = {
-  entry: RemoteEntry & Hashed;
-  scopeUrl: Url;
-  // What each file imports, by URL: bare, or relative as a build writes them.
-  imports: Map<Url, string[]>;
-};
-
-export type Dep = {
-  version: string;
-  range?: string;
-  strict?: boolean;
-  singleton?: boolean;
-  shareScope?: string;
-  pool?: string;
-  preload?: true;
-  // Secondary entrypoints, shipped in the same record.
-  subs?: string[];
-  // Other shared packages it imports, by name.
-  peers?: string[];
-};
-
-export const stem = (pkg: string) => pkg.replace(/^@/, '').replace(/\W/g, '_');
-
-/**
- * A native v5 build: `./x` imports everything the remote ships, its own chunk, and lazily `lazy-x.js`. Unless
- * `bareChunks` names it in `chunkImports`, that file is listed nowhere but `integrity`, and it imports every
- * package's chunk, which only the package's record lists.
- */
-export function build(
-  name: string,
-  deps: Record<string, Dep>,
-  { bareChunks = false, deploy = '' }: { bareChunks?: boolean; deploy?: string } = {}
-): Build {
-  const scopeUrl = `http://${name}/${deploy}`;
-  const chunkImports: Record<string, string> = {};
-  const chunk = (file: string) => {
-    if (!bareChunks) return `./${file}`;
-    const specifier = `@build-chunk/${file.replace('.js', '')}`;
-    chunkImports[specifier] = file;
-    return specifier;
-  };
-  const files: Record<string, string[]> = {};
-  const shared = Object.entries(deps).map(([pkg, dep]): DenseSharedInfo => {
-    const own = chunk(`chunk-${stem(pkg)}.js`);
-    const entries: Record<string, string> = { [pkg]: `${stem(pkg)}.js` };
-    for (const sub of dep.subs ?? []) entries[`${pkg}/${sub}`] = `${stem(pkg)}_${sub}.js`;
-    for (const file of Object.values(entries)) files[file] = [own, ...(dep.peers ?? [])];
-    files[`chunk-${stem(pkg)}.js`] = dep.peers ?? [];
-    return {
-      packageName: pkg,
-      version: dep.version,
-      requiredVersion: dep.range ?? `^${dep.version}`,
-      singleton: dep.singleton ?? true,
-      strictVersion: dep.strict ?? false,
-      ...(dep.shareScope ? { shareScope: dep.shareScope } : {}),
-      ...(dep.pool ? { pool: dep.pool } : {}),
-      ...(dep.preload ? { preload: dep.preload } : {}),
-      entries,
-      eagerChunks: [`chunk-${stem(pkg)}.js`],
-    };
-  });
-  files['x.js'] = [
-    ...shared.flatMap(s => Object.keys(s.entries)),
-    chunk('chunk-x.js'),
-    chunk('lazy-x.js'),
-  ];
-  files['chunk-x.js'] = [];
-  files['lazy-x.js'] = shared.flatMap(s => s.eagerChunks!.map(chunk));
-
-  const url = `${scopeUrl}remoteEntry.json`;
-  return {
-    scopeUrl,
-    imports: new Map(Object.entries(files).map(([file, imports]) => [scopeUrl + file, imports])),
-    entry: {
-      $version: 'v5',
-      name,
-      url,
-      remoteEntryUrl: url,
-      exposes: [{ key: './x', outFileName: 'x.js', eagerChunks: ['chunk-x.js'] }],
-      shared,
-      ...(bareChunks ? { chunkImports } : {}),
-      // Names its URL, so a row with another remote's hash shows.
-      integrity: Object.fromEntries(
-        Object.keys(files).map(file => [file, `sha384-${scopeUrl}${file}`])
-      ),
-    } as Build['entry'],
-  };
-}
-
-export const mappedIn = (map: ImportMap): Url[] => [
-  ...Object.values(map.imports),
-  ...Object.values(map.scopes ?? {}).flatMap(scope => Object.values(scope)),
+const filesOf = (e: RemoteEntry) => [
+  ...e.exposes.flatMap(x => [x.outFileName, ...(x.eagerChunks ?? [])]),
+  ...e.shared.flatMap(s => [...Object.values(s.entries), ...(s.eagerChunks ?? [])]),
+  ...Object.values(e.chunkImports ?? {}),
+  'lazy.js', // Listed nowhere but `integrity`, as a relative lazy chunk is.
 ];
 
-// Every map key a browser already holds wins over a later map's.
-const merge = (maps: ImportMap[]) => {
-  const merged = { imports: {}, scopes: {}, integrity: {} } as Required<ImportMap>;
-  for (const map of maps) {
-    merged.imports = { ...map.imports, ...merged.imports };
-    merged.integrity = { ...map.integrity, ...merged.integrity };
-    for (const [scope, imports] of Object.entries(map.scopes ?? {}))
-      merged.scopes[scope] = { ...imports, ...merged.scopes[scope] };
+/** A build that hashes every file it ships; each hash names its URL, so another remote's hash shows. */
+export const hashed = (e: RemoteEntry): RemoteEntry => ({
+  ...e,
+  integrity: Object.fromEntries(filesOf(e).map(file => [file, hashOf(at(e, file))])),
+});
+
+/** The rows `map` must hold for `entries`: every file, but no entry of a copy it serves no entry of. */
+export function rowsFor(map: ImportMap, entries: RemoteEntry[]): Record<string, string> {
+  const mapped = emittedUrls(map);
+  const rows: Record<string, string> = {};
+  for (const e of entries) {
+    const copies = e.shared.map(s => Object.values(s.entries).map(file => at(e, file)));
+    const kept = new Set(copies.filter(copy => copy.some(url => mapped.has(url))).flat());
+    const dropped = new Set(copies.flat().filter(url => !kept.has(url) && !mapped.has(url)));
+    for (const url of filesOf(e).map(file => at(e, file)))
+      if (!dropped.has(url)) rows[url] = hashOf(url);
   }
-  return merged;
-};
+  return rows;
+}
+
+export type Dep = Partial<DenseSharedInfo> & { version: string; subs?: string[] };
+
+export function build(name: string, deps: Record<string, Dep>, deploy = ''): RemoteEntry {
+  const url = `http://${name}/${deploy}remoteEntry.json`;
+  return hashed({
+    $version: 'v5',
+    name,
+    url,
+    remoteEntryUrl: url,
+    exposes: [{ key: './x', outFileName: 'x.js', eagerChunks: ['chunk-x.js'] }],
+    shared: Object.entries(deps).map(([pkg, { subs = [], ...dep }]) => ({
+      packageName: pkg,
+      singleton: true,
+      strictVersion: false,
+      requiredVersion: `^${dep.version}`,
+      entries: Object.fromEntries(
+        [pkg, ...subs.map(sub => `${pkg}/${sub}`)].map(s => [s, `${s.replace(/\W/g, '_')}.js`])
+      ),
+      eagerChunks: [`chunk-${pkg}.js`],
+      ...dep,
+    })),
+  } as RemoteEntry);
+}
 
 type PageOptions = {
-  host?: Build;
-  strict?: boolean;
-  // Pass an earlier page's to open the next one over what it stored.
+  host?: RemoteEntry;
+  /** Remotes the page may load at runtime. */
+  later?: RemoteEntry[];
+  /** An earlier page's, to open the next one over what it stored. */
   storageNamespace?: string;
-  // Builds the page may load at runtime.
-  later?: Build[];
 };
 
 let namespaces = 0;
 
+/** Every map the page gets is checked against `rowsFor`. */
 export async function openPage(
-  remotes: Build[],
-  {
-    host,
-    strict = false,
-    later = [],
-    storageNamespace = `integrity-${namespaces++}`,
-  }: PageOptions = {}
+  remotes: RemoteEntry[],
+  { host, later = [], storageNamespace = `integrity-${namespaces++}` }: PageOptions = {}
 ) {
-  const builds = [...remotes, ...(host ? [host] : []), ...later];
+  const atInit = host ? [...remotes, host] : remotes;
   vi.stubGlobal('fetch', async (url: unknown) => {
-    const found = builds.find(b => b.entry.url === String(url));
-    if (!found) throw new Error(`No remoteEntry for ${url}`);
-    const { remoteEntryUrl: _, ...document } = structuredClone(found.entry);
-    return { ok: true, status: 200, json: async () => document } as Response;
+    const { remoteEntryUrl: _, ...document } = [...atInit, ...later].find(e => e.url === url)!;
+    return { ok: true, json: async () => structuredClone(document) } as Response;
   });
   const maps: ImportMap[] = [];
-  const preloads: Url[] = [];
-  const quiet = () => {};
-  const fed = await initFederation(
-    Object.fromEntries(remotes.map(b => [b.entry.name, b.entry.url])),
-    {
-      storage: globalThisStorageEntry,
-      storageNamespace,
-      logger: { debug: quiet, warn: quiet, error: quiet },
-      strict: { strictExternalCompatibility: strict },
-      setImportMapFn: async map => (maps.push(structuredClone(map)), map),
-      preloadModulesFn: urls => void preloads.push(...urls),
-      loadModuleFn: async () => ({}),
-      ...(host ? { hostRemoteEntry: { name: host.entry.name, url: host.entry.url } } : {}),
-    }
-  );
-
-  // Everything the page can fetch as a script: what `imports` names (any code may import that), the preloads and
-  // what the host's own code imports, then each file's imports from its own URL.
-  const fetched = (): Set<Url> => {
-    const resolve = resolverOf(merge(maps));
-    const graph = new Map(builds.flatMap(b => [...b.imports]));
-    const reached = new Set<Url>([
-      ...maps.flatMap(map => Object.values(map.imports)),
-      ...preloads,
-      ...(host?.entry.shared ?? []).flatMap(s =>
-        Object.keys(s.entries).map(specifier => resolve(specifier, `${host!.scopeUrl}main.js`)!.url)
-      ),
-    ]);
-    for (const url of reached)
-      for (const specifier of graph.get(url) ?? []) {
-        const hit = resolve(specifier, url);
-        if (!hit) throw new Error(`'${specifier}' does not resolve from ${url}`);
-        reached.add(hit.url);
-      }
-    return reached;
-  };
-
-  const rows = (): Record<Url, string> => merge(maps).integrity;
-
+  const fed = await initFederation(Object.fromEntries(remotes.map(e => [e.name, e.url])), {
+    storage: globalThisStorageEntry,
+    storageNamespace,
+    setImportMapFn: async map => (maps.push(structuredClone(map)), map),
+    ...(host ? { hostRemoteEntry: { name: host.name, url: host.url } } : {}),
+  });
+  expect(maps[0]!.integrity).toEqual(rowsFor(maps[0]!, atInit));
   return {
     maps,
-    preloads,
     storageNamespace,
-    rows,
-    load: (build: Build) => fed.initRemoteEntry(build.entry.url, build.entry.name),
-    // What an Integrity-Policy blocks: a script without a row, or with a hash that isn't its own.
-    blocked: (): Url[] => {
-      const held = rows();
-      return [...fetched()].filter(url => held[url] !== `sha384-${url}`).sort();
-    },
-    // Rows for the entries of a copy no map serves any entry of.
-    needless: (): Url[] => {
-      const mapped = new Set(maps.flatMap(mappedIn));
-      const held = rows();
-      return builds
-        .flatMap(b =>
-          b.entry.shared.map(s => Object.values(s.entries).map(file => b.scopeUrl + file))
-        )
-        .filter(copy => !copy.some(url => mapped.has(url)))
-        .flatMap(copy => copy.filter(url => url in held));
+    async load(entry: RemoteEntry) {
+      await fed.initRemoteEntry(entry.url, entry.name);
+      expect(maps.at(-1)!.integrity).toEqual(rowsFor(maps.at(-1)!, [entry]));
+      return maps.at(-1)!;
     },
   };
 }

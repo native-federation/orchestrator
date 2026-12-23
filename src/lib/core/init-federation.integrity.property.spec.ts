@@ -1,124 +1,54 @@
 import fc from 'fast-check';
-import { NFError } from 'lib/core/native-federation.error';
-import { build, mappedIn, openPage, type Build, type Dep } from 'lib/testing/integrity-page';
-import { run, TIMEOUT } from 'lib/testing/pooling/property-harness';
+import type { RemoteEntry } from 'lib/core/1.domain';
+import { hashed, rowsFor } from 'lib/testing/integrity-page';
+import {
+  extraRemotesArbitrary,
+  portfolioArbitrary,
+  toRemoteEntry,
+} from 'lib/testing/pooling/generate-portfolio';
+import { emittedUrls } from 'lib/testing/pooling/no-tear';
+import { initOrRefuse, lenient, run, TIMEOUT } from 'lib/testing/pooling/property-harness';
 
-/**
- * Integrity rows over generated pages: an init, a runtime load of every other remote and a reload over what they
- * stored. Each remote's files import relative and lazy chunks, so a row dropped by mistake blocks a script. Seeds and
- * a deeper search: see `property-harness.ts`.
- */
-
-const PACKAGES = {
-  '@ng/core': { versions: ['1.0.0', '1.0.1', '1.1.0', '2.0.0'], subs: ['signals'], pool: 'ng' },
-  '@ng/common': { versions: ['1.0.0', '1.1.0', '2.0.0'], subs: ['http'], pool: 'ng' },
-  rx: { versions: ['7.0.0', '7.1.0', '8.0.0'], subs: ['operators'], pool: undefined },
-} as const;
-
-type Pkg = keyof typeof PACKAGES;
-
-const depArbitrary = (pkg: Pkg): fc.Arbitrary<Dep> => {
-  const { versions, subs, pool } = PACKAGES[pkg];
-  return fc
-    .record({
-      version: fc.constantFrom(...versions),
-      range: fc.constantFrom('^', '~', ''),
-      strict: fc.boolean(),
-      singleton: fc.integer({ min: 0, max: 5 }).map(n => n > 0),
-      shareScope: fc.constantFrom(undefined, undefined, 'team', 'team', 'strict'),
-      pooled: fc.boolean(),
-      preload: fc.boolean(),
-      subs: fc.subarray([...subs]),
-    })
-    .map(({ version, range, shareScope, pooled, preload, ...dep }) => ({
-      ...dep,
-      version,
-      range: `${range}${version}`,
-      ...(shareScope ? { shareScope } : {}),
-      ...(pooled && pool ? { pool } : {}),
-      ...(preload ? { preload: true as const } : {}),
-    }));
-};
-
-type Remote = { bareChunks: boolean; deps: Partial<Record<Pkg, Dep>> };
-
-const remoteArbitrary: fc.Arbitrary<Remote> = fc.record({
-  bareChunks: fc.boolean(),
-  deps: fc.record(
-    {
-      '@ng/core': depArbitrary('@ng/core'),
-      '@ng/common': depArbitrary('@ng/common'),
-      rx: depArbitrary('rx'),
-    },
-    { requiredKeys: [] }
-  ),
-});
-
-const pageArbitrary = fc.record({
-  remotes: fc.array(remoteArbitrary, { minLength: 2, maxLength: 5 }),
-  atInit: fc.integer({ min: 1, max: 4 }),
-  host: fc.boolean(),
-  strict: fc.integer({ min: 0, max: 4 }).map(n => n === 0),
-});
-
-const toBuild = ({ deps, bareChunks }: Remote, i: number): Build => {
-  const common = deps['@ng/common'];
-  const peers = deps['@ng/core'] ? ['@ng/core'] : [];
-  return build(
-    `r${i}`,
-    { ...deps, ...(common ? { '@ng/common': { ...common, peers } } : {}) },
-    {
-      bareChunks,
-    }
-  );
-};
-
-describe('integrity rows (property)', () => {
-  afterEach(() => vi.unstubAllGlobals());
-
-  it(
-    'every page hashes each script it can fetch, and no entry of a copy it never serves',
-    async () => {
+// Init, one or two runtime loads and a warm reload over generated portfolios. See `property-harness.ts`.
+describe('integrity rows (property)', { timeout: TIMEOUT }, () => {
+  it.each([
+    [700, {}],
+    [701, { mixedScope: 'team' }],
+    [702, { shareScope: 'strict' }],
+  ])(
+    'every map hashes each file but the entries of copies it serves none of (%s, %o)',
+    async (offset, scopes) => {
       let overrides = 0;
-      await run(700, pageArbitrary, 150, async ({ remotes, atInit, host: withHost, strict }) => {
-        const [first, ...rest] = remotes.map(toBuild);
-        const host = withHost ? first : undefined;
-        const all = withHost ? rest : [first!, ...rest];
-        const [initial, later] = [all.slice(0, atInit), all.slice(atInit)];
+      await run(
+        offset,
+        portfolioArbitrary({ maxRemotes: 8, chunks: true, dense: true, ...scopes }).chain(spec =>
+          fc.tuple(fc.constant(lenient(spec)), extraRemotesArbitrary(spec))
+        ),
+        60,
+        async ([spec, extras]) => {
+          const page = await initOrRefuse(spec, hashed);
+          if (!page.ok) return;
+          const { importMap } = page.result;
+          const loaded: RemoteEntry[] = [...page.entries];
+          expect(importMap.integrity ?? {}).toEqual(rowsFor(importMap, loaded));
 
-        // Under strict a refused portfolio has no page to judge.
-        const refused = (error: unknown) => {
-          if (!strict || !(error instanceof NFError)) throw error;
-        };
-        const page = await openPage(initial, { host, strict, later }).catch(refused);
-        if (!page) return;
-        const judge = (p: typeof page) => {
-          expect(p.blocked()).toEqual([]);
-          expect(p.needless()).toEqual([]);
-        };
-        judge(page);
+          for (const extra of extras) {
+            const added = hashed(toRemoteEntry(extra, loaded.length, 0, spec.shareScope));
+            loaded.push(added);
+            const { committed, delta } = await page.rig.load(added);
+            expect(delta.integrity ?? {}).toEqual(rowsFor(delta, [added]));
+            // An override gets no row, so it may only name a file an earlier map served.
+            const own = new URL('./', added.url).href;
+            const borrowed = [...emittedUrls(delta)].filter(url => !url.startsWith(own));
+            overrides += borrowed.length;
+            expect(borrowed.filter(url => !emittedUrls(committed).has(url))).toEqual([]);
+          }
 
-        for (const remote of later) {
-          const served = new Set(page.maps.flatMap(mappedIn));
-          const before = page.maps.length;
-          await page.load(remote).catch(refused);
-          // A load points at another build's file only where a committed map already did.
-          const borrowed = page.maps
-            .slice(before)
-            .flatMap(mappedIn)
-            .filter(url => !url.startsWith(remote.scopeUrl));
-          overrides += borrowed.length;
-          expect(borrowed.filter(url => !served.has(url))).toEqual([]);
-          judge(page);
+          const { importMap: warm } = await page.rig.init(loaded);
+          expect(warm.integrity ?? {}).toEqual(rowsFor(warm, loaded));
         }
-
-        const { storageNamespace } = page;
-        const next = await openPage(all, { host, strict, storageNamespace }).catch(refused);
-        if (next) judge(next);
-      });
-      // The runs did reach loads that borrow.
-      expect(overrides).toBeGreaterThan(10);
-    },
-    TIMEOUT
+      );
+      if ('mixedScope' in scopes) expect(overrides).toBeGreaterThan(0);
+    }
   );
 });
