@@ -7,7 +7,7 @@ import { mockConfig } from 'lib/testing/config.mock';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import type { DrivingContract } from '../driving-ports/driving.contract';
 
-// Core 4.14 writes the app's version at the top of remoteEntry.json (core #369). Nothing reads it back: it is
+// Core writes the app's version at the top of remoteEntry.json (core #369). Nothing reads it back: it is
 // kept for tools that read the storage, from the fetched JSON through the converter to the stored remote.
 describe('storing the app version of a remote entry', () => {
   const URL = 'http://mfe1/remoteEntry.json';

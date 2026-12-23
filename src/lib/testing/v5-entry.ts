@@ -62,6 +62,7 @@ export function checkV5Entry(entry: object): string[] {
 const ENTRY_KEYS = {
   $version: true,
   name: true,
+  version: true,
   exposes: true,
   shared: true,
   integrity: true,
