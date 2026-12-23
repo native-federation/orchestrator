@@ -236,8 +236,8 @@ describe('node-loader hooks', () => {
     );
   });
 
-  // Node 20.x and 22.0 reject builtin imports from an http parent with
-  // ERR_NETWORK_IMPORT_DISALLOWED (verified on 20.6.0, 20.20.2, 22.0.0), so the loader answers them.
+  // Node 22.0 rejects builtin imports from an http parent with
+  // ERR_NETWORK_IMPORT_DISALLOWED (verified on 22.0.0), so the loader answers them.
   describe('builtins imported from an http module', () => {
     it.each([
       ['os', 'node:os'],
@@ -292,7 +292,7 @@ describe('node-loader hooks', () => {
       );
     });
 
-    // Node 20.x and 22.0 (verified on 20.6.0, 20.20.2, 22.0.0) reject the same import with this code.
+    // Node 22.0 (verified on 22.0.0) rejects the same import with this code.
     it('names the specifier and parent when an older Node disallows the bare import', async () => {
       const loader = await freshLoader();
       const disallowed = Object.assign(new Error('only relative and absolute specifiers'), {

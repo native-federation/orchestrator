@@ -144,7 +144,7 @@ async function generateBundles() {
     '@softarc/native-federation-orchestrator/node': {
       ...baseConfig,
       platform: 'node',
-      target: 'node20.6',
+      target: 'node22',
       entryPoints: ['src/lib/node.index.ts'],
       outfile: path.join(OUTPUT_PATHS.fesm2022, 'node.mjs'),
       bundle: true,
@@ -154,7 +154,7 @@ async function generateBundles() {
     '@softarc/native-federation-orchestrator/node-loader': {
       ...baseConfig,
       platform: 'node',
-      target: 'node20.6',
+      target: 'node22',
       entryPoints: ['src/scripts/node-loader.ts'],
       outfile: path.join(OUTPUT_PATHS.nodeLoader, 'loader.mjs'),
       bundle: true,
