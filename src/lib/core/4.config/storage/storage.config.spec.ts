@@ -1,10 +1,16 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createStorageConfig } from './storage.config';
 import { globalThisStorageEntry } from './global-this.storage';
+import { localStorageEntry } from './local.storage';
+import { sessionStorageEntry } from './session.storage';
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { cacheDocument } from 'lib/testing/stored-state';
-import type { StorageConfig, StorageEntryCreator } from 'lib/core/2.app/config/storage.contract';
+import type {
+  StorageConfig,
+  StorageEntry,
+  StorageEntryCreator,
+} from 'lib/core/2.app/config/storage.contract';
 import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 
 const NAMESPACE = '__NF_STORAGE_CONFIG_SPEC__';
@@ -167,5 +173,111 @@ describe('createStorageConfig: write failures', () => {
     coldInit(createFailing());
 
     expect(log.warn).toHaveBeenCalledWith(5, expect.stringContaining("'cache'"), expect.any(Error));
+  });
+});
+
+describe('createStorageConfig: reads', () => {
+  const NS = 'reads';
+  const KEY = `${NS}.cache`;
+  const config = (storage: StorageEntryCreator) =>
+    createStorageConfig({ storage, storageNamespace: NS }, createMockLogHandler());
+  const publishedCache = () => globalThis.__NF_ORCHESTRATOR__!.storage[NS]!.get!('cache');
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete globalThis.__NF_ORCHESTRATOR__;
+  });
+
+  it("answers from this page's last read, not from another tab's write", () => {
+    localStorage.setItem(KEY, '{"n":1}');
+    const { storage } = config(localStorageEntry);
+    storage('cache', null).get();
+
+    localStorage.setItem(KEY, '{"n":2}');
+
+    expect(storage('cache', null).get()).toEqual({ n: 1 });
+  });
+
+  it('returns a fresh copy from every read', () => {
+    localStorage.setItem(KEY, '{"n":1}');
+    const entry = config(localStorageEntry).storage<{ n: number } | null>('cache', null);
+
+    entry.get()!.n = 2;
+    entry.get()!.n = 3;
+
+    expect(entry.get()).toEqual({ n: 1 });
+  });
+
+  // The devtools getter asks with `undefined`, the cache store with `null`.
+  it.each<[string, StorageEntryCreator]>([
+    ['localStorage', localStorageEntry],
+    [
+      'a custom storage',
+      namespace => (key, initial) => ({ ...localStorageEntry(namespace)(key, initial) }),
+    ],
+  ])('answers with the initial value of the asking entry when %s held nothing', (_, creator) => {
+    const { storage } = config(creator);
+
+    expect(storage('cache', null).get()).toBeNull();
+    expect(publishedCache()).toBeUndefined();
+  });
+
+  it('reads again after a read that threw', () => {
+    localStorage.setItem(KEY, '{');
+    const entry = config(localStorageEntry).storage('cache', null);
+    expect(() => entry.get()).toThrow(SyntaxError);
+
+    localStorage.setItem(KEY, '{"n":1}');
+
+    expect(entry.get()).toEqual({ n: 1 });
+  });
+
+  // The document is megabytes on a large page, so a second pass over it would slow every init.
+  it.each<[string, StorageEntryCreator]>([
+    ['globalThis', globalThisStorageEntry],
+    ['localStorage', localStorageEntry],
+    ['sessionStorage', sessionStorageEntry],
+  ])('serializes once per write and never on a read (%s)', (_, storage) => {
+    sessionStorage.clear();
+    delete (globalThis as unknown as Record<string, unknown>)[NS];
+    config(storage).storage<unknown>('cache', null).set({ n: 1 });
+    const entry = config(storage).storage<unknown>('cache', null);
+    const stringify = vi.spyOn(JSON, 'stringify');
+    const parse = vi.spyOn(JSON, 'parse');
+
+    entry.get();
+    expect(parse).toHaveBeenCalledTimes(1);
+    expect(stringify).not.toHaveBeenCalled();
+
+    entry.set({ n: 2 });
+    expect(stringify).toHaveBeenCalledTimes(1);
+    expect(parse).toHaveBeenCalledTimes(1);
+  });
+
+  // Somebody else's `get` and `set` must run, however they are put around a built-in entry.
+  const upper = (value: unknown) => JSON.parse(JSON.stringify(value).toUpperCase());
+  it.each<[string, <T>(entry: StorageEntry<T>) => StorageEntry<T>]>([
+    ['spreads', entry => ({ ...entry, set: value => entry.set(upper(value)) })],
+    [
+      'inherits from',
+      entry => Object.assign(Object.create(entry), { set: (v: never) => entry.set(upper(v)) }),
+    ],
+    [
+      'patches',
+      entry => {
+        const { set } = entry;
+        entry.set = value => set(upper(value));
+        return entry;
+      },
+    ],
+  ])('keeps the `set` of a storage that %s a built-in entry', (_, wrap) => {
+    const { storage } = config(namespace => (key, initialValue) => {
+      return wrap(localStorageEntry(namespace)(key, initialValue));
+    });
+
+    storage<unknown>('cache', null).set({ a: 'b' });
+
+    expect(localStorage.getItem(KEY)).toBe('{"A":"B"}');
   });
 });

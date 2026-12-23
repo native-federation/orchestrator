@@ -117,7 +117,7 @@ export const createCacheStore = (config: StorageConfig) => {
       entry.set(doc);
       sections.forEach(section => section.markSaved());
     },
-    // Read again: another tab may have committed since this page opened.
+    // The storage handler answers with what this page last read or wrote, never with another tab's commit.
     rollback: () => load(readCache() ?? emptyCache()),
   };
 

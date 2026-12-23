@@ -1,34 +1,16 @@
-import { cloneEntry } from 'lib/utils/clone-entry';
-import {
-  type StorageEntryCreator,
-  type StorageEntry,
-} from 'lib/core/2.app/config/storage.contract';
+import type { StorageEntryCreator } from 'lib/core/2.app/config/storage.contract';
+import { createJsonEntry } from './json-text';
 
 const globalThisStorageEntry: StorageEntryCreator =
   (namespace: string) =>
   <TValue>(key: string, initialValue: TValue) => {
-    if (!(globalThis as unknown as { [namespace]: unknown })[namespace]) {
-      (globalThis as unknown as { [namespace]: unknown })[namespace] = {};
-    }
+    const root = globalThis as unknown as Record<string, Record<string, string>>;
+    const storage = (root[namespace] ??= {});
 
-    const storage = (globalThis as unknown as { [namespace]: Record<string, unknown> })[namespace]!;
-
-    const entry: StorageEntry<TValue> = {
-      get(): TValue {
-        if (!(key in storage)) return cloneEntry(key, initialValue);
-        return JSON.parse(storage[key] as string);
-      },
-      set(value: TValue): StorageEntry<TValue> {
-        storage[key] = JSON.stringify(value);
-        return entry;
-      },
-      clear(): StorageEntry<TValue> {
-        storage[key] = JSON.stringify(initialValue);
-        return this;
-      },
-    };
-
-    return entry;
+    return createJsonEntry(key, initialValue, {
+      read: () => storage[key],
+      write: text => void (storage[key] = text),
+    });
   };
 
 globalThisStorageEntry.type = 'globalThis';

@@ -162,8 +162,8 @@ describe.each([
       const externals = page.adapters.sharedExternalsRepo.getFromScope();
       expect(JSON.stringify(externals)).toContain('team/mfe3');
 
-      // No fixture for this URL: the load fails and rolls the repositories back, which re-reads the storage
-      // that never received mfe3's externals.
+      // No fixture for this URL: the load fails and rolls the repositories back, although the storage
+      // never received mfe3's externals.
       await page.initRemoteEntry('http://missing/remoteEntry.json', 'team/missing');
 
       expect(page.adapters.remoteInfoRepo.contains('team/mfe3')).toBe(true);

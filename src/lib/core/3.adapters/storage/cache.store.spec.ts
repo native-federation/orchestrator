@@ -8,7 +8,10 @@ import {
 import { mockExternal_A } from 'lib/testing/domain/externals/external.mock';
 import { GLOBAL_SCOPE } from 'lib/core/1.domain';
 import { ORCHESTRATOR_VERSION } from 'lib/core/2.app/config/orchestrator-version';
-import type { StorageConfig } from 'lib/core/2.app/config/storage.contract';
+import type { StorageConfig, StorageEntryCreator } from 'lib/core/2.app/config/storage.contract';
+import { createStorageConfig } from 'lib/core/4.config/storage/storage.config';
+import { localStorageEntry } from 'lib/core/4.config/storage/local.storage';
+import { createMockLogHandler } from 'lib/testing/handlers/log.handler';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 
 describe('parseCache', () => {
@@ -67,31 +70,6 @@ describe('createCacheStore', () => {
     );
   });
 
-  // Another tab may have replaced the document since this page opened it.
-  it.each([
-    ['stale', cacheDocument({ version: '0.0.1', remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } })],
-    ['foreign', 'not a cache'],
-  ])('rolls back to empty sections over a %s document', (_, other) => {
-    const { cache, storageRef, remoteInfoRepo } = setup(
-      cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } })
-    );
-    storageRef['cache'] = other;
-    remoteInfoRepo.addOrUpdate('team/mfe3', mockRemoteInfo_MFE1());
-
-    cache.rollback();
-
-    expect(remoteInfoRepo.getAll()).toEqual({});
-  });
-
-  it('rolls back to what another tab committed meanwhile', () => {
-    const { cache, storageRef, remoteInfoRepo } = setup(cacheDocument());
-    storageRef['cache'] = cacheDocument({ remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } });
-
-    cache.rollback();
-
-    expect(Object.keys(remoteInfoRepo.getAll())).toEqual(['team/mfe2']);
-  });
-
   it('starts cold, and writes an empty document, over a cache it cannot read', () => {
     const storageRef: Record<string, unknown> = {};
     const unreadable = () => ({
@@ -109,6 +87,77 @@ describe('createCacheStore', () => {
 
     expect(remoteInfoRepo.getAll()).toEqual({});
     expect(storageRef['cache']).toEqual(cacheDocument());
+  });
+});
+
+// Through the write guard, which remembers this page's last commit. localStorage because tabs share it; wrapped, it
+// is a custom storage to the guard, which then only has the objects `get` and `set` exchange.
+describe.each<[string, StorageEntryCreator]>([
+  ['localStorage', localStorageEntry],
+  [
+    'a custom storage',
+    namespace => (key, initialValue) => ({ ...localStorageEntry(namespace)(key, initialValue) }),
+  ],
+])('createCacheStore: rollback while another tab writes (%s)', (_, storage) => {
+  const NS = 'rollback';
+  const openPage = () => {
+    const log = createMockLogHandler();
+    const config = createStorageConfig({ storage, storageNamespace: NS }, log);
+    return createCacheStore(config);
+  };
+  const seedText = (text: string) => localStorage.setItem(`${NS}.cache`, text);
+  const seedMfe1 = () =>
+    seedText(JSON.stringify(cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } })));
+
+  const otherTab: [string, string][] = [
+    [
+      'a document of this version',
+      JSON.stringify(cacheDocument({ remotes: { 'team/other': mockRemoteInfo_MFE1() } })),
+    ],
+    [
+      'a document of another version',
+      JSON.stringify(cacheDocument({ version: '0.0.1', remotes: {} })),
+    ],
+    ['text it cannot read', '{'],
+  ];
+
+  beforeEach(() => localStorage.clear());
+
+  it.each(otherTab)('returns to its last commit over %s', (_, text) => {
+    seedMfe1();
+    const { cache, remoteInfoRepo } = openPage();
+    remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE1());
+    cache.commit();
+    seedText(text);
+    remoteInfoRepo.addOrUpdate('team/refused', mockRemoteInfo_MFE1());
+
+    cache.rollback();
+
+    expect(Object.keys(remoteInfoRepo.getAll())).toEqual(['team/mfe1', 'team/mfe2']);
+  });
+
+  it.each(otherTab)(
+    'returns to what it opened with, having written nothing, over %s',
+    (_, text) => {
+      seedMfe1();
+      const { cache, remoteInfoRepo } = openPage();
+      seedText(text);
+      remoteInfoRepo.addOrUpdate('team/refused', mockRemoteInfo_MFE1());
+
+      cache.rollback();
+
+      expect(remoteInfoRepo.getAll()).toEqual({ 'team/mfe1': mockRemoteInfo_MFE1() });
+    }
+  );
+
+  it.each(otherTab)('returns to empty when it opened cold, over %s', (_, text) => {
+    const { cache, remoteInfoRepo } = openPage();
+    seedText(text);
+    remoteInfoRepo.addOrUpdate('team/refused', mockRemoteInfo_MFE1());
+
+    cache.rollback();
+
+    expect(remoteInfoRepo.getAll()).toEqual({});
   });
 });
 

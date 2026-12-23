@@ -1448,7 +1448,7 @@ Group related MFEs in shared scopes to maximize reuse during dynamic loading:
 
 #### 3. Handle Loading Failures Gracefully
 
-A failed `initRemoteEntry` keeps nothing it wrote: the cache returns to the last commit in storage, and a retry by name fetches the remote again.
+A failed `initRemoteEntry` keeps nothing it wrote: the cache returns to this page's last commit, also when another tab wrote to a shared `localStorage` in the meantime, and a retry by name fetches the remote again.
 
 ```javascript
 try {

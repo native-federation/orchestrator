@@ -6,53 +6,68 @@ import {
   type StorageOptions,
 } from 'lib/core/2.app/config/storage.contract';
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
+import { cloneEntry } from 'lib/utils/clone-entry';
 import { globalThisStorageEntry } from './global-this.storage';
+import { jsonTextOf } from './json-text';
 import { publishStorageInfo } from './publish-storage-info';
 
-// After one failed write the page stops persisting and keeps every later write in memory: the next page starts
-// cold, as the warning says, and a rollback reads this page's last commit.
+// Reads the storage once per key and then answers from what this page last read or wrote: another tab may write the
+// same key, but this page's import map only fits its own state. After one failed write the page stops persisting, and
+// the next page starts cold, as the warning says.
 const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntryHandler => {
   let failed = false;
-  // JSON text, as the built-in storages keep it, so a value reads back the same whether or not its write failed.
+  // JSON text, so every read is a fresh copy. `undefined`: the storage held nothing.
   const memory = new Map<string, string | undefined>();
 
-  const write = (key: string, value: unknown, persist: () => void): void => {
-    if (!failed) {
+  const persist = (key: string, write: () => void): void => {
+    if (failed) return;
+    try {
+      write();
+    } catch (error) {
+      failed = true;
       try {
-        persist();
-        return;
-      } catch (error) {
-        failed = true;
-        try {
-          // Replaces the stale cache with the smallest value, which frees its quota; the next page starts cold.
-          storage(CACHE_KEY, null).set(null);
-        } catch {
-          /* the next page may inherit the broken cache */
-        }
-        log.warn(
-          5,
-          `Could not save '${key}' to storage; this page runs from memory and the next page starts without a cache.`,
-          error
-        );
+        // Replaces the stale cache with the smallest value, which frees its quota; the next page starts cold.
+        storage(CACHE_KEY, null).set(null);
+      } catch {
+        /* the next page may inherit the broken cache */
       }
+      log.warn(
+        5,
+        `Could not save '${key}' to storage; this page runs from memory and the next page starts without a cache.`,
+        error
+      );
     }
-    memory.set(key, JSON.stringify(value));
   };
 
   return <TValue>(key: string, initialValue: TValue) => {
     const inner = storage(key, initialValue);
+    const text = jsonTextOf(inner);
+
+    const parse = (raw: string | undefined): TValue =>
+      raw === undefined ? cloneEntry(key, initialValue) : JSON.parse(raw);
+
     const entry: StorageEntry<TValue> = {
       get: () => {
-        if (!memory.has(key)) return inner.get();
-        const raw = memory.get(key);
-        return raw === undefined ? (raw as TValue) : JSON.parse(raw);
+        if (memory.has(key)) return parse(memory.get(key));
+        if (!text) {
+          const value = inner.get();
+          memory.set(key, JSON.stringify(value ?? undefined));
+          return value;
+        }
+        const raw = text.read() || undefined;
+        const value = parse(raw);
+        memory.set(key, raw);
+        return value;
       },
       set: value => {
-        write(key, value, () => void inner.set(value));
+        const raw = JSON.stringify(value);
+        persist(key, () => (text ? text.write(raw) : void inner.set(value)));
+        memory.set(key, raw);
         return entry;
       },
       clear: () => {
-        write(key, initialValue, () => void inner.clear());
+        persist(key, () => void inner.clear());
+        memory.set(key, JSON.stringify(initialValue));
         return entry;
       },
     };

@@ -412,7 +412,7 @@ globalThis.__NF_ORCHESTRATOR__ = {
 
 There are two ways to read the state:
 
-- **`get(key)`** works for every storage, including custom ones. It returns a copy of the last committed value (in-progress work is only written to storage when a flow commits it), or `undefined` for a key that isn't in `keys`. Nothing on the descriptor can write to the storage. For the built-in storages this exposes nothing new, but a custom storage that keeps its state in a closure becomes readable by any page script; pass `exposeStorageGetter: false` to prevent that.
+- **`get(key)`** works for every storage, including custom ones. It returns a copy of the value this page last committed, or opened with (in-progress work is only written to storage when a flow commits it, and what another tab writes to `localStorage` afterwards doesn't show), or `undefined` for a key that isn't in `keys`. Nothing on the descriptor can write to the storage. For the built-in storages this exposes nothing new, but a custom storage that keeps its state in a closure becomes readable by any page script; pass `exposeStorageGetter: false` to prevent that.
 - **Reading the location directly** is for tools that must not call page functions, such as a passive devtools probe. `type` tells you where each key lives:
 
 | type             | Location of `<key>`                                      |
