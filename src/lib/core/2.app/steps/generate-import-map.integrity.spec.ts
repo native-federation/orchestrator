@@ -4,7 +4,7 @@ import { createGenerateImportMap } from './generate-import-map';
 import { LoggingConfig } from '../config/log.contract';
 import { ModeConfig } from '../config/mode.contract';
 import { Optional } from 'lib/utils/optional';
-import { RemoteInfo } from 'lib/core/1.domain';
+import { GLOBAL_SCOPE, RemoteInfo } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import {
@@ -154,8 +154,8 @@ describe('createGenerateImportMap (integrity)', () => {
   });
 
   // mfe1 declares `dep-a/sub` as a package of its own and only skips it; mfe2's shared `dep-a` lists it as an entry, so mfe1's scope
-  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no row and no `cached`
-  // mark (so the record is not rewritten). Its files keep their hashes: the block covers all a remote hashed.
+  // points at mfe2's file. Its hash is mfe2's; mfe1's own copy, mapped nowhere, gets no row, no hash and no
+  // `cached` mark (so the record is not rewritten). Its chunk keeps its hash.
   it('should add integrity for a share-scope file another external serves, and no row of its own', async () => {
     const integrity1 = { 'dep-a-sub.js': HASH_B, 'mfe1-chunk.js': HASH_CHUNK };
     const integrity2 = { 'dep-a.js': HASH_A, 'dep-a-sub.js': HASH_E };
@@ -201,8 +201,8 @@ describe('createGenerateImportMap (integrity)', () => {
         'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-sub.js' }),
       },
     });
+    // mfe1's own dep-a-sub.js is mapped nowhere, so it gets no row; its chunk keeps one.
     expect(actual.integrity).toEqual({
-      [mockScopeUrl_MFE1({ file: 'dep-a-sub.js' })]: HASH_B,
       [mockScopeUrl_MFE1({ file: 'mfe1-chunk.js' })]: HASH_CHUNK,
       [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH_A,
       [mockScopeUrl_MFE2({ file: 'dep-a-sub.js' })]: HASH_E,
@@ -267,5 +267,47 @@ describe('createGenerateImportMap (integrity)', () => {
       [mockScopeUrl_MFE1({ file: 'component-a.js' })]: HASH_COMP_A,
       [mockScopeUrl_MFE2({ file: 'component-b.js' })]: HASH_COMP_B,
     });
+  });
+
+  // Without strictImportMap a named scope's skip copy that has nothing to follow serves itself.
+  it('should add integrity for a share-scope skip copy without an override', async () => {
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', { 'dep-a.js': HASH_A }) });
+    adapters.sharedExternalsRepo.getScopes = vi.fn(() => ['custom-scope']);
+    const sharedForScope = {
+      'dep-a': mockExternal_A({
+        dirty: false,
+        versions: [mockVersion_A.v2_1_1({ action: 'skip', remotes: ['team/mfe1'] })],
+      }),
+    };
+    adapters.sharedExternalsRepo.getFromScope = vi.fn(scope =>
+      scope === 'custom-scope' ? sharedForScope : {}
+    );
+
+    const actual = await generateImportMap();
+
+    const depA = mockScopeUrl_MFE1({ file: 'dep-a.js' });
+    expect(actual.scopes).toEqual({ [mockScopeUrl_MFE1()]: { 'dep-a': depA } });
+    expect(actual.integrity).toEqual({ [depA]: HASH_A });
+  });
+
+  it('should forget what an earlier map served', async () => {
+    const integrity = { 'dep-a.js': HASH_A, 'component-a.js': HASH_COMP_A };
+    storeRemotes({ 'team/mfe1': remoteInfoFor('team/mfe1', integrity) });
+    adapters.sharedExternalsRepo.getScopes = vi.fn(o =>
+      o?.includeGlobal === false ? [] : [GLOBAL_SCOPE]
+    );
+    const servedAs = (action: 'share' | 'skip') => ({
+      'dep-a': mockExternal_A({
+        dirty: false,
+        versions: [mockVersion_A.v2_1_1({ action, remotes: ['team/mfe1'] })],
+      }),
+    });
+    const depA = mockScopeUrl_MFE1({ file: 'dep-a.js' });
+
+    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => servedAs('share'));
+    expect((await generateImportMap()).integrity).toHaveProperty([depA]);
+
+    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => servedAs('skip'));
+    expect((await generateImportMap()).integrity).not.toHaveProperty([depA]);
   });
 });

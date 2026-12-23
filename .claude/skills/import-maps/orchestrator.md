@@ -70,7 +70,8 @@ Code: `2.app/steps/generate-import-map.ts`. Later writes into the same scope ove
    gets no row.
 
 Integrity: one row per file in each stored remote's `integrity` map, keyed by its final URL, whether the map has an
-entry for the file or not.
+entry for the file or not. The entries of a shared copy get none when the map serves no entry of that copy (builds import
+another package's entries by name only).
 
 ## The global share scope
 

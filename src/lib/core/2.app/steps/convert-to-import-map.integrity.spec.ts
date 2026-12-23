@@ -123,11 +123,12 @@ describe('createConvertToImportMap (integrity)', () => {
     });
   });
 
-  it('should add integrity for the files of a skipped external, which has no row', async () => {
+  // The page resolves dep-a to the committed map's file, so this copy's entry is never fetched.
+  it('should add no integrity for the entry of a skipped external', async () => {
     const entry: RemoteEntry = mockRemoteEntry_MFE2({
       exposes: [],
       shared: [mockSharedInfoA.v2_1_2()],
-      integrity: { 'dep-a.js': HASH_A },
+      integrity: { 'dep-a.js': HASH_A, 'chunk-a.js': HASH_CHUNK },
     });
     const actions: SharedInfoActions = { 'dep-a': { action: 'skip' } };
 
@@ -135,7 +136,7 @@ describe('createConvertToImportMap (integrity)', () => {
 
     expect(importMap.imports).toEqual({});
     expect(importMap.integrity).toEqual({
-      [mockScopeUrl_MFE2({ file: 'dep-a.js' })]: HASH_A,
+      [mockScopeUrl_MFE2({ file: 'chunk-a.js' })]: HASH_CHUNK,
     });
   });
 

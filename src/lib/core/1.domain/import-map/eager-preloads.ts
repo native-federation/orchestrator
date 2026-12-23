@@ -1,5 +1,6 @@
 import type { ImportMap } from './import-map.contract';
 import * as _path from 'lib/utils/path';
+import { mappedUrls } from './mapped-urls';
 
 export type PreloadCandidate = {
   scopeUrl: string;
@@ -25,9 +26,3 @@ export function eagerPreloadUrls(
   }
   return [...urls];
 }
-
-const mappedUrls = (importMap: ImportMap) =>
-  new Set([
-    ...Object.values(importMap.imports),
-    ...Object.values(importMap.scopes ?? {}).flatMap(scope => Object.values(scope)),
-  ]);

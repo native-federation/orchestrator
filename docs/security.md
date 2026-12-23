@@ -194,7 +194,7 @@ When `@softarc/native-federation` is built with `features.integrityHashes: true`
 }
 ```
 
-For every remote in the cache, the orchestrator resolves each of these files against the remote's URL and writes its hash into the `integrity` block of the import map it injects into the DOM. That includes files the map has no entry for, such as a chunk imported relatively or a copy another remote's version replaces:
+For every remote in the cache, the orchestrator resolves each of these files against the remote's URL and writes its hash into the `integrity` block of the import map it injects into the DOM. That includes files the map has no entry for, such as a chunk imported relatively or lazily. The one exception is the entry files of a shared copy the map doesn't use, because another remote serves that package. Code imports a shared package by name, which the map resolves to the other remote's file, so the page never fetches these:
 
 ```html
 <script type="importmap">
@@ -216,8 +216,30 @@ A file the build did not hash is simply omitted from the `integrity` block (matc
 
 **Enforcement** depends on the import-map runtime:
 
-- With `useShimImportMap()` ([es-module-shims](https://www.npmjs.com/package/es-module-shims)) the `integrity` block is fully enforced — modules with a mismatched hash fail to load.
+- With `useShimImportMap()` ([es-module-shims](https://www.npmjs.com/package/es-module-shims)) the `integrity` block is enforced: modules with a mismatched hash fail to load.
 - With `useDefaultImportMap()` (native browser `import()`) the `integrity` block is enforced by browsers that ship the [import-map `integrity` key](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap#integrity), now part of the [WHATWG HTML spec](https://html.spec.whatwg.org/multipage/webappapis.html#normalizing-a-module-integrity-map) ([whatwg/html#10269](https://github.com/whatwg/html/pull/10269), merged May 2024). Available in Chrome/Edge 127+, Firefox 138+, and Safari 18+. On older browsers the block is silently ignored, so the import map remains backwards-compatible.
+
+### Blocking modules without a hash
+
+The `integrity` block verifies the modules it lists, but a module it doesn't list still loads. To block those too, send the [`Integrity-Policy`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy) header with the host page:
+
+```
+Integrity-Policy: blocked-destinations=(script)
+```
+
+Start with `Integrity-Policy-Report-Only`, which reports what would be blocked. Before you enforce it:
+
+- **Build every remote with `features.integrityHashes: true`.** Every file of a remote without hashes is blocked.
+- **Give every script tag `integrity` and `crossorigin`,** including the one that starts the orchestrator. Without `crossorigin` a classic script is blocked even when its hash is right.
+- **Hash the host's own files yourself.** The orchestrator only knows the files in a `remoteEntry.json`, not the host application's `main`, `polyfills` and lazy chunks.
+- **Import shared packages by name.** If a build imports the entry file of another shared package by relative path, that file is blocked when another remote serves the package.
+- **Safari blocks too much.** Safari 26 supports the header, but it blocks module scripts even when the import map has their hash ([WebKit bug 326340](https://bugs.webkit.org/show_bug.cgi?id=326340)). Chrome and Edge support it from 138.
+
+In shim mode the header does nothing for modules, because es-module-shims fetches them itself and runs them from `blob:` URLs. Set its own option instead, which rejects a module without a hash:
+
+```html
+<script type="esms-options">{ "shimMode": true, "enforceIntegrity": true }</script>
+```
 
 ### Pinning `remoteEntry.json` and `manifest.json`
 
