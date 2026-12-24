@@ -117,5 +117,19 @@ describe('pathHandler', () => {
     it('should maintain correct slashes with multiple segments', () => {
       expect(join('a/b/c', 'd/e/f')).toBe('a/b/c/d/e/f');
     });
+
+    // Only one slash is dropped per side and nothing is resolved: these strings are import-map keys.
+    it.each([
+      ['http://a/mfe/', '/', 'http://a/mfe/'],
+      ['http://a/mfe/', '', 'http://a/mfe/'],
+      ['http://a/mfe/', './x.js', 'http://a/mfe/./x.js'],
+      ['http://a/mfe', './x.js', 'http://a/mfe/./x.js'],
+      ['http://a/mfe/', '../x.js', 'http://a/mfe/../x.js'],
+      ['http://a/mfe/', '//x.js', 'http://a/mfe//x.js'],
+      ['http://a/mfe//', 'x.js', 'http://a/mfe//x.js'],
+      ['/', '/x.js', '/x.js'],
+    ])('should join %j and %j literally', (pathA, pathB, joined) => {
+      expect(join(pathA, pathB)).toBe(joined);
+    });
   });
 });

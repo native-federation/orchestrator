@@ -11,7 +11,7 @@ export function createAcceptsTag(
   compare: (a: string, b: string) => number
 ): AcceptsTag {
   return (offered, ownTag, requiredVersion) =>
-    isCompatible(offered, requiredVersion) || offered === ownTag || compare(offered, ownTag) === 0;
+    offered === ownTag || isCompatible(offered, requiredVersion) || compare(offered, ownTag) === 0;
 }
 
 export type VersionAcceptance = {

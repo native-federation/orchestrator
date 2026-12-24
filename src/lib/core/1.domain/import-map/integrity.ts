@@ -8,6 +8,6 @@ export function addIntegrity(
   importMap: ImportMap,
   { scopeUrl, integrity = {} }: Pick<RemoteInfo, 'scopeUrl' | 'integrity'>
 ): void {
-  for (const [file, hash] of Object.entries(integrity))
-    (importMap.integrity ??= {})[_path.join(scopeUrl, file)] = hash;
+  for (const file in integrity)
+    (importMap.integrity ??= {})[_path.join(scopeUrl, file)] = integrity[file]!;
 }

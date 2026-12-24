@@ -1,7 +1,6 @@
 function join(pathA: string, pathB: string): string {
-  pathA = pathA.endsWith('/') ? pathA.slice(0, -1) : pathA;
-  pathB = pathB.startsWith('/') ? pathB.slice(1) : pathB;
-  return `${pathA}/${pathB}`;
+  const base = pathA.endsWith('/') ? pathA : pathA + '/';
+  return base + (pathB.startsWith('/') ? pathB.slice(1) : pathB);
 }
 
 function getScope(path: string) {

@@ -7,8 +7,8 @@ export function addChunkImports(
   importMap: ImportMap,
   { scopeUrl, chunkImports = {} }: Pick<RemoteInfo, 'scopeUrl' | 'chunkImports'>
 ): void {
-  for (const [specifier, file] of Object.entries(chunkImports)) {
+  for (const specifier in chunkImports) {
     importMap.scopes ??= {};
-    (importMap.scopes[scopeUrl] ??= {})[specifier] = _path.join(scopeUrl, file);
+    (importMap.scopes[scopeUrl] ??= {})[specifier] = _path.join(scopeUrl, chunkImports[specifier]!);
   }
 }
