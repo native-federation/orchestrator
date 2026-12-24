@@ -61,7 +61,7 @@ describe('a pooling error', () => {
   it('fails the runtime load', async () => {
     const p = portfolio({}, { storage: 'nf-pool-failure-dynamic', realRepositories: true });
     const NAMES = ['@ok/core', '@ok/common', '@broken/core', '@broken/common'];
-    const entry = (name: string, range: (pkg: string) => string): RemoteEntry => ({
+    const entry = (name: string, version: string, range: (pkg: string) => string): RemoteEntry => ({
       $version: 'v5',
       name,
       url: `http://${name.split('/')[1]}/remoteEntry.json`,
@@ -69,11 +69,11 @@ describe('a pooling error', () => {
       exposes: [],
       shared: labelSharedInfoByNpmScope(
         NAMES.map(pkg =>
-          mockSharedInfo(pkg, { requiredVersion: range(pkg), version: '17.0.0', singleton: true })
+          mockSharedInfo(pkg, { requiredVersion: range(pkg), version, singleton: true })
         )
       ),
     });
-    await p.runInit([entry('team/a', () => '^17.0.0')]);
+    await p.runInit([entry('team/a', '17.0.0', () => '^17.0.0')]);
 
     // `update-cache` checks the loaded copy's range against the shared tag before pooling runs, outside
     // pooling and by design, so the failure is armed only while the dynamic pooling step judges.
@@ -85,8 +85,11 @@ describe('a pooling error', () => {
     };
     breakRange(p, () => judging);
 
+    // Another patch than the shared one: a copy at the served tag is accepted without asking its range.
     await expect(
-      p.runDynamic(entry('team/b', pkg => (pkg.startsWith('@broken/') ? BROKEN : '^17.0.0')))
+      p.runDynamic(
+        entry('team/b', '17.0.1', pkg => (pkg.startsWith('@broken/') ? BROKEN : '^17.0.0'))
+      )
     ).rejects.toThrow('range bug');
   });
 });
