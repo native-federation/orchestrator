@@ -219,6 +219,27 @@ A file the build did not hash is simply omitted from the `integrity` block (matc
 - With `useShimImportMap()` ([es-module-shims](https://www.npmjs.com/package/es-module-shims)) the `integrity` block is fully enforced — modules with a mismatched hash fail to load.
 - With `useDefaultImportMap()` (native browser `import()`) the `integrity` block is enforced by browsers that ship the [import-map `integrity` key](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/script/type/importmap#integrity), now part of the [WHATWG HTML spec](https://html.spec.whatwg.org/multipage/webappapis.html#normalizing-a-module-integrity-map) ([whatwg/html#10269](https://github.com/whatwg/html/pull/10269), merged May 2024). Available in Chrome/Edge 127+, Firefox 138+, and Safari 18+. On older browsers the block is silently ignored, so the import map remains backwards-compatible.
 
+### Blocking modules without a hash
+
+The `integrity` block verifies the modules it lists, but a module it doesn't list still loads. To block those too, send the [`Integrity-Policy`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Integrity-Policy) header with the host page:
+
+```
+Integrity-Policy: blocked-destinations=(script)
+```
+
+Start with `Integrity-Policy-Report-Only`, which reports what would be blocked. Before you enforce it:
+
+- **Build every remote with `features.integrityHashes: true`.** Every file of a remote without hashes is blocked.
+- **Give every script tag `integrity` and `crossorigin`,** including the one that starts the orchestrator. Without `crossorigin` a classic script is blocked even when its hash is right.
+- **Hash the host's own files yourself.** The orchestrator only knows the files in a `remoteEntry.json`, not the host application's `main`, `polyfills` and lazy chunks.
+- **Safari blocks too much.** Safari 26 supports the header, but it blocks module scripts even when the import map has their hash ([WebKit bug 326340](https://bugs.webkit.org/show_bug.cgi?id=326340)). Chrome and Edge support it from 138.
+
+In shim mode the header does nothing for modules, because es-module-shims fetches them itself and runs them from `blob:` URLs. Set its own option instead, which rejects a module without a hash:
+
+```html
+<script type="esms-options">{ "shimMode": true, "enforceIntegrity": true }</script>
+```
+
 ### Pinning `remoteEntry.json` and `manifest.json`
 
 `remoteEntry.json` and `manifest.json` are fetched as JSON, not as scripts, so SRI's `<script integrity>` attribute does not apply. The orchestrator instead computes a SHA-256 / SHA-384 / SHA-512 digest of the response bytes itself (`crypto.subtle.digest`) and compares it to the hash you provide. A mismatch rejects with an `NFError`.
@@ -277,7 +298,7 @@ await initRemoteEntry('http://example.org/late-mfe/remoteEntry.json', {
 
 ### Caveats
 
-- **Opt-in semantics.** Resources without a configured hash are *not* verified. There is no global "strict integrity" switch — if you want every fetch to be pinned, configure a hash on every entry.
+- **Opt-in semantics.** Resources without a configured hash are *not* verified. The orchestrator has no global "strict integrity" switch — if you want every fetch to be pinned, configure a hash on every entry. The browser can refuse modules without one, see [Blocking modules without a hash](#blocking-modules-without-a-hash).
 - **Supported algorithms.** `sha256-`, `sha384-`, and `sha512-` are accepted, matching the SRI spec. The build-side default (`@softarc/native-federation`) is `sha384-`.
 - **Trust root.** Module hashes only protect the page if the `remoteEntry.json` that publishes them is itself trusted. Pin the manifest (or the host's own remoteEntry) at the top so an attacker who tampers with `remoteEntry.json` cannot also rewrite the hashes inside it.
 - **JSON bytes, not the parsed value.** The manifest and remote-entry hashes are computed over the exact response bytes. Re-serialising the JSON (whitespace, key order) at the origin will invalidate the hash — pin the file you publish, not a regenerated copy.
