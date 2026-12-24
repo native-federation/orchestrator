@@ -223,6 +223,29 @@ describe('createStorageConfig: reads', () => {
     expect(publishedCache()).toBeUndefined();
   });
 
+  it('publishes what the storage holds after either of two inits writes', () => {
+    const [first, second] = [config(globalThisStorageEntry), config(globalThisStorageEntry)];
+    first.storage('cache', null).get();
+
+    second.storage<unknown>('cache', null).set({ by: 'second' });
+    expect(publishedCache()).toEqual({ by: 'second' });
+
+    first.storage<unknown>('cache', null).set({ by: 'first' });
+    expect(publishedCache()).toEqual({ by: 'first' });
+  });
+
+  it('publishes what the page holds in memory after a failed write', () => {
+    const { storage } = config(localStorageEntry);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => {
+      throw new DOMException('full', 'QuotaExceededError');
+    });
+
+    storage<unknown>('cache', null).set({ n: 1 });
+
+    expect(localStorage.getItem(KEY)).toBe('null');
+    expect(publishedCache()).toEqual({ n: 1 });
+  });
+
   it('reads again after a read that threw', () => {
     localStorage.setItem(KEY, '{');
     const entry = config(localStorageEntry).storage('cache', null);

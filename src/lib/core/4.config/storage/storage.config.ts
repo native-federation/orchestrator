@@ -14,7 +14,7 @@ import { publishStorageInfo } from './publish-storage-info';
 // Reads the storage once per key and then answers from what this page last read or wrote: another tab may write the
 // same key, but this page's import map only fits its own state. After one failed write the page stops persisting, and
 // the next page starts cold, as the warning says.
-const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntryHandler => {
+const guardWrites = (storage: StorageEntryHandler, log: LogHandler) => {
   let failed = false;
   // JSON text, so every read is a fresh copy. `undefined`: the storage held nothing.
   const memory = new Map<string, string | undefined>();
@@ -39,7 +39,7 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
     }
   };
 
-  return <TValue>(key: string, initialValue: TValue) => {
+  const guarded: StorageEntryHandler = <TValue>(key: string, initialValue: TValue) => {
     const inner = storage(key, initialValue);
     const text = jsonTextOf(inner);
 
@@ -73,6 +73,12 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
     };
     return entry;
   };
+
+  // For the published getter: a second init on the page has its own `memory`, so only the storage is up to date.
+  const live: StorageEntryHandler = (key, initialValue) =>
+    (failed ? guarded : storage)(key, initialValue);
+
+  return { guarded, live };
 };
 
 export const createStorageConfig = (
@@ -82,14 +88,14 @@ export const createStorageConfig = (
 ): StorageConfig => {
   const creator = override.storage ?? globalThisStorageEntry;
   const namespace = override.storageNamespace ?? '__NATIVE_FEDERATION__';
-  const storage = guardWrites(creator(namespace), log);
+  const { guarded, live } = guardWrites(creator(namespace), log);
   if (enableDevtools) {
     publishStorageInfo({
       type: creator.type ?? 'custom',
       namespace,
-      storage,
+      storage: live,
       exposeGetter: override.exposeStorageGetter ?? true,
     });
   }
-  return { storage, clearStorage: override.clearStorage ?? false };
+  return { storage: guarded, clearStorage: override.clearStorage ?? false };
 };
