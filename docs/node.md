@@ -17,10 +17,8 @@ the server side.
 
 ## Prerequisites
 
-- **Node.js ≥ 20.6.0.** That is the floor for stable
-  [`module.register()`](https://nodejs.org/api/module.html#moduleregisterspecifier-parenturl-options),
-  which the loader uses. Earlier versions need an experimental flag and are not
-  supported.
+- **Node.js ≥ 22.** The loader is installed with
+  [`module.register()`](https://nodejs.org/api/module.html#moduleregisterspecifier-parenturl-options).
 - The host application is run as an ES module (`"type": "module"` in your
   `package.json` or a `.mjs` entry file).
 - One or more remotes that publish a `remoteEntry.json` — either reachable over

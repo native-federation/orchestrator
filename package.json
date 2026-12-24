@@ -21,7 +21,7 @@
   },
   "license": "MIT",
   "engines": {
-    "node": ">=20.6.0"
+    "node": ">=22"
   },
   "devEngines": {
     "runtime": {
@@ -32,7 +32,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
-    "@softarc/native-federation": "5.0.0-next.4",
+    "@softarc/native-federation": "5.0.0-next.5",
     "@types/node": "^24.19.2",
     "@types/semver": "^7.7.0",
     "@typescript-eslint/eslint-plugin": "^8.72.1",

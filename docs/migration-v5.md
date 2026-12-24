@@ -17,6 +17,7 @@ This page lists what changes and what you have to do. Most hosts need one step o
 | import types from `/sdk` or `/options`, or replace an adapter                                                                             | Check [Type changes](#type-changes-on-sdk-and-options).                                                                                                                                              |
 | keep the cache in `localStorage` or `sessionStorage`, or read it from a tool                                                              | Read [The cache is dropped once](#the-cache-is-dropped-once).                                                                                                                                        |
 | read `globalThis[storageNamespace]` (the default storage) from a script                                                                   | Read the one key, `cache`, and `JSON.parse` it: it now holds a JSON string. See [The cache is dropped once](#the-cache-is-dropped-once).                                                             |
+| install or run the package with Node.js 20                                                                                                | Upgrade to Node.js 22 or later, the lowest version this release supports.                                                                                                                            |
 
 ## Upgrade order: hosts first
 
