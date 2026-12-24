@@ -87,7 +87,7 @@ The quickstart no longer registers `orch.init-ready` on `__NF_REGISTRY__`. It em
 
 ## More integrity hashes in the import map
 
-The import map's `integrity` block now lists every file in a remote's `integrity` map. Orchestrator 4 listed only the files the map has an entry for. This changes nothing for remotes built without `features.integrityHashes`.
+The import map's `integrity` block now lists every file in a remote's `integrity` map. Orchestrator 4 listed only the files the map has an entry for. With these rows a page can enforce hashes with an `Integrity-Policy` header, see [Blocking modules without a hash](./security.md#blocking-modules-without-a-hash). This changes nothing for remotes built without `features.integrityHashes`.
 
 ## Type changes on `/sdk` and `/options`
 
