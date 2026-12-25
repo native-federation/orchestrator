@@ -70,7 +70,10 @@ describe('createCacheStore', () => {
 
   // The storage no longer holds this page's last commit, but the page still runs on it.
   it.each([
-    ['a stale document', cacheDocument({ version: '0.0.1' })],
+    [
+      'a stale document',
+      cacheDocument({ version: '0.0.1', remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } }),
+    ],
     ['an empty document', cacheDocument()],
     ['a foreign value', 'not a cache'],
     ['nothing', undefined],
