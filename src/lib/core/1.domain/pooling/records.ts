@@ -77,13 +77,13 @@ export function movedRecord(
   move: CopyMove,
   compare: (a: VersionName, b: VersionName) => number
 ): SharedExternal {
-  return withoutStaleServingBuild(moveCopy(external, remote, move, compare));
+  return withoutStaleServingBuild(moveCopy(external, remote, move, compare), remote);
 }
 
-// The claim table trusts `servingBuild`, so a move that takes the named copy out of every share row drops it.
-function withoutStaleServingBuild(record: SharedExternal): SharedExternal {
+// The claim table trusts `servingBuild`. Only the loaded remote's copies move, so only its own can go stale.
+function withoutStaleServingBuild(record: SharedExternal, remote: RemoteName): SharedExternal {
   const { servingBuild, ...rest } = record;
-  if (servingBuild === undefined) return record;
+  if (servingBuild !== remote) return record;
   const shares = record.versions.some(
     v => v.action === 'share' && v.remotes.some(r => r.name === servingBuild)
   );

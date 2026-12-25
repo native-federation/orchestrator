@@ -298,7 +298,8 @@ one remote at a time runs older builds beside newer ones.
 
 Per share scope every copy counts, whichever row or tag it sits in. A runtime load counts its own copies too, so a
 load whose records merge packages never takes them from two builds: it follows the build that serves them all,
-or else runs the merged package from its own build; the next init decides it again.
+or else runs the merged package from its own build; the next init decides it again (a pooled package under
+`strictExternalCompatibility` keeps its builds until its pool is elected again).
 
 Packages that import each other, npm packages and declared packages alike, run from one build only when they
 share a `pool` label (see [Enabling pooling](#enabling-pooling)); put declared packages that import each other in
@@ -311,6 +312,9 @@ belongs in a mapping.
   again: without such a copy it takes the widest copy in those rows that publishes its own files (the most
   entrypoints across the package's externals, then the name that sorts first), and it has no serving build only
   when no such copy is left.
+  It is picked when the pool is elected. Under `strictExternalCompatibility` a runtime load re-elects no pool, so
+  the next page keeps the serving builds of the committed map, also where the load merged packages that map serves
+  from different builds.
 - An **unpooled** package ranks the copies that publish their own files in its primary's share rows, or in
   every share row of its externals when the primary has none (a package can ship secondary entrypoints only):
   1. **host** — the shell's build.
@@ -1128,7 +1132,7 @@ gate reads it. A pooled row's basis is set by pooling (the winner first, then co
 The dynamic path holds no election, so it never writes `poolWinner`. It moves only the loaded remote's copies:
 a copy it scopes moves into a `scope` version at its own tag with its `poolCause`, dropping any stale
 `servedBy` (a `share` version only that copy held leaves with it, and the external drops a `servingBuild` that
-no `share` row holds any more); a copy that runs the map's files moves from
+names the loaded remote once no `share` row holds it); a copy that runs the map's files moves from
 the row `update-cache` put it in into a `skip` row at its tag, so it publishes nothing (a copy that joined the
 `share` row stays there unless the map serves it more than that row covers). When the load changes a pool's
 name (its label forms a pool, or tips the most-declared name), it also writes the new `poolName` on every
