@@ -477,6 +477,76 @@ describe('dense records that share a specifier', () => {
     expect(load.merged.scopes ?? {}).toEqual({});
   });
 
+  describe('a load that merges pooled libraries the map serves apart, on a strict page', () => {
+    // A strict page never re-elects its pools after a load, so the next init must keep serving each library from
+    // the build it has: a serving build picked for the merged package publishes nothing for the other library.
+    const ROOT = '@s/c';
+    const T = '@s/c/t';
+    const root = lib(ROOT, { pool: 'ui' });
+    const t = lib(T, { pool: 'ui' });
+    const both = lib(ROOT, { pool: 'ui', with: [T] });
+    const strictPage = (hosts: string[] = []) =>
+      portfolio(
+        {},
+        {
+          storage: `nf-declared-packages-${storage++}`,
+          realRepositories: true,
+          hosts,
+          strict: true,
+        }
+      );
+
+    it('keeps the next page on the map the load left', async () => {
+      const p = strictPage(['shell']);
+      const entries = [entry('shell', root), entry('mfe', t)];
+      await p.runInit(entries);
+      const late = entry('late', both);
+      const { merged } = await p.runDynamic(late);
+
+      p.reload();
+      const next = await p.runInit([...entries, late]);
+
+      expect(next).toEqual(merged);
+      expect(next.imports).toEqual({ [ROOT]: at('shell', ROOT), [T]: at('mfe', T) });
+      expect(scopeOf(next, 'late')).toEqual({ [ROOT]: at('late', ROOT), [T]: at('late', T) });
+      expect(p.record(T).servingBuild).toBe('mfe');
+    });
+
+    it('keeps it when an earlier load opened one of them', async () => {
+      const p = strictPage();
+      const entries = [entry('mfe', t, lib('@s/fw', { pool: 'ui' }))];
+      await p.runInit(entries);
+      const loads = [entry('opens', root), entry('merges', both)];
+      await p.runDynamic(loads[0]!);
+      const { merged } = await p.runDynamic(loads[1]!);
+
+      p.reload();
+      const next = await p.runInit([...entries, ...loads]);
+
+      expect(next).toEqual(merged);
+      expect(next.imports[T]).toBe(at('mfe', T));
+      expect(next.imports[ROOT]).toBe(at('opens', ROOT));
+    });
+
+    // No share row holds the shell's `u` after the load, but the page still runs it.
+    it('keeps a build that serves an entrypoint without a share row', async () => {
+      const U = '@s/c/u';
+      const u = lib(U, { pool: 'ui' });
+      const p = strictPage(['shell']);
+      const entries = [entry('shell', lib(T, { pool: 'ui', with: [U] })), entry('mfe', root, u)];
+      await p.runInit(entries);
+      const late = entry('late', both, u);
+      const { merged } = await p.runDynamic(late);
+
+      p.reload();
+      const next = await p.runInit([...entries, late]);
+
+      expect(next).toEqual(merged);
+      expect(next.imports[T]).toBe(at('shell', T));
+      expect(next.imports[U]).toBe(at('shell', U));
+    });
+  });
+
   // mfe declares `t` at 2.0.0 and `t/sort` at 1.0.0 apart, both in pool `ui`; other's record merges them, so mfe
   // ships one pooled package at two tags. The shell wins the pool without shipping it, so the extension decides
   // it from the offers, where mfe's build counts as one copy at the tag of its first record, 2.0.0. These rows pin
