@@ -6,6 +6,7 @@ import {
   mockRemoteInfo_MFE1,
 } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { mockExternal_A } from 'lib/testing/domain/externals/external.mock';
+import { mockVersion } from 'lib/testing/domain/externals/version.mock';
 import { GLOBAL_SCOPE } from 'lib/core/1.domain';
 import { ORCHESTRATOR_VERSION } from 'lib/core/2.app/config/orchestrator-version';
 import type { StorageConfig } from 'lib/core/2.app/config/storage.contract';
@@ -67,20 +68,31 @@ describe('createCacheStore', () => {
     );
   });
 
-  // Another tab may have replaced the document since this page opened it.
+  // The storage no longer holds this page's last commit, but the page still runs on it.
   it.each([
-    ['stale', cacheDocument({ version: '0.0.1', remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } })],
-    ['foreign', 'not a cache'],
-  ])('rolls back to empty sections over a %s document', (_, other) => {
-    const { cache, storageRef, remoteInfoRepo } = setup(
+    ['a stale document', cacheDocument({ version: '0.0.1' })],
+    ['an empty document', cacheDocument()],
+    ['a foreign value', 'not a cache'],
+    ['nothing', undefined],
+  ])('drops only the uncommitted remotes on a rollback that reads %s', (_, other) => {
+    const { cache, storageRef, remoteInfoRepo, scopedExternalsRepo, sharedExternalsRepo } = setup(
       cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } })
     );
+    remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE1());
+    cache.commit();
     storageRef['cache'] = other;
     remoteInfoRepo.addOrUpdate('team/mfe3', mockRemoteInfo_MFE1());
+    scopedExternalsRepo.addExternal('team/mfe3', 'dep-x', mockVersion.scoped('1.0.0', 'dep-x'));
+    sharedExternalsRepo.addOrUpdate('dep-y', {
+      dirty: false,
+      versions: [mockVersion.shared('1.0.0', 'dep-y', { remotes: ['team/mfe3'] })],
+    });
 
     cache.rollback();
 
-    expect(remoteInfoRepo.getAll()).toEqual({});
+    expect(Object.keys(remoteInfoRepo.getAll())).toEqual(['team/mfe1', 'team/mfe2']);
+    expect(scopedExternalsRepo.getAll()).toEqual({});
+    expect(sharedExternalsRepo.getFromScope()).toEqual({});
   });
 
   it('rolls back to what another tab committed meanwhile', () => {
