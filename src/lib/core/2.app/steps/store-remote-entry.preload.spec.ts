@@ -1,8 +1,9 @@
 import type { RemoteEntry, DenseSharedInfo } from 'lib/core/1.domain';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
- * A warm page never refetches a remoteEntry, so what preloading reads (an owner's eager chunks, a copy's opt-in) must
+ * A warm page never refetches a remoteEntry, so what preloading reads (the eager chunks, a copy's opt-in) must
  * survive storage.
  */
 describe('store-remote-entry: preload fields', () => {
@@ -20,21 +21,22 @@ describe('store-remote-entry: preload fields', () => {
 
   const X_CHUNKS = ['chunk-W.js', 'chunk-X.js'];
 
-  const entry = (name: string, lib: Partial<DenseSharedInfo>): RemoteEntry => ({
+  const entry = (
+    name: string,
+    lib: Partial<DenseSharedInfo>,
+    rows: RemoteEntry['chunks'] = {}
+  ): RemoteEntry => ({
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
     remoteEntryUrl: `http://${name}/remoteEntry.json`,
     exposes: [
-      {
-        key: './x',
-        outFileName: 'x.js',
-        eagerChunks: X_CHUNKS,
-      },
-      { key: './z', outFileName: 'z.js', eagerChunks: ['chunk-Z.js'] },
+      { key: './x', outFileName: 'x.js' },
+      { key: './z', outFileName: 'z.js' },
       { key: './y', outFileName: 'y.js' },
     ],
     shared: [shared(lib)],
+    chunks: { ...rows, exposed: { exposes: { './x': X_CHUNKS, './z': ['chunk-Z.js'] } } },
   });
 
   const fresh = () =>
@@ -79,12 +81,58 @@ describe('store-remote-entry: preload fields', () => {
     ]);
   });
 
-  it("keeps a copy's eager chunks across a reload", async () => {
+  const storedChunks = async (lib: Partial<DenseSharedInfo>, rows: RemoteEntry['chunks']) => {
     const p = fresh();
-    await p.runInit([entry('a', { eagerChunks: X_CHUNKS })]);
+    await p.runInit([entry('a', lib, rows)]);
+    p.reload();
+    return lib.singleton === false
+      ? p.adapters.scopedExternalsRepo.tryGet('a').get()!['lib']!.eagerChunks
+      : p.stored()['lib']!.versions[0]!.remotes[0]!.eagerChunks;
+  };
+
+  it.each([true, false])(
+    "keeps a marked copy's eager chunks across a reload (singleton: %s)",
+    async singleton => {
+      const rows = eagerRows({ lib: X_CHUNKS, other: ['chunk-O.js'] });
+
+      expect(await storedChunks({ singleton, preload: true }, rows)).toEqual(X_CHUNKS);
+    }
+  );
+
+  // The row's list is for the bundle's packages with `preload`; `lib` only shares the bundle with one.
+  it('stores no eager chunks on a copy without the opt-in', async () => {
+    const rows = { ui: { packages: ['lib', 'marked'], eager: X_CHUNKS } };
+
+    expect(await storedChunks({}, rows)).toBeUndefined();
+  });
+
+  it('stores no eager chunks for a marked copy whose row lists none, or that no row names', async () => {
+    const rows = { ui: { packages: ['lib'], other: ['chunk-L.js'] } };
+
+    expect(await storedChunks({ preload: true }, rows)).toBeUndefined();
+    expect(await storedChunks({ preload: true }, {})).toBeUndefined();
+  });
+
+  // A 4.x build could split a package over two bundles; its converted entry names it in both rows.
+  it('collects the eager chunks of every row that names the package', async () => {
+    const rows = {
+      'b-core': { packages: ['lib'], eager: ['chunk-C.js'] },
+      'b-http': { packages: ['lib', 'other'], eager: ['chunk-H.js'] },
+    };
+
+    expect(await storedChunks({ preload: true }, rows)).toEqual(['chunk-C.js', 'chunk-H.js']);
+  });
+
+  it('stores an entry without chunks', async () => {
+    const p = fresh();
+    const { chunks: _chunks, ...bare } = entry('a', { preload: true });
+    await p.runInit([bare]);
     p.reload();
 
-    expect(p.stored()['lib']!.versions[0]!.remotes[0]!.eagerChunks).toEqual(X_CHUNKS);
+    expect(p.adapters.remoteInfoRepo.tryGet('a').get()!.exposes[0]).toEqual({
+      moduleName: './x',
+      file: 'x.js',
+    });
   });
 
   it('keeps the opt-in on a scoped copy', async () => {

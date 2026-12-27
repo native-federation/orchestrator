@@ -1,6 +1,7 @@
 import fc from 'fast-check';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { ImportsOf } from './page-graph';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * Generated portfolios for the pooling property suite; `portfolio.ts` (`register` with `realRepositories`)
@@ -44,7 +45,7 @@ export type RemoteSpec = {
   // Names every member but the framework root under one npm name (`@p0/c/m1`, `@p0/c/m2`): independent
   // libraries a build groups by npm name unless it declares them. Set on every remote alike.
   siblings?: boolean;
-  // Its build imports internal chunks: owned by each shared info (`dense`: its `eagerChunks`, bare in r0 and relative in the others) or as `CHUNK_PREFIX`
+  // Its build imports internal chunks: owned by each shared info (`dense`: its row's `eager`, bare in r0 and relative in the others) or as `CHUNK_PREFIX`
   // pseudo-externals (`flat`, flat chunking: a v4 build, published as `$version: 'v4'`).
   chunks?: 'dense' | 'flat';
   strictVersion: boolean;
@@ -509,8 +510,7 @@ export function toRemoteEntry(
   const chunkOf = (info: DenseSharedInfo) =>
     `chunk-${info.packageName.replace(/^@/, '').replace(/\//g, '_')}-${info.version}`;
   const chunkKey = (info: DenseSharedInfo) => `${CHUNK_PREFIX}/${chunkOf(info)}`;
-  if (spec.chunks === 'dense')
-    for (const info of shared) info.eagerChunks = [`${chunkOf(info)}.js`];
+  if (spec.chunks === 'dense') for (const info of shared) info.preload = true;
   const chunkImports = Object.fromEntries(
     shared.flatMap(info => [
       [chunkKey(info), `${chunkOf(info)}.js`],
@@ -537,6 +537,13 @@ export function toRemoteEntry(
     remoteEntryUrl: `${scopeUrlOf(name, deploy)}remoteEntry.json`,
     exposes: [],
     shared,
+    ...(spec.chunks === 'dense' && shared.length > 0
+      ? {
+          chunks: eagerRows(
+            Object.fromEntries(shared.map(info => [info.packageName, [`${chunkOf(info)}.js`]]))
+          ),
+        }
+      : {}),
     ...(spec.chunks === 'dense' && index === 0 && shared.length > 0 ? { chunkImports } : {}),
   };
   // Only a v4 build chunks flat, so it is published as one and the portfolio's provider converts it.

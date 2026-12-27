@@ -55,13 +55,7 @@ const realRepositories = (storageRef: Record<string, unknown>) => {
 
 // Bare chunks, so a refused load has chunk rows to leave behind.
 const withChunks = (chunk: string): Partial<RemoteEntry> => ({
-  exposes: [
-    {
-      key: './Cmp',
-      outFileName: 'cmp.js',
-      eagerChunks: [`${chunk}.js`],
-    },
-  ],
+  chunks: { exposed: { exposes: { './Cmp': [`${chunk}.js`] } } },
   chunkImports: { [`@flow-chunk/${chunk}`]: `${chunk}.js` },
 });
 

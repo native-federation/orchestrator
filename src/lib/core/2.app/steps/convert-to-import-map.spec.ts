@@ -17,6 +17,7 @@ import {
   mockExposedModuleA,
   mockExposedModuleB,
 } from 'lib/testing/domain/remote-entry/exposes-info.mock';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 describe('createConvertToImportMap', () => {
   let convertToImportMap: ForConvertingToImportMap;
@@ -457,8 +458,12 @@ describe('createConvertToImportMap', () => {
     it('should map no chunk a build imports relatively', async () => {
       const importMap = await convertToImportMap({
         entry: mockRemoteEntry_MFE2({
-          exposes: [{ ...mockExposedModuleA(), eagerChunks: ['chunk-A.js'] }],
-          shared: [mockSharedInfoA.v2_1_2({ eagerChunks: ['chunk-A.js'] })],
+          exposes: [mockExposedModuleA()],
+          shared: [mockSharedInfoA.v2_1_2({ preload: true })],
+          chunks: {
+            ...eagerRows({ 'dep-a': ['chunk-A.js'] }),
+            exposed: { exposes: { [mockExposedModuleA().key]: ['chunk-A.js'] } },
+          },
         }),
         actions: { 'dep-a': { action: 'share' } },
       });
@@ -470,8 +475,12 @@ describe('createConvertToImportMap', () => {
     it('should map every bare chunk once, beside exposes and shared externals', async () => {
       const importMap = await convertToImportMap({
         entry: mockRemoteEntry_MFE2({
-          exposes: [{ ...mockExposedModuleA(), eagerChunks: ['chunk-Q7.js'] }],
-          shared: [mockSharedInfoA.v2_1_2({ eagerChunks: ['chunk-Q7.js'] })],
+          exposes: [mockExposedModuleA()],
+          shared: [mockSharedInfoA.v2_1_2({ preload: true })],
+          chunks: {
+            ...eagerRows({ 'dep-a': ['chunk-Q7.js'] }),
+            exposed: { exposes: { [mockExposedModuleA().key]: ['chunk-Q7.js'] } },
+          },
           chunkImports,
         }),
         actions: { 'dep-a': { action: 'share' } },

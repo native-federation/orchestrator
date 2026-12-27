@@ -11,6 +11,7 @@ import {
   toRemoteEntries,
   toRemoteEntry,
 } from './generate-portfolio';
+import { eagerChunksOf } from 'lib/testing/chunk-specifiers';
 
 // One pool (`@p0/m0` with its `sub`, `@p0/m1` root only) and the unpooled `extra`.
 const remote = (spec: Partial<RemoteSpec> = {}): RemoteSpec => ({
@@ -20,12 +21,17 @@ const remote = (spec: Partial<RemoteSpec> = {}): RemoteSpec => ({
   ...spec,
 });
 
-const shape = (spec: Partial<RemoteSpec>) =>
-  toRemoteEntry(remote(spec), 0).shared.map(s => [
-    s.packageName,
-    s.eagerChunks,
-    Object.keys(s.entries),
-  ]);
+const chunksOf = (entry: RemoteEntry) =>
+  entry.shared.map(s => {
+    const chunks = eagerChunksOf(entry, s.packageName);
+    return chunks.length > 0 ? chunks : undefined;
+  });
+
+const shape = (spec: Partial<RemoteSpec>) => {
+  const entry = toRemoteEntry(remote(spec), 0);
+  const chunks = chunksOf(entry);
+  return entry.shared.map((s, i) => [s.packageName, chunks[i], Object.keys(s.entries)]);
+};
 
 // As published: the provider adds `url`, the step `remoteEntryUrl`.
 const wire = ({ url: _url, remoteEntryUrl: _remoteEntryUrl, ...entry }: RemoteEntry) => entry;
@@ -63,7 +69,7 @@ describe('toRemoteEntry with chunks', () => {
       )
     );
     expect(dense(1).chunkImports).toBeUndefined();
-    expect(dense(1).shared.map(s => s.eagerChunks)).toEqual(names.map(chunk));
+    expect(chunksOf(dense(1))).toEqual(names.map(chunk));
     for (const index of [0, 1]) expect(checkV5Entry(wire(dense(index)))).toEqual([]);
   });
 
@@ -126,8 +132,7 @@ describe('toRemoteEntry with declared packages', () => {
   });
 
   it('gives a declared secondary a chunk of its own', () => {
-    const { shared } = toRemoteEntry(remote({ dense: true, chunks: 'dense' }), 0);
-    expect(shared.map(s => s.eagerChunks)).toEqual([
+    expect(chunksOf(toRemoteEntry(remote({ dense: true, chunks: 'dense' }), 0))).toEqual([
       chunk('chunk-p0_m0-17.0.0'),
       chunk('chunk-p0_m0_sub-17.0.0'),
       chunk('chunk-p0_m1-17.0.0'),

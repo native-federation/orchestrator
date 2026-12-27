@@ -34,7 +34,7 @@ declared, the static import throws and the test fails.
 `harness/` is the whole apparatus, in five pieces:
 
 - **`portfolio.ts`** — the declaration layer. `dep()` / `remote()` build v5 `remoteEntry` documents,
-  each owner listing its own `eagerChunks`, imported relatively unless `withBareChunks()` gives them bare names;
+  the chunks to preload listed in the entry's `chunks`, imported relatively unless `withBareChunks()` gives them bare names;
   `fixture()` loads a recorded one from [`fixtures/`](fixtures/README.md), converted from its v4 shape. `SCOPE` holds the origins the
   specs use, `mfe1`–`mfe5`, numbered in the order a portfolio declares them and carrying no meaning of
   their own.

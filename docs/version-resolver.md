@@ -47,8 +47,7 @@ The `remoteEntry.json` contains a translation of the `federation.config.js` and 
       "requiredVersion": "~2.1.0",
       "singleton": true,
       "strictVersion": true,
-      "version": "2.1.2",
-      "eagerChunks": ["chunk-ABCD1234.js"]
+      "version": "2.1.2"
     }
   ]
 }
@@ -60,7 +59,6 @@ These properties are very important for the orchestrator, here is what they mean
 - **singleton:** Should the orchestrator share this external with other remotes or use it only for this remote?
 - **strictVersion:** Does the remote accept versions of this external that are outside of the accepted range (requiredVersion).
 - **version:** The version of the external.
-- **eagerChunks:** (Optional) the internal chunks to preload with this external's files. See [Chunks](./architecture.md#chunks) for details.
 
 ## Understanding Import Maps
 

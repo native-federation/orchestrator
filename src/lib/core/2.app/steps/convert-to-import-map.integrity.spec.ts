@@ -10,6 +10,7 @@ import {
   mockSharedInfoE,
   mockSharedInfoF,
 } from 'lib/testing/domain/remote-entry/shared-info.mock';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 const HASH_A = 'sha384-AAA';
 const HASH_E = 'sha384-EEE';
@@ -158,18 +159,12 @@ describe('createConvertToImportMap (integrity)', () => {
   // The owner's own integrity: a chunk is hashed in the remoteEntry that owns it.
   it("should add the owner's integrity for its chunk imports", async () => {
     const entry: RemoteEntry = mockRemoteEntry_MFE2({
-      exposes: [
-        {
-          key: './cmp',
-          outFileName: 'cmp.js',
-          eagerChunks: ['exposed-chunk.js'],
-        },
-      ],
-      shared: [
-        mockSharedInfoA.v2_1_2({
-          eagerChunks: ['shared-chunk.js'],
-        }),
-      ],
+      exposes: [{ key: './cmp', outFileName: 'cmp.js' }],
+      shared: [mockSharedInfoA.v2_1_2({ preload: true })],
+      chunks: {
+        ...eagerRows({ 'dep-a': ['shared-chunk.js'] }),
+        exposed: { exposes: { './cmp': ['exposed-chunk.js'] } },
+      },
       integrity: { 'shared-chunk.js': HASH_CHUNK, 'exposed-chunk.js': HASH_COMP_C },
     });
 

@@ -1,7 +1,7 @@
 import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { mockVersionRemote } from '../domain/externals/version.mock';
-import { withBareChunks } from 'lib/testing/chunk-specifiers';
+import { withBareChunks, eagerRows } from 'lib/testing/chunk-specifiers';
 import { CHUNK_PREFIX } from './generate-portfolio';
 import { findIncoherentRemotes, findSplitRemotes, packageOfInScope } from './no-tear';
 import {
@@ -21,24 +21,28 @@ const chunkKey = (name: string) => `${CHUNK_PREFIX}/${name}`;
 const info = (
   packageName: string,
   entries: string[],
-  { eagerChunks, version = '1.0.0' }: { eagerChunks?: string[]; version?: string } = {}
+  { version = '1.0.0' }: { version?: string } = {}
 ): DenseSharedInfo => ({
   packageName,
   version,
   requiredVersion: `^${version}`,
   singleton: true,
   strictVersion: false,
-  ...(eagerChunks && { eagerChunks }),
   entries: Object.fromEntries(entries.map(s => [s, file(s)])),
 });
 
-const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+const entry = (
+  name: string,
+  shared: DenseSharedInfo[],
+  eager: Record<string, string[]> = {}
+): RemoteEntry => ({
   $version: 'v5',
   name,
   url: `http://${name}/remoteEntry.json`,
   remoteEntryUrl: `http://${name}/remoteEntry.json`,
   exposes: [],
-  shared,
+  shared: shared.map(s => (s.packageName in eager ? { ...s, preload: true } : s)),
+  chunks: eagerRows(eager),
 });
 
 const bare = (remote: RemoteEntry, ...lazy: string[]) => withBareChunks(remote, CHUNK_PREFIX, lazy);
@@ -142,8 +146,8 @@ describe('pageFaults', () => {
   });
 
   it('reads a stitched chunked package as torn: both builds load their internals', () => {
-    const host = bare(entry('h', [info('p', ['p'], { eagerChunks: ['chunk-p.js'] })]));
-    const lender = bare(entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]));
+    const host = bare(entry('h', [info('p', ['p'])], { p: ['chunk-p.js'] }));
+    const lender = bare(entry('l', [info('p', ['p', 'p/sub'])], { p: ['chunk-p.js'] }));
     const importMap = {
       imports: {
         p: 'http://h/p.js',
@@ -160,8 +164,8 @@ describe('pageFaults', () => {
 
   // The same page with relative chunks: no row maps them, so each file loads its own build's copy.
   it('reads a stitched package with relative chunks as torn too, and the chunks as no repeat', () => {
-    const host = entry('h', [info('p', ['p'], { eagerChunks: ['chunk-p.js'] })]);
-    const lender = entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]);
+    const host = entry('h', [info('p', ['p'])], { p: ['chunk-p.js'] });
+    const lender = entry('l', [info('p', ['p', 'p/sub'])], { p: ['chunk-p.js'] });
     const importMap = { imports: { p: 'http://h/p.js', 'p/sub': 'http://l/p_sub.js' } };
 
     expect(pageFaults({ importMap, entries: [host, lender] })).toEqual({
@@ -171,7 +175,7 @@ describe('pageFaults', () => {
 
   it("reads one build's chunk beside another build's unchunked root as torn", () => {
     const host = entry('h', [info('p', ['p'])]);
-    const lender = bare(entry('l', [info('p', ['p', 'p/sub'], { eagerChunks: ['chunk-p.js'] })]));
+    const lender = bare(entry('l', [info('p', ['p', 'p/sub'])], { p: ['chunk-p.js'] }));
     const importMap = {
       imports: { p: 'http://h/p.js', 'p/sub': 'http://l/p_sub.js' },
       scopes: { 'http://l/': { [chunkKey('chunk-p')]: 'http://l/chunk-p.js' } },
@@ -200,7 +204,7 @@ describe('pageFaults', () => {
 
   // An entrypoint served from a build whose chunks the map never maps.
   it('reads an unmapped chunk as unresolved', () => {
-    const l = bare(entry('l', [info('p', ['p'], { eagerChunks: ['chunk-b.js'] })]));
+    const l = bare(entry('l', [info('p', ['p'])], { p: ['chunk-b.js'] }));
 
     expect(pageFaults({ importMap: { imports: { p: 'http://l/p.js' } }, entries: [l] })).toEqual({
       l: { unresolved: [`http://l/p.js -> ${chunkKey('chunk-b')}`] },
@@ -221,11 +225,11 @@ describe('pageFaults', () => {
   // Only a record's own chunks: q owns none, so it imports no chunk of p.
   it('follows the chunks a record owns, and a flat chunk record from every file', () => {
     const l = bare(
-      entry('l', [
-        info('p', ['p'], { eagerChunks: ['chunk-p.js'] }),
-        info('q', ['q']),
-        info(chunkKey('chunk-all'), [chunkKey('chunk-all')]),
-      ])
+      entry(
+        'l',
+        [info('p', ['p']), info('q', ['q']), info(chunkKey('chunk-all'), [chunkKey('chunk-all')])],
+        { p: ['chunk-p.js'] }
+      )
     );
     const importMap = { imports: { p: 'http://l/p.js', q: 'http://l/q.js' } };
 

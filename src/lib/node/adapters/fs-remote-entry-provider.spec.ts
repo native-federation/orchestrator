@@ -87,10 +87,11 @@ describe('createFsRemoteEntryProvider', () => {
           ...meta,
           packageName: '@fw/core',
           entries: { '@fw/core': '_fw_core.js', '@fw/core/sub': '_fw_core_sub.js' },
-          eagerChunks: ['chunk-core.js'],
+          preload: true,
         },
         { ...meta, packageName: '@s/c/table', entries: { '@s/c/table': 'table.js' } },
       ],
+      chunks: { 'browser-core': { packages: ['@fw/core'], eager: ['chunk-core.js'] } },
       chunkImports: { '@r-chunk/core': 'chunk-core.js' },
     };
     const url = 'http://r/remoteEntry.json';

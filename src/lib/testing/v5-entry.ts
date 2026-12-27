@@ -1,4 +1,5 @@
 import type {
+  BundleChunks,
   DenseSharedInfo,
   ExposesInfo,
   FederationInfo,
@@ -15,14 +16,14 @@ export function checkV5Entry(entry: object): string[] {
   };
   const chunkImports = raw.chunkImports as Record<string, unknown> | undefined;
   const bareFiles = new Set(Object.values(chunkImports ?? {}));
-  const eagerChunks = (where: string, files: unknown) => {
+  const checkFiles = (where: string, list: string, files: unknown) => {
     if (files === undefined) return;
     if (!Array.isArray(files) || files.some(file => typeof file !== 'string'))
-      return void problems.push(`${where}: eagerChunks is not a list of files`);
-    if (files.length === 0) problems.push(`${where}: empty eagerChunks`);
+      return void problems.push(`${where}: ${list} is not a list of files`);
+    if (files.length === 0) problems.push(`${where}: empty ${list}`);
     files.forEach((file: string, i) => {
       if (i > 0 && file <= files[i - 1])
-        problems.push(`${where}: eagerChunks is not sorted at ${file}`);
+        problems.push(`${where}: ${list} is not sorted at ${file}`);
       // A build imports its chunks either all by bare names or all as `./<file>`, from one folder.
       if (chunkImports && !bareFiles.has(file))
         problems.push(`${where}: ${file} is not in chunkImports`);
@@ -44,7 +45,6 @@ export function checkV5Entry(entry: object): string[] {
     const where = `shared[${i}] ${String(record.packageName)}`;
     unknownKeys(where, record, SHARED_KEYS);
     if (!record.entries) problems.push(`${where}: no entries`);
-    eagerChunks(where, record.eagerChunks);
     const pkg = `${String(record.packageName)}|${String(record.shareScope)}`;
     if (packages.has(pkg)) problems.push(`${where}: a second record of the package`);
     packages.add(pkg);
@@ -53,8 +53,19 @@ export function checkV5Entry(entry: object): string[] {
   ((raw.exposes ?? []) as Record<string, unknown>[]).forEach((exposed, i) => {
     const where = `exposes[${i}] ${String(exposed.key)}`;
     unknownKeys(where, exposed, EXPOSES_KEYS);
-    eagerChunks(where, exposed.eagerChunks);
   });
+
+  for (const [name, row] of Object.entries((raw.chunks ?? {}) as Record<string, object>)) {
+    const where = `chunks['${name}']`;
+    const { packages, eager, other, exposes } = row as Record<string, unknown>;
+    unknownKeys(where, row, CHUNKS_KEYS);
+    if (name === 'exposed' && packages) problems.push(`${where}: has packages`);
+    if (name !== 'exposed' && !packages) problems.push(`${where}: no packages`);
+    checkFiles(where, 'eager', eager);
+    checkFiles(where, 'other', other);
+    for (const [key, files] of Object.entries(exposes ?? {}))
+      checkFiles(`${where} ${key}`, 'exposes', files);
+  }
 
   return problems;
 }
@@ -65,9 +76,11 @@ const ENTRY_KEYS = {
   version: true,
   exposes: true,
   shared: true,
+  chunks: true,
   integrity: true,
   chunkImports: true,
   buildNotificationsEndpoint: true,
+  importGraph: true,
 } satisfies Record<keyof FederationInfo, true>;
 
 const SHARED_KEYS = {
@@ -81,13 +94,18 @@ const SHARED_KEYS = {
   preload: true,
   dev: true,
   entries: true,
-  eagerChunks: true,
 } satisfies Record<keyof DenseSharedInfo, true>;
 
 const EXPOSES_KEYS = {
   key: true,
   outFileName: true,
-  eagerChunks: true,
   element: true,
   dev: true,
 } satisfies Record<keyof ExposesInfo, true>;
+
+const CHUNKS_KEYS = {
+  packages: true,
+  eager: true,
+  other: true,
+  exposes: true,
+} satisfies Record<keyof BundleChunks, true>;

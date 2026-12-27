@@ -27,6 +27,7 @@ export const mockVersionRemote = (
   strictVersion: options.strictVersion ?? true,
   cached: options.cached ?? false,
   ...(options.eagerChunks ? { eagerChunks: options.eagerChunks } : {}),
+  ...(options.preload ? { preload: options.preload } : {}),
   pool: options.pool,
   servedBy: options.servedBy,
   entries: options.entries ?? { [external]: options.file ?? `${external}.js` },

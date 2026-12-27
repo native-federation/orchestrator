@@ -12,6 +12,18 @@ import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { NFError } from 'lib/core/native-federation.error';
 import * as _path from 'lib/utils/path';
 
+function eagerChunksOf(
+  { chunks = {} }: RemoteEntry,
+  { packageName, preload }: DenseSharedInfo
+): string[] | undefined {
+  if (!preload) return undefined;
+  // Every row: a 4.x build can split one package over two bundles.
+  const eager = Object.values(chunks).flatMap(row =>
+    row.packages?.includes(packageName) ? (row.eager ?? []) : []
+  );
+  return eager.length > 0 ? eager : undefined;
+}
+
 export type StoreRemoteEntry = (
   remoteEntry: RemoteEntry,
   onSharedExternal: SharedExternalHandler
@@ -74,15 +86,16 @@ export function createStoreRemoteEntry(
     exposes,
     integrity,
     chunkImports,
+    chunks,
   }: RemoteEntry): void {
     ports.remoteInfoRepo.addOrUpdate(name, {
       remoteEntryUrl,
       scopeUrl: _path.getScope(url),
       ...(version ? { version } : {}),
-      exposes: exposes.map(({ key, outFileName, eagerChunks }) => ({
+      exposes: exposes.map(({ key, outFileName }) => ({
         moduleName: key,
         file: outFileName,
-        eagerChunks,
+        eagerChunks: chunks?.['exposed']?.exposes?.[key],
       })),
       ...(integrity ? { integrity } : {}),
       ...(chunkImports ? { chunkImports } : {}),
@@ -121,7 +134,7 @@ export function createStoreRemoteEntry(
     const { packageName, entries } = sharedInfo;
     ports.scopedExternalsRepo.addExternal(remoteEntry.name, packageName, {
       tag,
-      eagerChunks: sharedInfo.eagerChunks,
+      eagerChunks: eagerChunksOf(remoteEntry, sharedInfo),
       entries,
       ...(sharedInfo.preload ? { preload: true as const } : {}),
     });
@@ -154,7 +167,7 @@ export function createStoreRemoteEntry(
 
     const remote: SharedVersionMeta = {
       name: remoteEntry.name,
-      eagerChunks: sharedInfo.eagerChunks,
+      eagerChunks: eagerChunksOf(remoteEntry, sharedInfo),
       strictVersion: sharedInfo.strictVersion,
       cached: false,
       requiredVersion: scopeType === 'strict' ? tag : sharedInfo.requiredVersion || tag,

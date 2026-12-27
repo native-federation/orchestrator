@@ -1,6 +1,7 @@
 import { initFederation } from './init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * Preloading end to end, on real repositories and the real map generators: what reaches
@@ -23,11 +24,7 @@ describe('initFederation (preloading)', () => {
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
-    exposes: exposes.map(({ key, eagerChunks }) => ({
-      key,
-      outFileName: `${key.slice(2)}.js`,
-      ...(eagerChunks ? { eagerChunks } : {}),
-    })),
+    exposes: exposes.map(({ key }) => ({ key, outFileName: `${key.slice(2)}.js` })),
     shared: Object.entries(shared).map(([packageName, s]) => ({
       packageName,
       singleton: s.singleton ?? true,
@@ -35,9 +32,18 @@ describe('initFederation (preloading)', () => {
       requiredVersion: `^${s.version.split('.')[0]}.0.0`,
       version: s.version,
       ...(s.preload ? { preload: s.preload } : {}),
-      ...(s.eagerChunks ? { eagerChunks: s.eagerChunks } : {}),
       entries: { [packageName]: `${packageName}.js` },
     })),
+    chunks: {
+      ...eagerRows(
+        Object.fromEntries(Object.entries(shared).map(([name, s]) => [name, s.eagerChunks ?? []]))
+      ),
+      exposed: {
+        exposes: Object.fromEntries(
+          exposes.flatMap(e => (e.eagerChunks ? [[e.key, e.eagerChunks]] : []))
+        ),
+      },
+    },
   });
 
   type Entry = ReturnType<typeof entry> & { chunkImports?: Record<string, string> };
@@ -57,10 +63,7 @@ describe('initFederation (preloading)', () => {
     });
   });
 
-  const init = (
-    remotes: Entry[],
-    options: Parameters<typeof initFederation>[1] = {}
-  ) =>
+  const init = (remotes: Entry[], options: Parameters<typeof initFederation>[1] = {}) =>
     initFederation(Object.fromEntries(remotes.map(e => [e.name, e.url])), {
       storage: sessionStorageEntry,
       storageNamespace: `preload-${namespaces++}`,

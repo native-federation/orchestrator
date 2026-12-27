@@ -1,5 +1,21 @@
 import type { RemoteEntry } from 'lib/core/1.domain';
 
+type Chunks = NonNullable<RemoteEntry['chunks']>;
+
+/** The rows core writes for packages built alone; it lists `eager` only for a package with `preload`. */
+export const eagerRows = (eager: Record<string, string[]>): Chunks =>
+  Object.fromEntries(
+    Object.entries(eager).flatMap(([name, files]) =>
+      files.length > 0 ? [[`browser-${name}`, { packages: [name], eager: files }]] : []
+    )
+  );
+
+/** The eager chunks of the builds `packageName` is in. */
+export const eagerChunksOf = (entry: Pick<RemoteEntry, 'chunks'>, packageName: string): string[] =>
+  Object.values(entry.chunks ?? {}).flatMap(row =>
+    row.packages?.includes(packageName) ? (row.eager ?? []) : []
+  );
+
 /** The specifier a build's files import one of its chunks by: its bare name, else the file beside them. */
 export const chunkSpecifierOf = (entry: Pick<RemoteEntry, 'chunkImports'>) => {
   const bare = new Map(
@@ -9,18 +25,22 @@ export const chunkSpecifierOf = (entry: Pick<RemoteEntry, 'chunkImports'>) => {
 };
 
 /**
- * The same build importing its chunks by bare names, `<prefix>/<file stem>`: every eager chunk its owners list,
- * and `lazy`, the ones no owner does.
+ * The same build importing its chunks by bare names, `<prefix>/<file stem>`: every eager chunk its rows list,
+ * and `unlisted`, the ones no row does.
  */
 export const withBareChunks = (
   entry: RemoteEntry,
   prefix: string,
-  lazy: string[] = []
+  unlisted: string[] = []
 ): RemoteEntry => ({
   ...entry,
   chunkImports: Object.fromEntries(
-    [...[...entry.exposes, ...entry.shared].flatMap(owner => owner.eagerChunks ?? []), ...lazy].map(
-      file => [`${prefix}/${file.replace(/\.js$/, '')}`, file]
-    )
+    [
+      ...Object.values(entry.chunks ?? {}).flatMap(row => [
+        ...(row.eager ?? []),
+        ...Object.values(row.exposes ?? {}).flat(),
+      ]),
+      ...unlisted,
+    ].map(file => [`${prefix}/${file.replace(/\.js$/, '')}`, file])
   ),
 });

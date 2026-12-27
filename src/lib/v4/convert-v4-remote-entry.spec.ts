@@ -112,6 +112,7 @@ describe('convertV4RemoteEntry', () => {
     });
 
     expect(out.shared).toEqual([dense('@a/core', { '@a/core': 'a_core.js' })]);
+    expect(out.chunks).toBeUndefined();
     expect(out.chunkImports).toEqual({
       '@nf-internal/chunk-AAA': 'chunk-AAA.js',
       '@nf-internal/chunk-BBB': './chunk-BBB.mjs',
@@ -137,8 +138,9 @@ describe('convertV4RemoteEntry', () => {
 
     expect(out.exposes).toEqual([
       { key: './a', outFileName: 'a.js' },
-      { key: './b', outFileName: 'b.js', eagerChunks: ['chunk-SHARED.js'] },
+      { key: './b', outFileName: 'b.js' },
     ]);
+    expect(out.chunks).toEqual({ exposed: { exposes: { './b': ['chunk-SHARED.js'] } } });
     expect(out.chunkImports).toEqual({
       '@nf-internal/chunk-SHARED': 'chunk-SHARED.js',
       '@nf-internal/chunk-OTHER': 'chunk-OTHER.js',
@@ -200,9 +202,8 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'mapping-or-exposed': [] },
     });
 
-    expect(out.exposes).toEqual([
-      { key: './a', outFileName: 'a.js', eagerChunks: ['chunk-INIT.js'] },
-    ]);
+    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js' }]);
+    expect(out.chunks).toEqual({ exposed: { exposes: { './a': ['chunk-INIT.js'] } } });
     expect(out.chunkImports).toEqual({
       '@nf-internal/chunk-INIT': 'chunk-INIT.js',
       '@nf-internal/chunk-LAZY': 'chunk-LAZY.js',
@@ -220,9 +221,8 @@ describe('convertV4RemoteEntry', () => {
       shared: [flatChunk('chunk-AAA.js')],
     });
 
-    expect(out.exposes).toEqual([
-      { key: './a', outFileName: 'a.js', eagerChunks: ['chunk-AAA.js'] },
-    ]);
+    expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js' }]);
+    expect(out.chunks).toEqual({ exposed: { exposes: { './a': ['chunk-AAA.js'] } } });
     expect(out.chunkImports).toEqual({ '@nf-internal/chunk-AAA': 'chunk-AAA.js' });
     expect(out.shared.map(s => s.entries)).toEqual([{ '@nf-internal/chunk-AAA': 'chunk-AAA.js' }]);
   });
@@ -239,35 +239,41 @@ describe('convertV4RemoteEntry', () => {
       chunks: { 'browser-a_core': ['chunk-A1.js', 'chunk-A2.js'], 'browser-rxjs': ['chunk-R.js'] },
     });
 
-    expect(out.shared.map(s => s.eagerChunks)).toEqual([['chunk-A1.js', 'chunk-A2.js'], undefined]);
+    expect(out.chunks).toEqual({
+      'browser-a_core': { packages: ['@a/core'], eager: ['chunk-A1.js', 'chunk-A2.js'] },
+    });
     expect(Object.values(out.chunkImports!)).toEqual(['chunk-A1.js', 'chunk-A2.js', 'chunk-R.js']);
   });
 
-  // A 4.10 shared record may carry a map of its own, sorted by name; core 5 sorts by file.
-  it("reads a shared record's own chunk map, its eager files sorted", () => {
-    const chunks = {
-      '@nf-internal/a': { file: 'chunk-Z.js', initial: true },
-      '@nf-internal/b': { file: 'chunk-LAZY.js' },
-      '@nf-internal/c': { file: 'chunk-A.js', initial: true },
-      // A second name for a file already listed: preloaded once.
-      '@nf-internal/d': { file: 'chunk-A.js', initial: true },
-    };
+  // Core 4 bundles a pool together; the row names all of it, as core 5's does, and lists each file once.
+  it("names every package of a `preload` record's bundle, its chunks sorted", () => {
+    const bundle = 'browser-shared';
     const out = convert({
       $version: 'v4',
       name: 'r',
       exposes: [],
-      shared: [dense('rxjs', { rxjs: 'rxjs.js' }, { chunks })],
+      shared: [
+        dense('rxjs', { rxjs: 'rxjs.js' }, { bundle }),
+        dense('@a/core', { '@a/core': 'a_core.js' }, { bundle, preload: true }),
+      ],
+      chunks: { [bundle]: ['chunk-Z.js', 'chunk-A.js', 'chunk-Z.js'] },
     });
 
-    expect(out.shared).toEqual([
-      dense('rxjs', { rxjs: 'rxjs.js' }, { eagerChunks: ['chunk-A.js', 'chunk-Z.js'] }),
-    ]);
-    expect(out.chunkImports).toEqual({
-      '@nf-internal/a': 'chunk-Z.js',
-      '@nf-internal/b': 'chunk-LAZY.js',
-      '@nf-internal/c': 'chunk-A.js',
-      '@nf-internal/d': 'chunk-A.js',
+    expect(out.chunks).toEqual({
+      [bundle]: { packages: ['@a/core', 'rxjs'], eager: ['chunk-A.js', 'chunk-Z.js'] },
     });
+  });
+
+  it('writes no row for a `preload` record whose bundle has no chunks', () => {
+    const out = convert({
+      $version: 'v4',
+      name: 'r',
+      exposes: [],
+      shared: [dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'browser-rxjs', preload: true })],
+      chunks: { 'browser-rxjs': [] },
+    });
+
+    expect(out.chunks).toBeUndefined();
   });
 
   it('lists the chunks of a bundle no record names', () => {
@@ -315,20 +321,23 @@ describe('convertV4RemoteEntry', () => {
       ]);
     });
 
-    it('keeps the eager chunks of every record it merges', () => {
-      const eager = (file: string) => ({
-        chunks: { [`@nf-internal/${file}`]: { file: `${file}.js`, initial: true } },
-      });
+    it('keeps a row for the bundle of every record it merges', () => {
+      const preload = true;
       const out = convert({
         $version: 'v4',
         name: 'r',
         shared: [
-          dense('@a/core', { '@a/core/http': 'a_core_http.js' }, eager('chunk-H')),
-          dense('@a/core', { '@a/core': 'a_core.js' }, eager('chunk-C')),
+          dense('@a/core', { '@a/core/http': 'a_core_http.js' }, { bundle: 'b-http', preload }),
+          dense('@a/core', { '@a/core': 'a_core.js' }, { bundle: 'b-core', preload }),
         ],
+        chunks: { 'b-http': ['chunk-H.js'], 'b-core': ['chunk-C.js'] },
       });
 
-      expect(out.shared.map(record => record.eagerChunks)).toEqual([['chunk-C.js', 'chunk-H.js']]);
+      expect(out.shared).toHaveLength(1);
+      expect(out.chunks).toEqual({
+        'b-http': { packages: ['@a/core'], eager: ['chunk-H.js'] },
+        'b-core': { packages: ['@a/core'], eager: ['chunk-C.js'] },
+      });
     });
 
     it('aligns rootless split records to the first', () => {
