@@ -29,9 +29,13 @@ An orchestrator 4 host doesn't support remotes built with Native Federation 5. I
 
 While 5.0.0 is in prerelease, install it with `npm i @softarc/native-federation-orchestrator@next`.
 
-### Coming from 5.0.0-next.0
+### Coming from an earlier prerelease
 
-Rebuild every remote that was built with a Native Federation 5 prerelease before `5.0.0-next.4`, and release it together with the host upgrade. Those builds list their chunks in a `chunks` field this version no longer reads, so their chunk imports fail with "Failed to resolve module specifier". The converter doesn't help: such an entry already says it is v5.
+The versions below are those of `@softarc/native-federation`, the package that builds the remotes.
+
+Rebuild every remote that was built with a prerelease before `5.0.0-next.4`, and release it together with the host upgrade. Those builds list their chunks in a `chunks` field per module and package, which this version no longer reads, so their chunk imports fail with "Failed to resolve module specifier". The converter doesn't help: such an entry already says it is v5.
+
+Remotes built with `5.0.0-next.4` or `5.0.0-next.5` keep working, but their chunks are no longer preloaded: they are listed in `eagerChunks`, which `5.0.0-next.6` replaced with one `chunks` field per remote. Rebuild them to get the preloads back. A project that installs `@softarc/native-federation` next to the orchestrator needs a 5.0 version from `5.0.0-next.6` on.
 
 ## Reading remotes built with Native Federation 4
 
@@ -91,7 +95,7 @@ The import map's `integrity` block now lists every file in a remote's `integrity
 
 ## Type changes on `/sdk` and `/options`
 
-`RemoteEntry` (exported from `/options` and `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). Chunks are in `eagerChunks`, per exposed module and shared package, and in `chunkImports`, once per remote; the `chunks` fields of 4.x and of the earlier 5.0.0 prereleases are gone. A transform sees v5 entries only: an older remote reaches it after the converter. The transform takes and returns a `FetchedRemoteEntry`, also exported from `/options`: a `RemoteEntry` without `remoteEntryUrl`, which the orchestrator adds after the transform. A transform annotated `(entry: RemoteEntry) => RemoteEntry` no longer compiles: type it as `TransformRemoteEntry`, or use `FetchedRemoteEntry`. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.
+`RemoteEntry` (exported from `/options` and `/sdk`) describes a Native Federation 5 entry: `$version` is `'v5'`, and `shared` holds one record per package (`packageName` plus `entries`). Chunks are in [`chunks`](./architecture.md#chunks), by bundle, and in `chunkImports`, both once per remote. The root `chunks` of 4.x held a list of files per bundle; it now holds an object per bundle. These fields are gone: `bundle` on shared packages, `chunks` on exposed modules, and the `chunks` and `eagerChunks` that earlier 5.0.0 prereleases had on both. A transform sees v5 entries only: an older remote reaches it after the converter. The transform takes and returns a `FetchedRemoteEntry`, also exported from `/options`: a `RemoteEntry` without `remoteEntryUrl`, which the orchestrator adds after the transform. A transform annotated `(entry: RemoteEntry) => RemoteEntry` no longer compiles: type it as `TransformRemoteEntry`, or use `FetchedRemoteEntry`. `/options` also exports `FederationInfo` and `ConvertLegacyRemoteEntry`, the converter's types.
 
 `/sdk` is not covered by semver, but these changes are worth knowing if you replace an adapter or read stored records:
 

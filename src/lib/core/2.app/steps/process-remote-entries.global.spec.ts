@@ -16,6 +16,7 @@ import {
 import { mockSharedInfo, mockSharedInfoA } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExternal } from 'lib/testing/domain/externals/external.mock';
 import { mockVersion, mockVersion_A } from 'lib/testing/domain/externals/version.mock';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 describe('createProcessRemoteEntries - global', () => {
   let processRemoteEntries: ForProcessingRemoteEntries;
@@ -506,7 +507,10 @@ describe('createProcessRemoteEntries - global', () => {
       adapters.sharedExternalsRepo.tryGet = vi.fn((): Optional<SharedExternal> => Optional.empty());
       const eagerChunks = ['chunk-ABC.js'];
       const remoteEntries = [
-        mockRemoteEntry_MFE1({ shared: [mockSharedInfoA.v2_1_2({ eagerChunks })] }),
+        mockRemoteEntry_MFE1({
+          shared: [mockSharedInfoA.v2_1_2({ preload: true })],
+          chunks: eagerRows({ 'dep-a': eagerChunks }),
+        }),
       ];
 
       await processRemoteEntries(remoteEntries);
@@ -514,7 +518,7 @@ describe('createProcessRemoteEntries - global', () => {
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledTimes(1);
 
       const x = mockExternal.shared(
-        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { eagerChunks } } })],
+        [mockVersion_A.v2_1_2({ remotes: { 'team/mfe1': { eagerChunks, preload: true } } })],
         { dirty: true }
       );
       expect(adapters.sharedExternalsRepo.addOrUpdate).toHaveBeenCalledWith('dep-a', x, undefined);

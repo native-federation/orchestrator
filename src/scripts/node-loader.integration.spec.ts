@@ -186,8 +186,9 @@ describe('node-loader in a real Node process', () => {
       return {
         $version: 'v5',
         name,
-        exposes: [{ key: './comp', outFileName: 'comp.js', eagerChunks: ['chunk-eager.js'] }],
+        exposes: [{ key: './comp', outFileName: 'comp.js' }],
         shared: [],
+        chunks: { exposed: { exposes: { './comp': ['chunk-eager.js'] } } },
       };
     };
     const urlOf = (name: string) => pathToFileURL(join(dir, `dist/${name}/remoteEntry.json`)).href;

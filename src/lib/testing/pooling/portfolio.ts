@@ -31,6 +31,7 @@ import { type CopySpec, storedRecord, version } from './portfolio-fixtures';
 import { isChunkRecord } from './generate-portfolio';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
+import { eagerChunksOf } from 'lib/testing/chunk-specifiers';
 
 export type { CopySpec };
 
@@ -91,7 +92,8 @@ export type DynamicLoad = {
 export const publishesChunks = (entry: RemoteEntry | undefined, specifier: string): boolean =>
   !!entry?.shared.some(
     s =>
-      isChunkRecord(s.packageName) || (specifier in s.entries && (s.eagerChunks?.length ?? 0) > 0)
+      isChunkRecord(s.packageName) ||
+      (specifier in s.entries && eagerChunksOf(entry, s.packageName).length > 0)
   );
 
 export const portfolio = (

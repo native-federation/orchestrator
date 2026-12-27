@@ -1,6 +1,7 @@
 import { initFederation } from './init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * Preloading end to end, on real repositories and the real map generators: what reaches
@@ -23,11 +24,7 @@ describe('initFederation (preloading)', () => {
     $version: 'v5',
     name,
     url: `http://${name}/remoteEntry.json`,
-    exposes: exposes.map(({ key, eagerChunks }) => ({
-      key,
-      outFileName: `${key.slice(2)}.js`,
-      ...(eagerChunks ? { eagerChunks } : {}),
-    })),
+    exposes: exposes.map(({ key }) => ({ key, outFileName: `${key.slice(2)}.js` })),
     shared: Object.entries(shared).map(([packageName, s]) => ({
       packageName,
       singleton: s.singleton ?? true,
@@ -35,9 +32,18 @@ describe('initFederation (preloading)', () => {
       requiredVersion: `^${s.version.split('.')[0]}.0.0`,
       version: s.version,
       ...(s.preload ? { preload: s.preload } : {}),
-      ...(s.eagerChunks ? { eagerChunks: s.eagerChunks } : {}),
       entries: { [packageName]: `${packageName}.js` },
     })),
+    chunks: {
+      ...eagerRows(
+        Object.fromEntries(Object.entries(shared).map(([name, s]) => [name, s.eagerChunks ?? []]))
+      ),
+      exposed: {
+        exposes: Object.fromEntries(
+          exposes.flatMap(e => (e.eagerChunks ? [[e.key, e.eagerChunks]] : []))
+        ),
+      },
+    },
   });
 
   type Entry = ReturnType<typeof entry> & { chunkImports?: Record<string, string> };
@@ -300,6 +306,27 @@ describe('initFederation (preloading)', () => {
           'http://r0/chunk-2.js',
         ].sort()
       );
+    });
+
+    // `chunks` is only a hint here, so a transform that empties it costs the preloads, not the page.
+    it.each([
+      ['chunks', null],
+      ['a row', { 'browser-lib': null }],
+    ])('loads every remote when a transform sets %s to null', async (_name, chunks) => {
+      entries = [
+        entry('r0', { lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-L.js'] } }),
+        entry('r1', { other: { version: '1.0.0' } }),
+      ];
+
+      await init(entries, {
+        devtools: {
+          transformRemoteEntryFn: e =>
+            (e.name === 'r0' ? { ...e, chunks } : e) as unknown as typeof e,
+        },
+      });
+
+      expect(Object.keys(maps()[0]!.imports)).toEqual(expect.arrayContaining(['lib', 'other']));
+      expect(preloads()).toEqual([['http://r0/lib.js']]);
     });
 
     it('preloads nothing when no served copy is marked', async () => {

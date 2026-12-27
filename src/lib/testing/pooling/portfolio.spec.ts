@@ -1,6 +1,7 @@
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio, publishesChunks } from './portfolio';
 import { CHUNK_PREFIX } from './generate-portfolio';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * The harness itself: its oracle must be armed in every mode, or a fixture passes while tearing a remote.
@@ -52,11 +53,14 @@ describe('portfolio harness', () => {
   // The no-tear oracle's `isChunked`: an owner's chunks are its own record's, while a chunk pseudo-external is
   // imported by every file of its build.
   it('reads chunked specifiers off the published entry', () => {
-    const chunked = {
-      ...shared('@fw/core', '1.0.0'),
-      eagerChunks: ['chunk-C1.js'],
+    const owned = {
+      ...entry(
+        'a',
+        { ...shared('@fw/core', '1.0.0'), preload: true },
+        shared('@fw/router', '1.0.0')
+      ),
+      chunks: eagerRows({ '@fw/core': ['chunk-C1.js'] }),
     };
-    const owned = entry('a', chunked, shared('@fw/router', '1.0.0'));
     const flat = entry('b', shared('@fw/router', '1.0.0'), {
       ...shared(`${CHUNK_PREFIX}/chunk-x`, '1.0.0'),
       entries: { [`${CHUNK_PREFIX}/chunk-x`]: 'chunk-x.js' },

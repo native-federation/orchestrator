@@ -19,8 +19,8 @@ importers:
         specifier: 1.65.1
         version: 1.65.1
       '@softarc/native-federation':
-        specifier: 5.0.0-next.5
-        version: 5.0.0-next.5
+        specifier: 5.0.0-next.6
+        version: 5.0.0-next.6
       '@types/node':
         specifier: ^24.19.2
         version: 24.19.4
@@ -744,8 +744,8 @@ packages:
   '@rolldown/pluginutils@1.1.1':
     resolution: {integrity: sha512-glFIJDvLNDtJhT9qrMFWLPbvS+skxgt4L0K8Ei2YtnhPysAJnsI7nyxSJxKj4ADeKX0OLjC4ntRkwpLOoS3rwA==, tarball: https://registry.npmjs.org/@rolldown/pluginutils/-/pluginutils-1.1.1.tgz}
 
-  '@softarc/native-federation@5.0.0-next.5':
-    resolution: {integrity: sha512-Ka638o8hNoWVfQq20UXSvamum4cqm6mmLzcgvgZ8+xYHBAd5CrO+OgWue+RDnIB8G362fZNqo+wM8PAJS2YSxg==, tarball: https://registry.npmjs.org/@softarc/native-federation/-/native-federation-5.0.0-next.5.tgz}
+  '@softarc/native-federation@5.0.0-next.6':
+    resolution: {integrity: sha512-+VmGElTBnez+lZAleDxj/WW26i52fv0/26LM5anlhFEjehAmwxDnU+nONqff/WE1fxHxCMZMs3QLItLCYRfbhQ==, tarball: https://registry.npmjs.org/@softarc/native-federation/-/native-federation-5.0.0-next.6.tgz}
     engines: {node: '>=22'}
 
   '@standard-schema/spec@1.1.0':
@@ -2235,7 +2235,7 @@ snapshots:
 
   '@rolldown/pluginutils@1.1.1': {}
 
-  '@softarc/native-federation@5.0.0-next.5':
+  '@softarc/native-federation@5.0.0-next.6':
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
       chalk: 6.0.1

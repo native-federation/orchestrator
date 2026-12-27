@@ -1,7 +1,7 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
-import { withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
+import { preloadRows, withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
 import mfe2 from '../fixtures/mfe2.remoteEntry.json';
@@ -56,7 +56,15 @@ export const withExposedChunks = (
   lazy: string[] = []
 ): RemoteEntry =>
   Object.assign(
-    { ...entry, exposes: entry.exposes.map(e => ({ ...e, eagerChunks: [...eager].sort() })) },
+    {
+      ...entry,
+      chunks: {
+        ...entry.chunks,
+        exposed: {
+          exposes: Object.fromEntries(entry.exposes.map(e => [e.key, [...eager].sort()])),
+        },
+      },
+    },
     { [LAZY]: lazy }
   );
 
@@ -68,7 +76,7 @@ export const lazyChunksOf = (entry: RemoteEntry): string[] =>
  * orchestrator ever derives the name instead of reading it.
  */
 export const withBareChunks = (entry: RemoteEntry): RemoteEntry =>
-  bareChunks(entry, '@e2e-chunk', lazyChunksOf(entry));
+  bareChunks(entry, '@e2e-chunk', [...entry.shared.flatMap(chunksOf), ...lazyChunksOf(entry)]);
 
 export type DepOptions = {
   /** Declared `requiredVersion`; defaults to caret-on-its-own-version. */
@@ -82,7 +90,7 @@ export type DepOptions = {
   shareScope?: string;
   /** Extra entrypoints of the same package, e.g. `['/http']` for `@angular/common/http`. */
   entrypoints?: string[];
-  /** Chunk files this external's code statically imports, as eager chunks of its own. */
+  /** Chunk files this external's code statically imports; its remoteEntry lists them only with `preload`. */
   chunks?: string[];
   /**
    * Specifiers this external's own code imports, e.g. `router` declaring `['@angular/core']`. The
@@ -98,6 +106,12 @@ export type DepOptions = {
  * harness knows them without the orchestrator seeing them.
  */
 const PEERS = Symbol('peers');
+
+/** The chunks a shared external's files import, kept under a symbol like `PEERS`: core lists them only for `preload`. */
+const CHUNKS = Symbol('chunks');
+
+export const chunksOf = (shared: DenseSharedInfo): string[] =>
+  (shared as DenseSharedInfo & { [CHUNKS]?: string[] })[CHUNKS] ?? [];
 
 /**
  * One shared dependency of a remote. Singleton by default, which is what a framework package is and
@@ -120,7 +134,7 @@ export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseShar
     shareScope: o.shareScope,
     entries,
   });
-  if (o.chunks?.length) shared.eagerChunks = [...o.chunks].sort();
+  if (o.chunks?.length) Object.assign(shared, { [CHUNKS]: [...o.chunks].sort() });
   return o.peers?.length ? Object.assign(shared, { [PEERS]: o.peers }) : shared;
 };
 
@@ -144,6 +158,7 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
     remoteEntryUrl: `${scopeUrl}remoteEntry.json`,
     exposes: [mockExposedModule(EXPOSED, 'comp.js')],
     shared,
+    chunks: preloadRows(shared, chunksOf),
   } as RemoteEntry;
 };
 

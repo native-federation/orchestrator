@@ -13,7 +13,7 @@ export const mockSharedInfo = (
     version?: string;
     outFileName?: string;
     shareScope?: string;
-    eagerChunks?: string[];
+    preload?: true;
     pool?: string;
     entries?: Record<string, string>;
   }
@@ -26,7 +26,7 @@ export const mockSharedInfo = (
     version: options.version,
     shareScope: options.shareScope,
     pool: options.pool,
-    ...(options.eagerChunks ? { eagerChunks: options.eagerChunks } : {}),
+    ...(options.preload ? { preload: options.preload } : {}),
   };
   return {
     ...common,
@@ -40,7 +40,7 @@ type SharedInfoOptions = {
   requiredVersion?: string;
   outFileName?: string;
   shareScope?: string;
-  eagerChunks?: string[];
+  preload?: true;
   pool?: string;
   entries?: Record<string, string>;
 };

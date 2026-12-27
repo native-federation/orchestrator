@@ -1,6 +1,7 @@
 import type { DenseSharedInfo, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { onGlobalThis, readStored } from 'lib/testing/stored-state';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * A cache stamped by another orchestrator version is dropped (the top-level `version`), so a
@@ -54,7 +55,11 @@ describe('stored shape', () => {
       entry(
         'host',
         {
-          exposes: [{ key: './App', outFileName: 'app.js', eagerChunks: ['chunk-app.js'] }],
+          exposes: [{ key: './App', outFileName: 'app.js' }],
+          chunks: {
+            ...eagerRows({ '@fw/core': ['chunk-core.js'], tslib: ['chunk-tslib.js'] }),
+            exposed: { exposes: { './App': ['chunk-app.js'] } },
+          },
           version: '1.0.0',
           integrity: { 'fw_core.js': 'sha384-pinned' },
           chunkImports: {
@@ -63,12 +68,12 @@ describe('stored shape', () => {
             '@pin-chunk/tslib': 'chunk-tslib.js',
           },
         },
-        shared('@fw/core', '19.2.0', '^19.2.0', { eagerChunks: ['chunk-core.js'] }),
+        shared('@fw/core', '19.2.0', '^19.2.0', { preload: true }),
         shared('@fw/common', '19.2.0', '^19.2.0'),
         shared('tslib', '2.0.0', '^2.0.0', {
           singleton: false,
           pool: undefined,
-          eagerChunks: ['chunk-tslib.js'],
+          preload: true,
         })
       ),
       // mfe-b and mfe-c pin 19.1.0, so they run mfe-b's build as a subpool; mfe-d's ~18 is an island.
@@ -118,13 +123,14 @@ describe('stored shape', () => {
         'name',
         'pool',
         'poolCause',
+        'preload',
         'requiredVersion',
         'servedBy',
         'strictVersion',
       ],
       remoteInfo: ['chunkImports', 'exposes', 'integrity', 'remoteEntryUrl', 'scopeUrl', 'version'],
       remoteModule: ['eagerChunks', 'file', 'moduleName'],
-      scopedVersion: ['eagerChunks', 'entries', 'tag'],
+      scopedVersion: ['eagerChunks', 'entries', 'preload', 'tag'],
       cache: ['remotes', 'scoped', 'shared', 'undecidedScopes', 'version'],
     });
   });

@@ -1,7 +1,7 @@
 import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { portfolio } from 'lib/testing/pooling/portfolio';
-import { withBareChunks } from 'lib/testing/chunk-specifiers';
+import { withBareChunks, preloadRows } from 'lib/testing/chunk-specifiers';
 import { CHUNK_PREFIX } from 'lib/testing/pooling/generate-portfolio';
 import { importsFrom, pageFaults, resolve, type PageFaults } from 'lib/testing/pooling/page-graph';
 import { createGetShared } from 'lib/module-federation/get-shared';
@@ -43,7 +43,6 @@ const file = (s: string) => `${s.replace(/^@/, '').replace(/\//g, '_')}.js`;
 // One package at 17.0.0 (`~17.0.0`) in the `fw` pool unless `pool: false`; `chunked` gives its files one
 // internal chunk of their own.
 const shared = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo => {
-  const chunk = `chunk-browser-${file(packageName).slice(0, -3)}`;
   return {
     packageName,
     version: opts.version ?? '17.0.0',
@@ -52,7 +51,7 @@ const shared = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo => 
     strictVersion: opts.strict ?? false,
     ...(opts.pool === false ? {} : { pool: opts.pool ?? 'fw' }),
     ...(opts.shareScope ? { shareScope: opts.shareScope } : {}),
-    ...(opts.chunked ? { eagerChunks: [`${chunk}.js`] } : {}),
+    ...(opts.chunked ? { preload: true } : {}),
     entries: Object.fromEntries([packageName, ...(opts.entrypoints ?? [])].map(s => [s, file(s)])),
   };
 };
@@ -85,6 +84,7 @@ const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => (
   remoteEntryUrl: `http://${name}/remoteEntry.json`,
   exposes: [],
   shared: sharedInfo,
+  chunks: preloadRows(sharedInfo, s => [`chunk-browser-${file(s.packageName)}`]),
 });
 
 // Its chunks need map rows; every other build here imports them relatively.

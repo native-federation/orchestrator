@@ -4,11 +4,11 @@ import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize
 import { mockConfig } from 'lib/testing/config.mock';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { CHUNK_PREFIX, isChunkRecord } from 'lib/testing/pooling/generate-portfolio';
+import { preloadRows } from 'lib/testing/chunk-specifiers';
 
-// One internal chunk per record.
-const ownChunk = (packageName: string) => [
-  `chunk-browser-${packageName.slice(1).replace(/\//g, '_')}.js`,
-];
+// One internal chunk per record with `preload`.
+const ownChunks = (shared: DenseSharedInfo[]) =>
+  preloadRows(shared, s => [`chunk-browser-${s.packageName.slice(1).replace(/\//g, '_')}.js`]);
 
 /**
  * Permanent regression guards for pooling, end to end through pool → determine → import map. One
@@ -1295,7 +1295,7 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: false,
         pool: 'fw',
-        ...(o.flat ? {} : { eagerChunks: ownChunk(packageName) }),
+        ...(o.flat ? {} : { preload: true }),
         entries: Object.fromEntries(
           [packageName, ...(o.entrypoints ?? [])].map(s => [
             s,
@@ -1311,6 +1311,7 @@ describe('pooling regressions', () => {
       remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared: sharedInfo,
+      chunks: ownChunks(sharedInfo),
     });
 
     // Flat chunk records carry the generator's prefix, so the chunk rows are told apart from the entries.
@@ -1657,7 +1658,7 @@ describe('pooling regressions', () => {
         singleton: true,
         strictVersion: true,
         pool: 'fw',
-        eagerChunks: ownChunk(packageName),
+        preload: true,
         entries: Object.fromEntries(
           [packageName, ...(packageName === CORE ? [INTEROP] : [])].map(s => [s, file(s)])
         ),
@@ -1669,6 +1670,7 @@ describe('pooling regressions', () => {
       remoteEntryUrl: `http://${name}/remoteEntry.json`,
       exposes: [],
       shared: sharedInfo,
+      chunks: ownChunks(sharedInfo),
     });
 
     const host = () => entry('host', shared(CORE), shared(COMMON), shared(ROUTER));

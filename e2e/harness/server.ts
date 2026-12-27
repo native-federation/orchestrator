@@ -2,10 +2,16 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
-import type { RemoteEntry } from 'lib/core/1.domain';
-import { chunkSpecifierOf } from 'lib/testing/chunk-specifiers';
+import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import { chunkSpecifierOf, eagerChunksOf } from 'lib/testing/chunk-specifiers';
 import { checkV5Entry } from 'lib/testing/v5-entry';
-import { isV4ChunkPseudoExternal, lazyChunksOf, peersOf, recordedDocumentOf } from './portfolio';
+import {
+  chunksOf,
+  isV4ChunkPseudoExternal,
+  lazyChunksOf,
+  peersOf,
+  recordedDocumentOf,
+} from './portfolio';
 
 /**
  * The network. One HTTP server dispatches on the `Host` header, and Chromium is launched with
@@ -142,8 +148,11 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
       throw new Error(`${entry.url} is not a v5 remoteEntry:\n${problems.join('\n')}`);
 
     const specifierOf = chunkSpecifierOf(entry);
-    const eagerOf = (owner: { eagerChunks?: readonly string[] }) =>
-      (owner.eagerChunks ?? []).map(specifierOf);
+    // A converted fixture says what its files import only in its rows.
+    const sharedChunks = (shared: DenseSharedInfo) => [
+      ...new Set([...chunksOf(shared), ...eagerChunksOf(entry, shared.packageName)]),
+    ];
+    const exposedChunks = entry.chunks?.['exposed']?.exposes ?? {};
     const lazy = lazyChunksOf(entry);
 
     for (const shared of entry.shared) {
@@ -157,7 +166,7 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
             shared.packageName,
             shared.version ?? '0.0.0',
             pkg,
-            eagerOf(shared),
+            sharedChunks(shared).map(specifierOf),
             peersOf(shared)
           ),
         });
@@ -166,13 +175,18 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     for (const exposed of entry.exposes)
       files.set(`/${exposed.outFileName}`, {
         kind: 'module',
-        file: exposedModule(entry, eagerOf(exposed), lazy.map(specifierOf)),
+        file: exposedModule(
+          entry,
+          (exposedChunks[exposed.key] ?? []).map(specifierOf),
+          lazy.map(specifierOf)
+        ),
       });
 
     // A chunk carries `__id` like an external does, so `nf.resolve` can report which origin a chunk
     // specifier resolved to — the question the per-origin chunk mapping exists to answer.
     const chunkFiles = new Set([
-      ...[...entry.shared, ...entry.exposes].flatMap(owner => owner.eagerChunks ?? []),
+      ...entry.shared.flatMap(sharedChunks),
+      ...Object.values(exposedChunks).flat(),
       ...Object.values(entry.chunkImports ?? {}),
       ...lazy,
       ...entry.shared

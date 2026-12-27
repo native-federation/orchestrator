@@ -182,10 +182,13 @@ When `@softarc/native-federation` is built with `features.integrityHashes: true`
       "packageName": "react",
       "entries": { "react": "react.js" },
       "version": "18.2.0",
-      "eagerChunks": ["chunk-ABCD1234.js"],
+      "preload": true,
       …
     }
   ],
+  "chunks": {
+    "react-3f2a9c01": { "packages": ["react"], "eager": ["chunk-ABCD1234.js"] }
+  },
   "integrity": {
     "button.js": "sha384-…",
     "react.js": "sha384-…",

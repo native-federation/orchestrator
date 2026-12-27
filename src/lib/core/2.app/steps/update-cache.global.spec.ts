@@ -28,6 +28,7 @@ import {
   mockVersion_B,
 } from 'lib/testing/domain/externals/version.mock';
 import { mockExternal } from 'lib/testing/domain/externals/external.mock';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 describe('createProcessDynamicRemoteEntry - scoped', () => {
   let updateCache: ForUpdatingCache;
@@ -625,7 +626,8 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
       const eagerChunks = ['chunk-ABC.js'];
 
       const remoteEntry = mockRemoteEntry_MFE1({
-        shared: [mockSharedInfoA.v2_1_1({ eagerChunks })],
+        shared: [mockSharedInfoA.v2_1_1({ preload: true })],
+        chunks: eagerRows({ 'dep-a': eagerChunks }),
         exposes: [],
       });
 
@@ -636,7 +638,7 @@ describe('createProcessDynamicRemoteEntry - scoped', () => {
         mockExternal.shared(
           [
             mockVersion_A.v2_1_1({
-              remotes: { 'team/mfe1': { cached: true, eagerChunks } },
+              remotes: { 'team/mfe1': { cached: true, eagerChunks, preload: true } },
               action: 'share',
             }),
           ],

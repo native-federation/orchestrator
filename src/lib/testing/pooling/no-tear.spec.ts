@@ -12,6 +12,7 @@ import {
   tearsByPool,
   withLabelledPools,
 } from './no-tear';
+import { eagerRows } from 'lib/testing/chunk-specifiers';
 
 // These fixtures' members are their whole share scope, so the scope's packages are read off them.
 const inScope =
@@ -559,9 +560,10 @@ describe('findChunkTornRemotes', () => {
         mockSharedInfo('@fw/core', {
           requiredVersion: '^17.0.0',
           entries,
-          eagerChunks: ['chunk-core.js'],
+          preload: true,
         }),
       ],
+      chunks: eagerRows({ '@fw/core': ['chunk-core.js'] }),
     });
     const entries: Record<string, RemoteEntry> = {
       host: published('host', { '@fw/core': '@fw/core.js' }),

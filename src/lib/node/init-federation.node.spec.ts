@@ -84,14 +84,9 @@ describe('initNodeFederation', () => {
     await writeJson(remoteEntryPath, {
       $version: 'v5',
       name: 'team/remote-a',
-      exposes: [
-        {
-          key: './Hello',
-          outFileName: 'hello.mjs',
-          eagerChunks: ['chunk-A.mjs'],
-        },
-      ],
+      exposes: [{ key: './Hello', outFileName: 'hello.mjs' }],
       shared: [],
+      chunks: { exposed: { exposes: { './Hello': ['chunk-A.mjs'] } } },
       chunkImports: { '@node-chunk/a': 'chunk-A.mjs' },
     });
     const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };

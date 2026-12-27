@@ -11,7 +11,7 @@ import {
   type Specifier,
 } from 'lib/core/1.domain/externals/specifier';
 import { compareStrings } from 'lib/utils/compare-strings';
-import { chunkSpecifierOf } from 'lib/testing/chunk-specifiers';
+import { chunkSpecifierOf, eagerChunksOf } from 'lib/testing/chunk-specifiers';
 import { isChunkRecord } from './generate-portfolio';
 
 type Url = string;
@@ -94,13 +94,13 @@ function indexPage({ entries, scopeUrls = {}, importsOf = () => [] }: PageInput)
     const shared = entry.shared.filter(info => !isChunkRecord(info.packageName));
     const ships = shared.flatMap(info => Object.keys(info.entries));
     const specifierOf = chunkSpecifierOf(entry);
-    const eager = new Set(shared.flatMap(info => info.eagerChunks ?? []));
+    const eager = new Set(shared.flatMap(info => eagerChunksOf(entry, info.packageName)));
     // The entry does not say who imports a lazy chunk, so every file of the build may. A relative one it does
     // not list at all; that one needs no row and cannot leave its build.
     const lazy = Object.entries(entry.chunkImports ?? {}).filter(([, file]) => !eager.has(file));
     for (const info of shared) {
       const packageOf = packageOfByScope.get(info.shareScope ?? GLOBAL_SCOPE)!;
-      const ownChunks = info.eagerChunks ?? [];
+      const ownChunks = eagerChunksOf(entry, info.packageName);
       // A flat chunk record is read as imported by every file of its build.
       const chunks = [
         ...ownChunks.map(specifierOf),
