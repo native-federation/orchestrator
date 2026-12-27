@@ -152,7 +152,8 @@ function reachable(
   return new Set([...seen].map(key => key.split(' ')[0]!));
 }
 
-// docs/contract.md "To leave out hashes", for the names the maps take from this remote.
+// The rule in native-federation-core's docs/contract.md, "To leave out hashes", for the names the maps
+// take from this remote.
 function mustKeep(e: RemoteEntry, targets: Set<string>): Set<string> {
   const files = Object.keys(e.integrity ?? {});
   if (!e.chunks) return new Set(files);

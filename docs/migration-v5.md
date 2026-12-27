@@ -104,7 +104,7 @@ The import map's `integrity` block now also lists files the map has no entry for
 | `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package |
 | `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `eagerChunks`: the chunk files to preload |
 | `SharedVersionMeta.dense`                                    | removed                                   |
-| `RemoteInfo.integrity`: a hash per file                      | a list of `{ packages?, hashes }`, `hashes` being `[file, hash, file, hash, …]` |
+| `RemoteInfo.integrity`: `RemoteIntegrity`, a hash per file   | `HashRow[]`: a list of `{ packages?, hashes }`, `hashes` being `[file, hash, file, hash, …]` |
 | `RemoteModule.chunks` (`string[]`)                           | `eagerChunks`: the chunk files to preload |
 | `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: see `RemoteInfo.chunkImports`    |
 | `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleEagerChunkUrls`                 |

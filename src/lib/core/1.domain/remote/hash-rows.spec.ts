@@ -10,7 +10,7 @@ const pkg = (packageName: string, ...files: string[]) => ({
   entries: Object.fromEntries(files.map((file, i) => [`${packageName}${i ? `/${i}` : ''}`, file])),
 });
 
-// Every file named anywhere below, hashed as `#<file>`.
+// Each of `files`, hashed as `#<file>`.
 const rowsOf = (entry: Partial<FederationInfo>, files: string[]) =>
   toHashRows({
     exposes: [{ key: './x', outFileName: 'x.js' }],
@@ -57,9 +57,19 @@ describe('toHashRows', () => {
     // A transform can set either; which packages were built together is then unknown.
     ['`chunks` is null', { chunks: null as never }],
     ['a row is null', { chunks: { b: null as never, c: { packages: ['ui'] } } }],
+    ["a row's `packages` is null", { chunks: { b: { packages: null as never } } }],
   ])('always keeps every hash when %s', (_name, entry) => {
     expect(grouped(entry, ['x.js', 'ui.js', 'rx.js'])).toEqual({
       always: ['x.js', 'ui.js', 'rx.js'],
+    });
+  });
+
+  // A transform can set these too; the file such a list named is then in no list.
+  it.each(['eager', 'other', 'exposes'])('reads a null `%s` as an empty list', field => {
+    const chunks = { b: { packages: ['ui'], [field]: null } };
+    expect(grouped({ chunks }, ['ui.js', 'lazy.js'])).toEqual({
+      always: ['lazy.js'],
+      ui: ['ui.js'],
     });
   });
 
