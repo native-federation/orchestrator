@@ -65,6 +65,69 @@ test.describe('an enforced Integrity-Policy (native)', () => {
       });
     });
 
+  // ui and rx share a bundle, zone has its own.
+  test('runs every module without the hashes of an unused build', async ({ nf }) => {
+    const build = (name: string, scopeUrl: string, ui: string, rx: string, zone: string) => {
+      const entry = withExposedChunks(
+        remote(name, scopeUrl, [
+          dep('ui', ui, { chunks: ['ui-a.js'] }),
+          dep('rx', rx, { chunks: ['ui-a.js'] }),
+          dep('zone', zone, { chunks: ['zone-a.js'] }),
+        ]),
+        ['comp-a.js'],
+        ['comp-lazy.js']
+      );
+      return hashed(
+        {
+          ...entry,
+          chunks: {
+            ...entry.chunks,
+            ui: { packages: ['ui', 'rx'], other: ['ui-a.js'] },
+            zone: { packages: ['zone'], other: ['zone-a.js'] },
+          },
+        },
+        [
+          'comp.js',
+          'comp-a.js',
+          'comp-lazy.js',
+          'ui.js',
+          'rx.js',
+          'ui-a.js',
+          'zone.js',
+          'zone-a.js',
+        ]
+      );
+    };
+    const mfe1 = build('team/mfe1', SCOPE.mfe1, '1.1.0', '1.0.0', '1.0.0');
+    const mfe2 = build('team/mfe2', SCOPE.mfe2, '1.0.0', '1.1.0', '1.1.0');
+    const mfe3 = build('team/mfe3', SCOPE.mfe3, '1.0.0', '1.0.0', '2.0.0');
+    const hashedFiles = async (scopeUrl: string) =>
+      Object.keys((await nf.map()).integrity!)
+        .filter(url => url.startsWith(scopeUrl))
+        .map(url => url.slice(scopeUrl.length));
+
+    for (const start of ['cold', 'warm'])
+      await test.step(start, async () => {
+        await nf.init([mfe1, mfe2], { policy: true, unlisted: [mfe3], pooling: false });
+
+        // mfe2's zone serves both, so mfe1 keeps all but its own; each still serves one of ui and rx.
+        const all = Object.keys(mfe1.integrity!).sort();
+        expect((await hashedFiles(SCOPE.mfe1)).sort()).toEqual(
+          all.filter(file => !file.startsWith('zone'))
+        );
+        expect((await hashedFiles(SCOPE.mfe2)).sort()).toEqual(all);
+
+        await nf.loadAll();
+        expect(await nf.lazy('team/mfe1', EXPOSED)).toEqual(['mfe1|comp-lazy.js']);
+      });
+
+    await test.step('runtime load', async () => {
+      await nf.initRemoteEntry(mfe3.url);
+      await nf.load('team/mfe3');
+      expect(await nf.lazy('team/mfe3', EXPOSED)).toEqual(['mfe3|comp-lazy.js']);
+    });
+  });
+
   // Without these, the tests above would also pass on a page that enforces nothing.
   for (const missing of ['comp.js', 'comp-a.js', 'comp-lazy.js', 'ui-a.js'])
     test(`blocks ${missing} when its hash is missing`, async ({ nf }) => {

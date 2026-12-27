@@ -92,19 +92,43 @@ const union = <T>(...maps: (Record<string, T> | undefined)[]): Record<string, T>
 
 const sortedSet = (values: string[]): string[] => [...new Set(values)].sort();
 
-// Only the rows with something to preload.
+// Never in `shared`, so by core's contract its row counts as in use: core 4 doesn't say what the packages
+// without a bundle were built with, and up to 4.6 mappings were built with the exposed modules.
+const UNKNOWN = '(unknown)';
+
+// Without `integrity`, only the rows with something to preload.
 function toChunks(
   shared: V4Dense[],
   exposes: V4Exposes[],
-  bundles: Record<string, string[]>
+  bundles: Record<string, string[]>,
+  integrity: V4RemoteEntry['integrity']
 ): Chunks {
+  const byBundle = new Map<string, V4Dense[]>();
+  for (const record of shared) {
+    const bundle = record.bundle ?? UNKNOWN;
+    const records = byBundle.get(bundle);
+    if (records) records.push(record);
+    else byBundle.set(bundle, [record]);
+  }
+  const listed = new Map<string, number>();
+  for (const files of [
+    ...Object.values(bundles),
+    ...exposes.map(({ chunks = {} }) => Object.values(chunks).map(({ file }) => file)),
+  ])
+    for (const file of new Set(files)) listed.set(file, (listed.get(file) ?? 0) + 1);
+
   const rows: Chunks = {};
-  for (const { bundle, preload } of shared) {
-    if (!bundle || !preload || bundle in rows || !bundles[bundle]?.length) continue;
+  for (const [bundle, records] of byBundle) {
+    const files = sortedSet(bundles[bundle] ?? []);
+    // A 4.10 host preloads a `preload` record's whole bundle.
+    const eager = records.some(r => r.preload) ? files : [];
+    if (!integrity && eager.length === 0) continue;
+    const other = files.filter(f => !eager.length && integrity?.[f] && listed.get(f) === 1);
+    const packages = records.map(r => r.packageName);
     rows[bundle] = {
-      packages: sortedSet(shared.filter(r => r.bundle === bundle).map(r => r.packageName)),
-      // A 4.10 host preloads a `preload` record's whole bundle.
-      eager: sortedSet(bundles[bundle]),
+      packages: sortedSet(bundle === UNKNOWN ? [UNKNOWN, ...packages] : packages),
+      ...(eager.length > 0 ? { eager } : {}),
+      ...(other.length > 0 ? { other } : {}),
     };
   }
 
@@ -143,7 +167,7 @@ export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
   } = legacy as V4RemoteEntry;
 
   const records = groupFlat(shared);
-  const chunks = toChunks(records, exposes, bundles);
+  const chunks = toChunks(records, exposes, bundles, rest.integrity);
 
   // A 4.x build imports every chunk by a bare name, so each one it lists needs a row.
   const chunkImports = union(

@@ -572,7 +572,10 @@ describe('createGenerateImportMap (shareScope-externals)', () => {
     const HASH = 'sha384-MFE2';
     const remotes: Record<string, RemoteInfo> = {
       'team/mfe1': mockRemoteInfo_MFE1({ exposes: [] }),
-      'team/mfe2': { ...mockRemoteInfo_MFE2({ exposes: [] }), integrity: { 'dep-a.js': HASH } },
+      'team/mfe2': {
+        ...mockRemoteInfo_MFE2({ exposes: [] }),
+        integrity: [{ hashes: ['dep-a.js', HASH] }],
+      },
       'team/mfe3': mockRemoteInfo_MFE3({ exposes: [] }),
     };
     adapters.remoteInfoRepo.getAll = vi.fn(() => remotes);

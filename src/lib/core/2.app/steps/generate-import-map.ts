@@ -438,12 +438,38 @@ export function createGenerateImportMap(
    */
   function addRemoteInfos(importMap: ImportMap): void {
     const remotes = ports.remoteInfoRepo.getAll();
+    let used: Map<RemoteName, Set<string>> | undefined;
 
     for (const [remoteName, remote] of Object.entries(remotes)) {
       addRemoteExposedModules(importMap, remoteName, remote);
       addChunkImports(importMap, remote);
-      addIntegrity(importMap, remote);
+      if (!remote.integrity) continue;
+      used ??= usedPackages();
+      addIntegrity(importMap, remote, used.get(remoteName) ?? new Set());
     }
+  }
+
+  // Read after the scopes are mapped: that is what marks the copies `cached`.
+  function usedPackages(): Map<RemoteName, Set<string>> {
+    const used = new Map<RemoteName, Set<string>>();
+    const use = (remoteName: RemoteName, packageName: string) => {
+      const packages = used.get(remoteName);
+      if (packages) packages.add(packageName);
+      else used.set(remoteName, new Set([packageName]));
+    };
+
+    for (const [remoteName, externals] of Object.entries(ports.scopedExternalsRepo.getAll()))
+      for (const packageName of Object.keys(externals)) use(remoteName, packageName);
+
+    for (const shareScope of ports.sharedExternalsRepo.getScopes()) {
+      // `getShared` can offer a strict copy that no map names.
+      const strict = ports.sharedExternalsRepo.scopeType(shareScope) === 'strict';
+      const externals = ports.sharedExternalsRepo.getFromScope(shareScope);
+      for (const [packageName, { versions }] of Object.entries(externals))
+        for (const { remotes } of versions)
+          for (const copy of remotes) if (copy.cached || strict) use(copy.name, packageName);
+    }
+    return used;
   }
 
   function addRemoteExposedModules(

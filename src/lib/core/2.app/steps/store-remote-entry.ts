@@ -6,6 +6,7 @@ import {
   type SharedVersion,
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
+import { toHashRows } from 'lib/core/1.domain/remote/hash-rows';
 import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
@@ -79,16 +80,9 @@ export function createStoreRemoteEntry(
     addExternalsToStorage(remoteEntry, onSharedExternal);
   };
 
-  function addRemoteInfoToStorage({
-    name,
-    url,
-    remoteEntryUrl,
-    version,
-    exposes,
-    integrity,
-    chunkImports,
-    chunks,
-  }: RemoteEntry): void {
+  function addRemoteInfoToStorage(remoteEntry: RemoteEntry): void {
+    const { name, url, remoteEntryUrl, version, exposes, integrity, chunkImports, chunks } =
+      remoteEntry;
     ports.remoteInfoRepo.addOrUpdate(name, {
       remoteEntryUrl,
       scopeUrl: _path.getScope(url),
@@ -98,7 +92,7 @@ export function createStoreRemoteEntry(
         file: outFileName,
         eagerChunks: chunks?.['exposed']?.exposes?.[key],
       })),
-      ...(integrity ? { integrity } : {}),
+      ...(integrity ? { integrity: toHashRows(remoteEntry) } : {}),
       ...(chunkImports ? { chunkImports } : {}),
     });
   }

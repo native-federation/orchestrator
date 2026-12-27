@@ -236,7 +236,7 @@ classDiagram
 }
 ```
 
-The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves all of these to absolute URLs, whether the import map has an entry for the file or not, and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
+The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves those the page can use to absolute URLs, whether the import map has an entry for the file or not, and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
 
 #### Shared External Properties
 
@@ -280,7 +280,7 @@ The orchestrator maps every name in the scope of the remote that lists it, for e
 
 - `packages`: the shared packages built in the bundle.
 - `eager`: the chunks its packages with `preload: true` import statically, directly or through other files. They are preloaded with such a package, not with the others (see [Preloading](./config.md#preloading)).
-- `other`: the bundle's other scripts, such as lazy chunks, listed only when the build has integrity hashes. The orchestrator doesn't read it.
+- `other`: the bundle's other scripts, such as lazy chunks, listed only when the build has integrity hashes. The page doesn't need their hashes when it takes none of the bundle's `packages` from this remote.
 - `exposes`: only in the row `exposed`, the one bundle of all exposed modules. It lists the chunks to preload with each module, by `key`.
 
 A package that no row names has no chunks to preload. The orchestrator stores the lists as `eagerChunks`, with each exposed module and each copy that has `preload`.
@@ -297,6 +297,7 @@ After processing the remoteEntry.json files, the library stores the shared compo
 classDiagram
     Remotes *-- RemoteInfo
     RemoteInfo *-- RemoteModule
+    RemoteInfo *-- HashRow
 
     class Remotes {
         Map<.string, RemoteInfo>
@@ -307,8 +308,13 @@ classDiagram
         scopeUrl: string
         version?: string
         exposes: RemoteModule[]
-        integrity?: Map<.string, string>
+        integrity?: HashRow[]
         chunkImports?: Map<.string, string>
+    }
+
+    class HashRow {
+        packages?: string[]
+        hashes: string[]
     }
 
     class RemoteModule{
@@ -520,7 +526,7 @@ The final import map provides the browser with optimized module resolution instr
     }
   },
   "integrity": {
-    // Every file a remoteEntry.json published a hash for
+    // The files the page can use that a remoteEntry.json published a hash for
     "https://ecommerce-team.com/cart-button.js": "sha384-…",
     "https://example.org/mfe1/dep-a.js":         "sha384-…"
   }

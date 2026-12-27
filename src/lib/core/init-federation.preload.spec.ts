@@ -63,10 +63,7 @@ describe('initFederation (preloading)', () => {
     });
   });
 
-  const init = (
-    remotes: Entry[],
-    options: Parameters<typeof initFederation>[1] = {}
-  ) =>
+  const init = (remotes: Entry[], options: Parameters<typeof initFederation>[1] = {}) =>
     initFederation(Object.fromEntries(remotes.map(e => [e.name, e.url])), {
       storage: sessionStorageEntry,
       storageNamespace: `preload-${namespaces++}`,
@@ -312,6 +309,10 @@ describe('initFederation (preloading)', () => {
     it.each([
       ['chunks', null],
       ['a row', { 'browser-lib': null }],
+      ['`packages`', { 'browser-lib': { packages: null } }],
+      ['`eager`', { 'browser-lib': { packages: ['lib'], eager: null } }],
+      ['`other`', { 'browser-lib': { packages: ['lib'], other: null } }],
+      ['`exposes`', { exposed: { exposes: null } }],
     ])('loads every remote when a transform sets %s to null', async (_name, chunks) => {
       entries = [
         entry('r0', { lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-L.js'] } }),
@@ -321,11 +322,14 @@ describe('initFederation (preloading)', () => {
       await init(entries, {
         devtools: {
           transformRemoteEntryFn: e =>
-            (e.name === 'r0' ? { ...e, chunks } : e) as unknown as typeof e,
+            (e.name === 'r0'
+              ? { ...e, chunks, integrity: { 'lib.js': 'sha384-lib' } }
+              : e) as unknown as typeof e,
         },
       });
 
       expect(Object.keys(maps()[0]!.imports)).toEqual(expect.arrayContaining(['lib', 'other']));
+      expect(maps()[0]!.integrity).toEqual({ 'http://r0/lib.js': 'sha384-lib' });
       expect(preloads()).toEqual([['http://r0/lib.js']]);
     });
 
