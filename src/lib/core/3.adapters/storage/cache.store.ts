@@ -96,7 +96,23 @@ export const createCacheStore = (config: StorageConfig) => {
     }
   };
 
-  const load = (doc: CacheDocument): void => sections.forEach(section => section.load(doc));
+  // Names only: the repositories edit the document in place.
+  let savedRemotes: string[] = [];
+
+  const load = (doc: CacheDocument): void => {
+    sections.forEach(section => section.load(doc));
+    savedRemotes = Object.keys(doc.remotes);
+  };
+
+  const dropUnsavedRemotes = (): void => {
+    const unsaved = new Set(Object.keys(remoteInfo.repo.getAll()));
+    savedRemotes.forEach(name => unsaved.delete(name));
+    unsaved.forEach(name => {
+      remoteInfo.repo.remove(name);
+      scopedExternals.repo.remove(name);
+    });
+    sharedExternals.repo.removeFromAllScopes(unsaved);
+  };
 
   const opened = config.clearStorage ? undefined : readCache();
   if (!opened) freeOldKeys(config);
@@ -116,9 +132,14 @@ export const createCacheStore = (config: StorageConfig) => {
       };
       entry.set(doc);
       sections.forEach(section => section.markSaved());
+      savedRemotes = Object.keys(doc.remotes);
     },
-    // Read again: another tab may have committed since this page opened.
-    rollback: () => load(readCache() ?? emptyCache()),
+    // Read again: another tab may have committed. No remotes where this page saved some: the storage was cleared.
+    rollback: () => {
+      const stored = readCache() ?? emptyCache();
+      if (savedRemotes.length > 0 && Object.keys(stored.remotes).length === 0) dropUnsavedRemotes();
+      else load(stored);
+    },
   };
 
   return {

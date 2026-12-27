@@ -11,17 +11,17 @@ export const createInitRemoteEntryFlow = ({
       .updateCache(remoteEntry)
       .then(flow.poolDynamicExternals)
       .then(flow.convertToImportMap)
-      .then(importMap => flow.commitChanges(importMap, { markUndecided: true }));
+      .then(importMap => flow.commitChanges(importMap, { markUndecided: true }))
+      .catch((error: unknown) =>
+        flow
+          .rollbackChanges(`[dynamic-init][${remoteEntry.name}]`)
+          .then(() => Promise.reject(error))
+      );
 
+  // A failed fetch wrote nothing, and rolling it back would drop what a parallel load has not committed yet.
   return (remoteEntryUrl, remote) =>
     flow
       .getRemoteEntry(remoteEntryUrl, remote)
       .then(entry => entry.map(processDynamicRemoteEntry).orElse(Promise.resolve()))
-      .then(() => undefined)
-      .catch((error: unknown) => {
-        const remoteName = typeof remote === 'string' ? remote : remote?.name;
-        return flow
-          .rollbackChanges(`[dynamic-init][${remoteName ?? remoteEntryUrl}]`)
-          .then(() => Promise.reject(error));
-      });
+      .then(() => undefined);
 };

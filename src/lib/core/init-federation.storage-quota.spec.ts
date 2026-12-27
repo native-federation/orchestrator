@@ -162,10 +162,14 @@ describe.each([
       const externals = page.adapters.sharedExternalsRepo.getFromScope();
       expect(JSON.stringify(externals)).toContain('team/mfe3');
 
-      // No fixture for this URL: the load fails and rolls the repositories back, which re-reads the storage
-      // that never received mfe3's externals.
-      await page.initRemoteEntry('http://missing/remoteEntry.json', 'team/missing');
+      // An entry without `shared` fails halfway its processing and rolls the repositories back, which re-reads
+      // the storage that never received mfe3's externals.
+      const url = 'http://broken/remoteEntry.json';
+      const broken = { ...mfe3, name: 'team/broken', url, shared: undefined };
+      globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => broken }) as never);
+      await page.initRemoteEntry(url, 'team/broken');
 
+      expect(page.adapters.remoteInfoRepo.contains('team/broken')).toBe(false);
       expect(page.adapters.remoteInfoRepo.contains('team/mfe3')).toBe(true);
       expect(page.adapters.sharedExternalsRepo.getFromScope()).toEqual(externals);
     });

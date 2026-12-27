@@ -4,9 +4,10 @@ import { createFederationResult } from 'lib/core/5.di/federation-result.factory'
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
 import { createStorageHandlerMock } from 'lib/testing/handlers/storage.mock';
-import { readStored } from 'lib/testing/stored-state';
+import { cacheDocument, readStored } from 'lib/testing/stored-state';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockConfig } from 'lib/testing/config.mock';
+import { Optional } from 'lib/utils/optional';
 import { NFError } from 'lib/core/native-federation.error';
 import type { ConfigContract } from '../config/config.contract';
 import type { DrivingContract } from '../driving-ports/driving.contract';
@@ -332,6 +333,103 @@ describe('init-remote-entry flow: a failed load', () => {
     expect(snapshot()).toEqual(before);
   });
 
+  const failingFetch = () => {
+    throw new NFError('404 - Not Found');
+  };
+
+  it('neither rolls back nor dumps when the fetch fails: nothing was written yet', async () => {
+    const rollback = vi.spyOn(adapters.cache, 'rollback');
+    const before = snapshot();
+    served['http://r1/remoteEntry.json'] = failingFetch;
+
+    await expect(initRemoteEntry('http://r1/remoteEntry.json', 'r1')).rejects.toThrow(
+      '[r1] Could not fetch remoteEntry.'
+    );
+
+    expect(rollback).not.toHaveBeenCalled();
+    expect(dumps()).toEqual([]);
+    expect(snapshot()).toEqual(before);
+  });
+
+  // The provider answers both at the same moment, so the failure lands between r2's writes and its commit.
+  it.each([
+    ['r2', 'bad'],
+    ['bad', 'r2'],
+  ])('keeps a load that runs while another one fails to fetch (%s, %s)', async (...names) => {
+    served['http://bad/remoteEntry.json'] = failingFetch;
+    served['http://r2/remoteEntry.json'] = () => entry('r2', [shared('a', '1.0.0', '^1.0.0')]);
+
+    const results = await Promise.allSettled(
+      names.map(name => initRemoteEntry(`http://${name}/remoteEntry.json`, name))
+    );
+
+    expect(results.map(r => r.status)).toEqual(
+      names.map(name => (name === 'bad' ? 'rejected' : 'fulfilled'))
+    );
+    expect(adapters.remoteInfoRepo.tryGetModule('r2', './Cmp').get()).toBe('http://r2/cmp.js');
+    const { remotes } = readStored({ get: key => storageRef[key] });
+    expect(Object.keys(remotes!)).toEqual(['r0', 'r2']);
+  });
+
+  it('commits a successful load with one write and without reading the storage', async () => {
+    const storage = createStorageHandlerMock(storageRef);
+    Object.assign(adapters, createCacheStore({ storage, clearStorage: false }));
+    const cacheEntry = storage.mock.results[0]!.value;
+    cacheEntry.get.mockClear();
+    served['http://r1/remoteEntry.json'] = corrected;
+
+    await initRemoteEntry('http://r1/remoteEntry.json', 'r1');
+
+    expect(cacheEntry.get).not.toHaveBeenCalled();
+    expect(cacheEntry.set).toHaveBeenCalledTimes(1);
+  });
+
+  // The app may clear its storage while the page is open, or something else may overwrite the document. The map
+  // is committed, so the page still needs every remote it has.
+  describe.each([
+    ['is cleared', undefined],
+    ['holds null', null],
+    ['holds an empty document', cacheDocument()],
+    ['holds a document of another version', cacheDocument({ version: '0.0.1' })],
+    ['holds something else', 'not a cache'],
+  ])('when the storage %s while the page is open', (_, value) => {
+    beforeEach(() => {
+      if (value === undefined) delete storageRef['cache'];
+      else storageRef['cache'] = value;
+    });
+
+    it('keeps the live remotes when a fetch fails', async () => {
+      const before = snapshot();
+      served['http://r1/remoteEntry.json'] = failingFetch;
+
+      await expect(initRemoteEntry('http://r1/remoteEntry.json', 'r1')).rejects.toThrow();
+
+      expect(snapshot()).toEqual(before);
+    });
+
+    // The last external is refused only while it is stored, so the ones before it are already written.
+    it('keeps the live remotes, and only those, when processing fails', async () => {
+      config.strict.strictExternalSameVersionCompatibility = true;
+      const before = snapshot();
+      served['http://r1/remoteEntry.json'] = refusedOn(shared('b', '1.0.0', '~1.0.0'));
+
+      await expect(initRemoteEntry('http://r1/remoteEntry.json', 'r1')).rejects.toThrow();
+
+      const after = snapshot();
+      expect(after.remotes).toEqual(before.remotes);
+      expect(after.scoped).toEqual(before.scoped);
+      // 'a' lost the copy r1 had added, so the next init elects it again.
+      expect(after.shared).toEqual({ ...before.shared, a: { ...before.shared['a'], dirty: true } });
+
+      served['http://r2/remoteEntry.json'] = () => entry('r2', [shared('a', '1.0.0', '^1.0.0')]);
+      await initRemoteEntry('http://r2/remoteEntry.json', 'r2');
+
+      const { remotes } = readStored({ get: key => storageRef[key] });
+      expect(Object.keys(remotes!)).toEqual(['r0', 'r2']);
+      expect(JSON.stringify(storageRef)).not.toContain('r1');
+    });
+  });
+
   it('dumps nothing when the load succeeds', async () => {
     served['http://r1/remoteEntry.json'] = corrected;
 
@@ -476,9 +574,10 @@ describe('init-remote-entry flow: overlapping loads', () => {
 // The flow's side of the contract with the step, with the step stubbed: what it is called with, and that the
 // load's own error survives it.
 describe('init-remote-entry flow: rollbackChanges', () => {
-  const drivers = (getRemoteEntry: InitDriversContract['getRemoteEntry']) =>
+  const drivers = (updateCache: InitDriversContract['updateCache']) =>
     ({
-      getRemoteEntry,
+      getRemoteEntry: vi.fn(() => Promise.resolve(Optional.of(entry('r1', [])))),
+      updateCache,
       rollbackChanges: vi.fn(() => Promise.resolve()),
     }) as unknown as InitDriversContract;
   const factory = (flow: InitDriversContract) => ({
@@ -488,24 +587,14 @@ describe('init-remote-entry flow: rollbackChanges', () => {
   });
 
   it('rolls back once, labelled with the remote name, and rethrows the load error', async () => {
-    const error = new NFError('fetch failed');
+    const error = new NFError('processing failed');
     const flow = drivers(vi.fn(() => Promise.reject(error)));
 
     await expect(
-      createInitRemoteEntryFlow(factory(flow))('http://r1/remoteEntry.json', 'r1')
+      createInitRemoteEntryFlow(factory(flow))('http://r1/remoteEntry.json')
     ).rejects.toBe(error);
 
     expect(flow.rollbackChanges).toHaveBeenCalledTimes(1);
     expect(flow.rollbackChanges).toHaveBeenCalledWith('[dynamic-init][r1]');
-  });
-
-  it('labels the rollback with the url when no remote name is given', async () => {
-    const flow = drivers(vi.fn(() => Promise.reject(new NFError('fetch failed'))));
-
-    await expect(
-      createInitRemoteEntryFlow(factory(flow))('http://r1/remoteEntry.json')
-    ).rejects.toThrow();
-
-    expect(flow.rollbackChanges).toHaveBeenCalledWith('[dynamic-init][http://r1/remoteEntry.json]');
   });
 });
