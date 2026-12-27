@@ -84,7 +84,8 @@ key (`@angular/core/testing` above), resolving to its own file/url alongside the
 See [`entries` in the version resolver](./version-resolver.md).
 
 Each specifier is shared from the copy the import map serves it from, so MF hands out a package's primary and
-secondary entrypoints from the same build, never a secondary only a sibling copy of the version ships. The
+secondary entrypoints from the same build, never a secondary only a sibling copy of the version ships (except for
+pooled packages a runtime load merged, see [One build per package](./version-resolver.md#one-build-per-package)). The
 `strict` scope offers every shared version side by side, each with the entrypoints of the build serving that
 package at that tag (see [Entrypoint coverage and tearing](./version-resolver.md#entrypoint-coverage-and-tearing)).
 A strict copy loaded at runtime joins its tag's row behind the basis, so `getShared` keeps offering the build the

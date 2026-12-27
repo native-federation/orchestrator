@@ -284,7 +284,8 @@ root: a build names the record of secondaries it does not declare by npm name (`
 every package is served from **one build**, picked after the shared versions are determined and stored as
 `servingBuild` on every external of the package in that scope. A dynamic load that opens a package the committed
 map does not serve stores the loaded remote as its serving build, as an election would (see [Scope and dynamic
-init](#scope-and-dynamic-init)).
+init](#scope-and-dynamic-init)). One exception: under `strictExternalCompatibility`, pooled packages that a runtime
+load merged keep the build each had until their pool is elected again.
 
 Which specifiers make up a package follows the records the builds publish. A record's name and the specifiers it
 lists are one package, as are a record named by a secondary specifier and its npm name; records that share any of
@@ -298,7 +299,8 @@ one remote at a time runs older builds beside newer ones.
 
 Per share scope every copy counts, whichever row or tag it sits in. A runtime load counts its own copies too, so a
 load whose records merge packages never takes them from two builds: it follows the build that serves them all,
-or else runs the merged package from its own build; the next init decides it again.
+or else runs the merged package from its own build; the next init decides it again (a pooled package under
+`strictExternalCompatibility` keeps its builds until its pool is elected again).
 
 Packages that import each other, npm packages and declared packages alike, run from one build only when they
 share a `pool` label (see [Enabling pooling](#enabling-pooling)); put declared packages that import each other in
@@ -311,6 +313,9 @@ belongs in a mapping.
   again: without such a copy it takes the widest copy in those rows that publishes its own files (the most
   entrypoints across the package's externals, then the name that sorts first), and it has no serving build only
   when no such copy is left.
+  It is picked when the pool is elected. Under `strictExternalCompatibility` a runtime load re-elects no pool, so
+  the next page keeps the serving builds of the committed map, also where the load merged packages that map serves
+  from different builds.
 - An **unpooled** package ranks the copies that publish their own files in its primary's share rows, or in
   every share row of its externals when the primary has none (a package can ship secondary entrypoints only):
   1. **host** — the shell's build.
@@ -348,7 +353,7 @@ the version election must take again, and `undecidedScopes` (in the stored `cach
 the serving-build election must take again. An init decides serving builds only in a share scope that changed: one
 it wrote before deciding (a fetched or evicted remote, a re-election), or one a runtime load wrote since the scope
 was last decided. A load decides none itself; it marks the scopes it wrote, and the next init decides them and
-clears the mark. A
+clears the mark, keeping the builds of pooled packages whose pool is not elected again. A
 warm init that changes no remote decides nothing. Like pooling, which skips a scope with no dirty external, it
 therefore checks nothing again in a skipped scope: switching on `strict.strictExternalCompatibility` over a warm
 cache refuses nothing until a remote in that scope changes.
@@ -1128,7 +1133,7 @@ gate reads it. A pooled row's basis is set by pooling (the winner first, then co
 The dynamic path holds no election, so it never writes `poolWinner`. It moves only the loaded remote's copies:
 a copy it scopes moves into a `scope` version at its own tag with its `poolCause`, dropping any stale
 `servedBy` (a `share` version only that copy held leaves with it, and the external drops a `servingBuild` that
-no `share` row holds any more); a copy that runs the map's files moves from
+names the loaded remote once no `share` row holds it); a copy that runs the map's files moves from
 the row `update-cache` put it in into a `skip` row at its tag, so it publishes nothing (a copy that joined the
 `share` row stays there unless the map serves it more than that row covers). When the load changes a pool's
 name (its label forms a pool, or tips the most-declared name), it also writes the new `poolName` on every

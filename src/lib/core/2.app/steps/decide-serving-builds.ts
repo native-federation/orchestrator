@@ -64,7 +64,8 @@ export function createDecideServingBuilds(
     externals.forEach(([name, external], i) => {
       const decided = withServingBuild(
         toFollow ? followServingBuild(external, toFollow, accepts) : external,
-        serving?.remote
+        // Only a pool's election clears it; a load may since have merged packages served from different builds.
+        (pooled ? external.servingBuild : undefined) ?? serving?.remote
       );
       if (!sameShape(before[i]!, decided))
         ports.sharedExternalsRepo.addOrUpdate(name, decided, shareScope);
