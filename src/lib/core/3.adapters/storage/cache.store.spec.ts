@@ -98,6 +98,74 @@ describe('createCacheStore', () => {
     expect(sharedExternalsRepo.getFromScope()).toEqual({});
   });
 
+  it('keeps the change marks when a rollback keeps the saved remotes', () => {
+    const { cache, storageRef, sharedExternalsRepo } = setup(
+      cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } })
+    );
+    sharedExternalsRepo.markUndecided('team');
+    delete storageRef['cache'];
+
+    cache.rollback();
+    cache.commit();
+
+    expect(storageRef['cache']).toEqual(
+      cacheDocument({
+        undecidedScopes: ['team'],
+        remotes: { 'team/mfe1': mockRemoteInfo_MFE1() },
+      })
+    );
+  });
+
+  it('keeps the uncommitted scopes when a rollback keeps the saved remotes', () => {
+    const { cache, storageRef, sharedExternalsRepo } = setup(
+      cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } })
+    );
+    sharedExternalsRepo.addOrUpdate('dep-a', mockExternal_A());
+    delete storageRef['cache'];
+
+    cache.rollback();
+    expect(sharedExternalsRepo.uncommittedScopes()).toEqual([GLOBAL_SCOPE]);
+    cache.commit();
+
+    expect(storageRef['cache']).toEqual(
+      cacheDocument({
+        remotes: { 'team/mfe1': mockRemoteInfo_MFE1() },
+        shared: { [GLOBAL_SCOPE]: { 'dep-a': mockExternal_A() } },
+      })
+    );
+  });
+
+  it('counts the remotes a rollback adopted from storage as saved', () => {
+    const { cache, storageRef, remoteInfoRepo } = setup(cacheDocument());
+    storageRef['cache'] = cacheDocument({ remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } });
+    cache.rollback();
+    delete storageRef['cache'];
+
+    cache.rollback();
+    expect(Object.keys(remoteInfoRepo.getAll())).toEqual(['team/mfe2']);
+
+    // Keeping them does not forget them: the next rollback keeps them too.
+    cache.rollback();
+    expect(Object.keys(remoteInfoRepo.getAll())).toEqual(['team/mfe2']);
+  });
+
+  // A custom storage may reorder keys or add its own: neither is written back.
+  it('writes the fields in one order, and no others', () => {
+    const { version, ...rest } = cacheDocument();
+    const { cache, storageRef, remoteInfoRepo } = setup({ ...rest, extra: true, version });
+    remoteInfoRepo.addOrUpdate('team/mfe1', mockRemoteInfo_MFE1());
+
+    cache.commit();
+
+    expect(Object.keys(storageRef['cache'] as object)).toEqual([
+      'version',
+      'undecidedScopes',
+      'remotes',
+      'scoped',
+      'shared',
+    ]);
+  });
+
   it('rolls back to what another tab committed meanwhile', () => {
     const { cache, storageRef, remoteInfoRepo } = setup(cacheDocument());
     storageRef['cache'] = cacheDocument({ remotes: { 'team/mfe2': mockRemoteInfo_MFE1() } });

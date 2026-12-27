@@ -22,13 +22,8 @@ export type CacheDocument = {
   shared: SharedExternals;
 };
 
-// `load` takes ownership of the document's objects: the repository edits them in place.
-export type CacheSection<TField extends keyof CacheDocument> = {
-  load: (doc: CacheDocument) => void;
-  value: () => Pick<CacheDocument, TField>;
-  hasChanges: () => boolean;
-  markSaved: () => void;
-};
+// The repositories edit `doc` in place and must read it at call time: a rollback can replace it.
+export type CacheState = { doc: CacheDocument; changed: boolean; uncommittedScopes: Set<string> };
 
 const emptyCache = (): CacheDocument => ({
   version: ORCHESTRATOR_VERSION,
@@ -81,11 +76,6 @@ const freeOldKeys = (config: StorageConfig): void =>
 export const createCacheStore = (config: StorageConfig) => {
   const entry = config.storage<unknown>(CACHE_KEY, null);
 
-  const remoteInfo = createRemoteInfoRepository();
-  const scopedExternals = createScopedExternalsRepository();
-  const sharedExternals = createSharedExternalsRepository();
-  const sections = [remoteInfo.section, scopedExternals.section, sharedExternals.section];
-
   // `null` when the key holds nothing; `undefined` when it holds something unreadable, foreign or stale.
   const readCache = (): CacheDocument | null | undefined => {
     try {
@@ -96,56 +86,56 @@ export const createCacheStore = (config: StorageConfig) => {
     }
   };
 
-  // Names only: the repositories edit the document in place.
-  let savedRemotes: string[] = [];
-
-  const load = (doc: CacheDocument): void => {
-    sections.forEach(section => section.load(doc));
-    savedRemotes = Object.keys(doc.remotes);
-  };
-
-  const dropUnsavedRemotes = (): void => {
-    const unsaved = new Set(Object.keys(remoteInfo.repo.getAll()));
-    savedRemotes.forEach(name => unsaved.delete(name));
-    unsaved.forEach(name => {
-      remoteInfo.repo.remove(name);
-      scopedExternals.repo.remove(name);
-    });
-    sharedExternals.repo.removeFromAllScopes(unsaved);
-  };
-
   const opened = config.clearStorage ? undefined : readCache();
   if (!opened) freeOldKeys(config);
   if (opened === undefined) entry.set(emptyCache());
-  load(opened ?? emptyCache());
+
+  const state: CacheState = {
+    doc: opened ?? emptyCache(),
+    changed: false,
+    uncommittedScopes: new Set(),
+  };
+  const remoteInfoRepo = createRemoteInfoRepository(state);
+  const scopedExternalsRepo = createScopedExternalsRepository(state);
+  const sharedExternalsRepo = createSharedExternalsRepository(state);
+
+  // Names only: the repositories edit the document in place.
+  let savedRemotes = Object.keys(state.doc.remotes);
+
+  const markSaved = (): void => {
+    state.changed = false;
+    state.uncommittedScopes.clear();
+    savedRemotes = Object.keys(state.doc.remotes);
+  };
+
+  const dropUnsavedRemotes = (): void => {
+    const unsaved = new Set(Object.keys(state.doc.remotes));
+    savedRemotes.forEach(name => unsaved.delete(name));
+    unsaved.forEach(name => {
+      remoteInfoRepo.remove(name);
+      scopedExternalsRepo.remove(name);
+    });
+    sharedExternalsRepo.removeFromAllScopes(unsaved);
+  };
 
   const cache: ForCacheStorage = {
     commit: () => {
-      if (!sections.some(section => section.hasChanges())) return;
-      const { undecidedScopes, shared } = sharedExternals.section.value();
-      const doc: CacheDocument = {
-        version: ORCHESTRATOR_VERSION,
-        undecidedScopes,
-        ...remoteInfo.section.value(),
-        ...scopedExternals.section.value(),
-        shared,
-      };
-      entry.set(doc);
-      sections.forEach(section => section.markSaved());
-      savedRemotes = Object.keys(doc.remotes);
+      if (!state.changed && state.uncommittedScopes.size === 0) return;
+      // Spelled out: a document read back can carry another key order or extra fields.
+      const { undecidedScopes, remotes, scoped, shared } = state.doc;
+      entry.set({ version: ORCHESTRATOR_VERSION, undecidedScopes, remotes, scoped, shared });
+      markSaved();
     },
     // Read again: another tab may have committed. No remotes where this page saved some: the storage was cleared.
     rollback: () => {
       const stored = readCache() ?? emptyCache();
       if (savedRemotes.length > 0 && Object.keys(stored.remotes).length === 0) dropUnsavedRemotes();
-      else load(stored);
+      else {
+        state.doc = stored;
+        markSaved();
+      }
     },
   };
 
-  return {
-    cache,
-    remoteInfoRepo: remoteInfo.repo,
-    scopedExternalsRepo: scopedExternals.repo,
-    sharedExternalsRepo: sharedExternals.repo,
-  };
+  return { cache, remoteInfoRepo, scopedExternalsRepo, sharedExternalsRepo };
 };
