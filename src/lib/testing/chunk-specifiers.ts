@@ -1,13 +1,22 @@
-import type { RemoteEntry } from 'lib/core/1.domain';
+import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 
 type Chunks = NonNullable<RemoteEntry['chunks']>;
 
-/** The rows core writes for packages built alone; it lists `eager` only for a package with `preload`. */
+/** A row per package, as if each was built alone. Core lists `eager` only for a package with `preload`. */
 export const eagerRows = (eager: Record<string, string[]>): Chunks =>
   Object.fromEntries(
     Object.entries(eager).flatMap(([name, files]) =>
       files.length > 0 ? [[`browser-${name}`, { packages: [name], eager: files }]] : []
     )
+  );
+
+/** `eagerRows` for the records with `preload`. */
+export const preloadRows = (
+  shared: DenseSharedInfo[],
+  chunksOf: (info: DenseSharedInfo) => string[]
+): Chunks =>
+  eagerRows(
+    Object.fromEntries(shared.filter(s => s.preload).map(s => [s.packageName, chunksOf(s)]))
   );
 
 /** The eager chunks of the builds `packageName` is in. */

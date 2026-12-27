@@ -13,13 +13,13 @@ import { NFError } from 'lib/core/native-federation.error';
 import * as _path from 'lib/utils/path';
 
 function eagerChunksOf(
-  { chunks = {} }: RemoteEntry,
+  { chunks }: RemoteEntry,
   { packageName, preload }: DenseSharedInfo
 ): string[] | undefined {
   if (!preload) return undefined;
-  // Every row: a 4.x build can split one package over two bundles.
-  const eager = Object.values(chunks).flatMap(row =>
-    row.packages?.includes(packageName) ? (row.eager ?? []) : []
+  // Every row: a 4.x build can split one package over two bundles. A transform may have set one to null.
+  const eager = Object.values(chunks ?? {}).flatMap(row =>
+    row?.packages?.includes(packageName) ? (row.eager ?? []) : []
   );
   return eager.length > 0 ? eager : undefined;
 }

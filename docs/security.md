@@ -187,7 +187,7 @@ When `@softarc/native-federation` is built with `features.integrityHashes: true`
     }
   ],
   "chunks": {
-    "browser-react": { "packages": ["react"], "eager": ["chunk-ABCD1234.js"] }
+    "react-3f2a9c01": { "packages": ["react"], "eager": ["chunk-ABCD1234.js"] }
   },
   "integrity": {
     "button.js": "sha384-…",

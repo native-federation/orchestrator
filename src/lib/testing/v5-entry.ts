@@ -25,7 +25,7 @@ export function checkV5Entry(entry: object): string[] {
       if (i > 0 && file <= files[i - 1])
         problems.push(`${where}: ${list} is not sorted at ${file}`);
       // A build imports its chunks either all by bare names or all as `./<file>`, from one folder.
-      if (chunkImports && !bareFiles.has(file))
+      if (chunkImports && list !== 'other' && !bareFiles.has(file))
         problems.push(`${where}: ${file} is not in chunkImports`);
       if (!chunkImports && file.includes('/')) problems.push(`${where}: ${file} is in a folder`);
     });
@@ -55,12 +55,18 @@ export function checkV5Entry(entry: object): string[] {
     unknownKeys(where, exposed, EXPOSES_KEYS);
   });
 
+  const shipped = new Set(((raw.shared ?? []) as DenseSharedInfo[]).map(s => s.packageName));
+  const modules = new Set(((raw.exposes ?? []) as ExposesInfo[]).map(e => e.key));
   for (const [name, row] of Object.entries((raw.chunks ?? {}) as Record<string, object>)) {
     const where = `chunks['${name}']`;
     const { packages, eager, other, exposes } = row as Record<string, unknown>;
     unknownKeys(where, row, CHUNKS_KEYS);
     if (name === 'exposed' && packages) problems.push(`${where}: has packages`);
     if (name !== 'exposed' && !packages) problems.push(`${where}: no packages`);
+    for (const pkg of (packages ?? []) as string[])
+      if (!shipped.has(pkg)) problems.push(`${where}: '${pkg}' is not in shared`);
+    for (const key of Object.keys(exposes ?? {}))
+      if (!modules.has(key)) problems.push(`${where}: '${key}' is not in exposes`);
     checkFiles(where, 'eager', eager);
     checkFiles(where, 'other', other);
     for (const [key, files] of Object.entries(exposes ?? {}))

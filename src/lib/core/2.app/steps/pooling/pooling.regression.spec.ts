@@ -4,20 +4,11 @@ import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize
 import { mockConfig } from 'lib/testing/config.mock';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { CHUNK_PREFIX, isChunkRecord } from 'lib/testing/pooling/generate-portfolio';
-import { eagerRows } from 'lib/testing/chunk-specifiers';
+import { preloadRows } from 'lib/testing/chunk-specifiers';
 
 // One internal chunk per record with `preload`.
 const ownChunks = (shared: DenseSharedInfo[]) =>
-  eagerRows(
-    Object.fromEntries(
-      shared
-        .filter(s => s.preload)
-        .map(({ packageName }) => [
-          packageName,
-          [`chunk-browser-${packageName.slice(1).replace(/\//g, '_')}.js`],
-        ])
-    )
-  );
+  preloadRows(shared, s => [`chunk-browser-${s.packageName.slice(1).replace(/\//g, '_')}.js`]);
 
 /**
  * Permanent regression guards for pooling, end to end through pool → determine → import map. One

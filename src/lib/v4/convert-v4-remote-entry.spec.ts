@@ -192,6 +192,9 @@ describe('convertV4RemoteEntry', () => {
     const chunks = {
       '@nf-internal/chunk-INIT': { file: 'chunk-INIT.js', initial: true as const },
       '@nf-internal/chunk-LAZY': { file: 'chunk-LAZY.js' },
+      '@nf-internal/a-dep': { file: 'chunk-DEP.js', initial: true as const },
+      // A second name for a file already listed: preloaded once.
+      '@nf-internal/b-dep': { file: 'chunk-DEP.js', initial: true as const },
     };
 
     const out = convert({
@@ -203,10 +206,14 @@ describe('convertV4RemoteEntry', () => {
     });
 
     expect(out.exposes).toEqual([{ key: './a', outFileName: 'a.js' }]);
-    expect(out.chunks).toEqual({ exposed: { exposes: { './a': ['chunk-INIT.js'] } } });
+    expect(out.chunks).toEqual({
+      exposed: { exposes: { './a': ['chunk-DEP.js', 'chunk-INIT.js'] } },
+    });
     expect(out.chunkImports).toEqual({
       '@nf-internal/chunk-INIT': 'chunk-INIT.js',
       '@nf-internal/chunk-LAZY': 'chunk-LAZY.js',
+      '@nf-internal/a-dep': 'chunk-DEP.js',
+      '@nf-internal/b-dep': 'chunk-DEP.js',
     });
   });
 
@@ -264,13 +271,32 @@ describe('convertV4RemoteEntry', () => {
     });
   });
 
-  it('writes no row for a `preload` record whose bundle has no chunks', () => {
+  // The row must name the record the flat ones become, not the entry point they were listed by.
+  it('names the package of flat `preload` records once', () => {
+    const extra = { bundle: 'browser-a', preload: true };
+    const out = convert({
+      name: 'r',
+      exposes: [],
+      shared: [
+        flat('@a/core/http', 'a_core_http.js', extra),
+        flat('@a/core/testing', 'a_core_testing.js', { ...extra, requiredVersion: '1.0.0' }),
+      ],
+      chunks: { 'browser-a': ['chunk-A.js'] },
+    });
+
+    expect(out.chunks).toEqual({ 'browser-a': { packages: ['@a/core'], eager: ['chunk-A.js'] } });
+  });
+
+  it.each([
+    ['has no chunks', { 'browser-rxjs': [] }],
+    ['is not listed', {}],
+  ])('writes no row for a `preload` record whose bundle %s', (_name, chunks) => {
     const out = convert({
       $version: 'v4',
       name: 'r',
       exposes: [],
       shared: [dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'browser-rxjs', preload: true })],
-      chunks: { 'browser-rxjs': [] },
+      chunks,
     });
 
     expect(out.chunks).toBeUndefined();

@@ -1,7 +1,7 @@
 import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { portfolio } from 'lib/testing/pooling/portfolio';
-import { withBareChunks, eagerRows } from 'lib/testing/chunk-specifiers';
+import { withBareChunks, preloadRows } from 'lib/testing/chunk-specifiers';
 import { CHUNK_PREFIX } from 'lib/testing/pooling/generate-portfolio';
 import { importsFrom, pageFaults, resolve, type PageFaults } from 'lib/testing/pooling/page-graph';
 import { createGetShared } from 'lib/module-federation/get-shared';
@@ -84,13 +84,7 @@ const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => (
   remoteEntryUrl: `http://${name}/remoteEntry.json`,
   exposes: [],
   shared: sharedInfo,
-  chunks: eagerRows(
-    Object.fromEntries(
-      sharedInfo
-        .filter(s => s.preload)
-        .map(({ packageName }) => [packageName, [`chunk-browser-${file(packageName)}`]])
-    )
-  ),
+  chunks: preloadRows(sharedInfo, s => [`chunk-browser-${file(s.packageName)}`]),
 });
 
 // Its chunks need map rows; every other build here imports them relatively.

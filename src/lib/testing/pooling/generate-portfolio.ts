@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { ImportsOf } from './page-graph';
-import { eagerRows } from 'lib/testing/chunk-specifiers';
+import { preloadRows } from 'lib/testing/chunk-specifiers';
 
 /**
  * Generated portfolios for the pooling property suite; `portfolio.ts` (`register` with `realRepositories`)
@@ -538,11 +538,7 @@ export function toRemoteEntry(
     exposes: [],
     shared,
     ...(spec.chunks === 'dense' && shared.length > 0
-      ? {
-          chunks: eagerRows(
-            Object.fromEntries(shared.map(info => [info.packageName, [`${chunkOf(info)}.js`]]))
-          ),
-        }
+      ? { chunks: preloadRows(shared, info => [`${chunkOf(info)}.js`]) }
       : {}),
     ...(spec.chunks === 'dense' && index === 0 && shared.length > 0 ? { chunkImports } : {}),
   };

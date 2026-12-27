@@ -1,7 +1,7 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
-import { eagerRows, withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
+import { preloadRows, withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
 import mfe2 from '../fixtures/mfe2.remoteEntry.json';
@@ -158,9 +158,7 @@ export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]
     remoteEntryUrl: `${scopeUrl}remoteEntry.json`,
     exposes: [mockExposedModule(EXPOSED, 'comp.js')],
     shared,
-    chunks: eagerRows(
-      Object.fromEntries(shared.filter(s => s.preload).map(s => [s.packageName, chunksOf(s)]))
-    ),
+    chunks: preloadRows(shared, chunksOf),
   } as RemoteEntry;
 };
 

@@ -82,9 +82,6 @@ function groupFlat(shared: V4Shared[]): V4Dense[] {
   return result;
 }
 
-const toChunkMap = (files: string[]): V4ChunkMap =>
-  Object.fromEntries(files.map(file => [toChunkImport(file), { file }]));
-
 // The first map listed wins a key both have.
 const union = <T>(...maps: (Record<string, T> | undefined)[]): Record<string, T> => {
   const out: Record<string, T> = {};
@@ -149,13 +146,13 @@ export const convertV4RemoteEntry: ConvertLegacyRemoteEntry = legacy => {
   const chunks = toChunks(records, exposes, bundles);
 
   // A 4.x build imports every chunk by a bare name, so each one it lists needs a row.
-  const chunkImports = Object.fromEntries(
-    Object.entries(
-      union(
-        ...exposes.map(module => module.chunks),
-        ...Object.values(bundles).map(files => toChunkMap(files))
-      )
-    ).map(([specifier, { file }]) => [specifier, file])
+  const chunkImports = union(
+    ...exposes.map(({ chunks = {} }) =>
+      Object.fromEntries(Object.entries(chunks).map(([specifier, { file }]) => [specifier, file]))
+    ),
+    ...Object.values(bundles).map(files =>
+      Object.fromEntries(files.map(file => [toChunkImport(file), file]))
+    )
   );
   return {
     ...rest,

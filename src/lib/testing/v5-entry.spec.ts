@@ -77,6 +77,20 @@ describe('checkV5Entry', () => {
     ]);
   });
 
+  // Core lists a bundle's worker there too, which nothing imports by a bare name.
+  it('accepts a file in `other` that a bare build lists no name for', () => {
+    const chunks = { ui: { packages: ['dep-a'], other: ['worker.js'] } };
+    expect(checkV5Entry(entry({ chunks, chunkImports: { a: 'a.js' } }))).toEqual([]);
+  });
+
+  it('rejects a package and a module the entry does not have', () => {
+    const chunks = { ui: { packages: ['dep-b'] }, exposed: { exposes: { './gone': ['a.js'] } } };
+    expect(checkV5Entry(entry({ chunks }))).toEqual([
+      "chunks['ui']: 'dep-b' is not in shared",
+      "chunks['exposed']: './gone' is not in exposes",
+    ]);
+  });
+
   it('rejects a bundle without packages, and packages in `exposed`', () => {
     const chunks = { ui: { eager: ['a.js'] }, exposed: { packages: ['dep-a'] } };
     expect(checkV5Entry(entry({ chunks }))).toEqual([

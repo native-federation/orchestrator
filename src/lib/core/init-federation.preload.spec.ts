@@ -63,7 +63,10 @@ describe('initFederation (preloading)', () => {
     });
   });
 
-  const init = (remotes: Entry[], options: Parameters<typeof initFederation>[1] = {}) =>
+  const init = (
+    remotes: Entry[],
+    options: Parameters<typeof initFederation>[1] = {}
+  ) =>
     initFederation(Object.fromEntries(remotes.map(e => [e.name, e.url])), {
       storage: sessionStorageEntry,
       storageNamespace: `preload-${namespaces++}`,
@@ -303,6 +306,27 @@ describe('initFederation (preloading)', () => {
           'http://r0/chunk-2.js',
         ].sort()
       );
+    });
+
+    // `chunks` is only a hint here, so a transform that empties it costs the preloads, not the page.
+    it.each([
+      ['chunks', null],
+      ['a row', { 'browser-lib': null }],
+    ])('loads every remote when a transform sets %s to null', async (_name, chunks) => {
+      entries = [
+        entry('r0', { lib: { version: '1.0.0', preload: true, eagerChunks: ['chunk-L.js'] } }),
+        entry('r1', { other: { version: '1.0.0' } }),
+      ];
+
+      await init(entries, {
+        devtools: {
+          transformRemoteEntryFn: e =>
+            (e.name === 'r0' ? { ...e, chunks } : e) as unknown as typeof e,
+        },
+      });
+
+      expect(Object.keys(maps()[0]!.imports)).toEqual(expect.arrayContaining(['lib', 'other']));
+      expect(preloads()).toEqual([['http://r0/lib.js']]);
     });
 
     it('preloads nothing when no served copy is marked', async () => {
