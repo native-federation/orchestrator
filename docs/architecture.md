@@ -236,7 +236,7 @@ classDiagram
 }
 ```
 
-The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves these to absolute URLs, whether the import map has an entry for the file or not, and emits them under the `integrity` block of the generated import map. It leaves out the hashes of a build the page takes no package from. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
+The optional `integrity` map (added by `@softarc/native-federation` when built with `features.integrityHashes: true`) carries an SRI hash per emitted file, keyed by file name. The orchestrator resolves those the page can use to absolute URLs, whether the import map has an entry for the file or not, and emits them under the `integrity` block of the generated import map. See [Security — Subresource Integrity](./security.md#subresource-integrity) for the end-to-end trust chain.
 
 #### Shared External Properties
 
@@ -526,7 +526,7 @@ The final import map provides the browser with optimized module resolution instr
     }
   },
   "integrity": {
-    // The files a remoteEntry.json published a hash for, except those of unused builds
+    // The files the page can use that a remoteEntry.json published a hash for
     "https://ecommerce-team.com/cart-button.js": "sha384-…",
     "https://example.org/mfe1/dep-a.js":         "sha384-…"
   }
