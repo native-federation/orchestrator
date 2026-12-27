@@ -219,6 +219,7 @@ export const startServer = async (boot: string, quickstart: string): Promise<Har
   let portfolio = EMPTY;
   const requests: Request[] = [];
 
+  const sri = (body: string) => `sha384-${createHash('sha384').update(body).digest('base64')}`;
   const page = (shim: boolean, mapOverrides: boolean) => ({
     type: 'text/html',
     body:
@@ -229,7 +230,7 @@ export const startServer = async (boot: string, quickstart: string): Promise<Har
         : ``) +
       // A classic script, deliberately: a `type="module"` boot would itself be a module load, and a
       // native import map must be installed before the first one.
-      `<script src="/nfo-e2e.js"></script></head><body></body></html>`,
+      `<script src="/nfo-e2e.js" crossorigin integrity="${sri(boot)}"></script></head><body></body></html>`,
   });
 
   // The page a quickstart.mjs user writes, plus a bus stub that records what is emitted.
@@ -249,7 +250,13 @@ export const startServer = async (boot: string, quickstart: string): Promise<Har
 
     const send = (file: File, kind: RequestKind) => {
       requests.push({ url: `http://${host}${url.pathname}`, kind });
-      res.writeHead(200, { ...cors, 'content-type': file.type });
+      res.writeHead(200, {
+        ...cors,
+        'content-type': file.type,
+        ...(url.searchParams.has('policy')
+          ? { 'integrity-policy': 'blocked-destinations=(script)' }
+          : {}),
+      });
       res.end(file.body);
     };
 

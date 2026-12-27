@@ -40,6 +40,11 @@ jobs:
       - name: Test OK
         run: pnpm test
 
+      - name: E2E OK
+        run: |
+          pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm test-e2e
+
       - name: Audit OK
         run: pnpm audit --audit-level high
         env:
