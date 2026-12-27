@@ -17,7 +17,8 @@ function eagerChunksOf(
   { packageName, preload }: DenseSharedInfo
 ): string[] | undefined {
   if (!preload) return undefined;
-  // Every row: a 4.x build can split one package over two bundles. A transform may have set one to null.
+  // Every row: a 4.x build can split one package over two bundles.
+  // A transform may have set `chunks` or a row to null.
   const eager = Object.values(chunks ?? {}).flatMap(row =>
     row?.packages?.includes(packageName) ? (row.eager ?? []) : []
   );

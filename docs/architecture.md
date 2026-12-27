@@ -276,7 +276,7 @@ A build can be set to import its chunks by bare names instead, and builds of Nat
 
 The orchestrator maps every name in the scope of the remote that lists it, for every remote in the cache. It reads the names as they are, never deriving one from a file name. A consumer that runs another remote's copy of a package therefore resolves that copy's chunks against the remote that built them.
 
-`chunks` has at most one row per bundle, by bundle name; a bundle with nothing to list has none:
+`chunks` has at most one row per bundle, by bundle name. A bundle with nothing to list has none, unless it holds several packages and the build has integrity hashes:
 
 - `packages`: the shared packages built in the bundle.
 - `eager`: the chunks its packages with `preload: true` import statically, directly or through other files. They are preloaded with such a package, not with the others (see [Preloading](./config.md#preloading)).

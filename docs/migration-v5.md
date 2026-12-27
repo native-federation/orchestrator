@@ -35,7 +35,7 @@ The versions below are those of `@softarc/native-federation`, the package that b
 
 Rebuild every remote that was built with a prerelease before `5.0.0-next.4`, and release it together with the host upgrade. Those builds list their chunks in a `chunks` field per module and package, which this version no longer reads, so their chunk imports fail with "Failed to resolve module specifier". The converter doesn't help: such an entry already says it is v5.
 
-Remotes built with `5.0.0-next.4` or `5.0.0-next.5` keep working, but their chunks are no longer preloaded: they are listed in `eagerChunks`, which `5.0.0-next.6` replaced with one `chunks` field per remote. Rebuild them to get the preloads back. A project that installs `@softarc/native-federation` next to the orchestrator needs `5.0.0-next.6` or later.
+Remotes built with `5.0.0-next.4` or `5.0.0-next.5` keep working, but their chunks are no longer preloaded: they are listed in `eagerChunks`, which `5.0.0-next.6` replaced with one `chunks` field per remote. Rebuild them to get the preloads back. A project that installs `@softarc/native-federation` next to the orchestrator needs a 5.0 version from `5.0.0-next.6` on.
 
 ## Reading remotes built with Native Federation 4
 

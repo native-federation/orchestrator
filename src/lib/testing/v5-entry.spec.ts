@@ -83,12 +83,21 @@ describe('checkV5Entry', () => {
     expect(checkV5Entry(entry({ chunks, chunkImports: { a: 'a.js' } }))).toEqual([]);
   });
 
-  it('rejects a package and a module the entry does not have', () => {
-    const chunks = { ui: { packages: ['dep-b'] }, exposed: { exposes: { './gone': ['a.js'] } } };
+  it('rejects an unsorted `other`', () => {
+    const chunks = { ui: { packages: ['dep-a'], other: ['b.js', 'a.js'] } };
+    expect(checkV5Entry(entry({ chunks }))).toEqual(["chunks['ui']: other is not sorted at a.js"]);
+  });
+
+  it('rejects a module the entry does not have', () => {
+    const chunks = { exposed: { exposes: { './gone': ['a.js'] } } };
     expect(checkV5Entry(entry({ chunks }))).toEqual([
-      "chunks['ui']: 'dep-b' is not in shared",
       "chunks['exposed']: './gone' is not in exposes",
     ]);
+  });
+
+  // Core's contract: a row that names a package missing from `shared` counts as in use.
+  it('accepts a row that names a package the entry does not share', () => {
+    expect(checkV5Entry(entry({ chunks: { ui: { packages: ['dep-a', 'dep-b'] } } }))).toEqual([]);
   });
 
   it('rejects a bundle without packages, and packages in `exposed`', () => {
