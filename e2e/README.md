@@ -84,6 +84,12 @@ which shape the build emitted them in.
 | `dynamic-keys`  | a runtime load never re-declares a key the committed map already has: a remote follows the page's build for every entrypoint of a package or runs every entrypoint from its own build. Runs on native import maps and in es-module-shims with `mapOverrides` off |
 | `capture`       | the recorded portfolios in `fixtures/` — real entries, 6–37 externals each, a non-global share scope, two in the older flat format — as the check that the rules compose on input nobody designed for them |
 
+## `integrity/` — an enforced `Integrity-Policy`
+
+Uses the harness with `{ policy: true }`, which serves the page with an `Integrity-Policy` header, so the browser
+blocks every module script without a hash in the import map. Remotes, their shared packages and their chunks must all
+run, cold, warm and after a runtime load. The same page with one hash missing must be blocked.
+
 ## `preload/` — preloading against real requests
 
 Uses the harness. It checks what the library hands `preloadInDOM` against what the browser then requests:

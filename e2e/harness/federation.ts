@@ -42,6 +42,8 @@ export type InitOptions = Omit<BootOptions, 'host' | 'manifestUrl'> & {
   manifestFromUrl?: boolean;
   /** With `shim`: es-module-shims' `mapOverrides`, on by default. Off, a later map cannot replace a mapped key. */
   mapOverrides?: boolean;
+  /** Native only: the page enforces an Integrity-Policy, so a module without a hash is blocked. */
+  policy?: boolean;
 };
 
 export type Loaded = { remote: string; seen: Record<string, string> };
@@ -188,6 +190,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         manifestFromUrl,
         pooling = true,
         mapOverrides = true,
+        policy = false,
         ...bootOptions
       } = opts;
       const built = (entry: RemoteEntry): RemoteEntry =>
@@ -204,7 +207,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
       if (unlisted?.length) harness.add(unlisted.map(built));
 
       await page.goto(
-        `http://${PAGE_HOST}/${shim ? `?shim=1${mapOverrides ? '' : '&overrides=0'}` : ''}`
+        `http://${PAGE_HOST}/${shim ? `?shim=1${mapOverrides ? '' : '&overrides=0'}` : policy ? '?policy' : ''}`
       );
       if (shim)
         await page.waitForFunction(
