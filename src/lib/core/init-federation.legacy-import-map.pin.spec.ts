@@ -63,11 +63,13 @@ const LEGACY_DIFFS: LegacyDiff[] = [
     ],
   },
   {
-    // `v410` is the one fixture with hashes: 24 of its files had none in `mixed`, and the same 24 in `dynamic`.
+    // `v410` is the one fixture with hashes: 24 of its files had none in `dynamic`. In `mixed` 5 of those do now; the
+    // other 19 belong to builds that page doesn't use.
     cause: 'the whole integrity map',
     change:
-      'every file a remote hashed gets an integrity row, where 4.x hashed only the mapped ones',
-    goldenRows: 48,
+      'every file a remote hashed gets an integrity row, except those of an unused build at init, where 4.x ' +
+      'hashed only the mapped ones',
+    goldenRows: 29,
     pinnedBy: [
       ['core/2.app/steps/generate-import-map.integrity.spec.ts', 'the hash of a file nothing maps'],
       [

@@ -126,7 +126,7 @@ describe('createProcessRemoteEntries', () => {
       });
     });
 
-    it('should propagate the integrity map onto the stored RemoteInfo', async () => {
+    it('should store the hashes on the RemoteInfo', async () => {
       const integrity = { 'component-a.js': 'sha384-CMP-A' };
       const remoteEntries = [mockRemoteEntry_MFE1({ integrity })];
 
@@ -136,7 +136,7 @@ describe('createProcessRemoteEntries', () => {
         remoteEntryUrl: mockScopeUrl_MFE1({ file: 'remoteEntry.json' }),
         scopeUrl: mockScopeUrl_MFE1(),
         exposes: [mockRemoteModuleA()],
-        integrity,
+        integrity: [{ hashes: ['component-a.js', 'sha384-CMP-A'] }],
       });
     });
 

@@ -110,7 +110,7 @@ describe('createProcessDynamicRemoteEntry', () => {
       expect(actual.actions).toEqual({});
     });
 
-    it('should propagate the integrity map onto the stored RemoteInfo', async () => {
+    it('should store the hashes on the RemoteInfo', async () => {
       const integrity = { 'component-a.js': 'sha384-CMP-A' };
       const remoteEntry = mockRemoteEntry_MFE1({
         override: false,
@@ -123,7 +123,7 @@ describe('createProcessDynamicRemoteEntry', () => {
 
       expect(adapters.remoteInfoRepo.addOrUpdate).toHaveBeenCalledWith('team/mfe1', {
         ...mockRemoteInfo_MFE1({ exposes: [mockRemoteModuleA()] }),
-        integrity,
+        integrity: [{ hashes: ['component-a.js', 'sha384-CMP-A'] }],
       });
     });
 

@@ -4,7 +4,7 @@ import { createGenerateImportMap } from './generate-import-map';
 import { LoggingConfig } from '../config/log.contract';
 import { ModeConfig } from '../config/mode.contract';
 import { Optional } from 'lib/utils/optional';
-import { RemoteInfo } from 'lib/core/1.domain';
+import { RemoteInfo, type SharedExternal } from 'lib/core/1.domain';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import {
@@ -41,7 +41,9 @@ describe('createGenerateImportMap (integrity)', () => {
     integrity?: Record<string, string>
   ): RemoteInfo => {
     const base = mfe === 'team/mfe1' ? mockRemoteInfo_MFE1() : mockRemoteInfo_MFE2();
-    return integrity ? { ...base, integrity } : base;
+    return integrity
+      ? { ...base, integrity: [{ hashes: Object.entries(integrity).flat() }] }
+      : base;
   };
 
   const storeRemotes = (remotes: Record<string, RemoteInfo>) => {
@@ -250,6 +252,93 @@ describe('createGenerateImportMap (integrity)', () => {
     expect(actual.scopes).toBeUndefined();
     expect(actual.integrity).toEqual({
       [mockScopeUrl_MFE1({ file: 'chunk-unlisted.js' })]: HASH_CHUNK,
+    });
+  });
+
+  describe('a build the page takes no package from', () => {
+    const FILE = mockScopeUrl_MFE1({ file: 'dep-a.js' });
+    const EXPOSED = mockScopeUrl_MFE1({ file: 'component-a.js' });
+
+    const storeBuild = (packageName: string) =>
+      storeRemotes({
+        'team/mfe1': {
+          ...mockRemoteInfo_MFE1(),
+          integrity: [
+            { hashes: ['component-a.js', HASH_COMP_A] },
+            { packages: [packageName], hashes: ['dep-a.js', HASH_A] },
+          ],
+        },
+        'team/mfe2': mockRemoteInfo_MFE2(),
+      });
+    const storeShared = (type: 'global' | 'strict' | 'shareScope', external: SharedExternal) => {
+      adapters.sharedExternalsRepo.getScopes = vi.fn(o =>
+        type === 'global' && o?.includeGlobal === false ? [] : ['scope']
+      );
+      adapters.sharedExternalsRepo.scopeType = vi.fn(() => type);
+      adapters.sharedExternalsRepo.getFromScope = vi.fn(scope =>
+        type === 'global' || scope === 'scope'
+          ? { 'dep-a': external }
+          : ({} as Record<string, SharedExternal>)
+      );
+    };
+    // mfe2's 2.1.2 serves both remotes; mfe1's own copy is mapped nowhere.
+    const skipped = () =>
+      mockExternal_A({
+        dirty: false,
+        versions: [
+          mockVersion_A.v2_1_2({ action: 'share', remotes: ['team/mfe2'] }),
+          mockVersion_A.v2_1_1({ action: 'skip', remotes: ['team/mfe1'] }),
+        ],
+      });
+
+    it.each(['global', 'shareScope'] as const)(
+      'should leave out its hashes, in a %s scope',
+      async type => {
+        storeBuild('dep-a');
+        storeShared(type, skipped());
+
+        expect((await generateImportMap()).integrity).toEqual({ [EXPOSED]: HASH_COMP_A });
+      }
+    );
+
+    it('should keep the hashes of a build that serves', async () => {
+      storeBuild('dep-a');
+      storeShared(
+        'global',
+        mockExternal_A({
+          dirty: false,
+          versions: [mockVersion_A.v2_1_1({ action: 'share', remotes: ['team/mfe1'] })],
+        })
+      );
+
+      expect((await generateImportMap()).integrity).toEqual({
+        [EXPOSED]: HASH_COMP_A,
+        [FILE]: HASH_A,
+      });
+    });
+
+    // `getShared` can offer a strict copy that no map names.
+    it('should keep the hashes of any copy in the strict scope', async () => {
+      storeBuild('dep-a');
+      // mfe2 serves the tag both ship.
+      storeShared(
+        'strict',
+        mockExternal_A({
+          dirty: false,
+          versions: [
+            mockVersion_A.v2_1_1({ action: 'share', remotes: ['team/mfe2', 'team/mfe1'] }),
+          ],
+        })
+      );
+
+      expect((await generateImportMap()).integrity).toHaveProperty([FILE], HASH_A);
+    });
+
+    it('should keep the hashes of a scoped external', async () => {
+      storeBuild('dep-e');
+      adapters.scopedExternalsRepo.getAll = vi.fn(() => ({ 'team/mfe1': mockExternal_E() }));
+
+      expect((await generateImportMap()).integrity).toHaveProperty([FILE], HASH_A);
     });
   });
 

@@ -466,7 +466,10 @@ describe('createGenerateImportMap (shared-externals)', () => {
       const remotes: Record<string, RemoteInfo> = {
         'team/host': mockRemoteInfo_HOST({ exposes: [] }),
         'team/mfe1': mockRemoteInfo_MFE1({ exposes: [] }),
-        'team/mfe2': { ...mockRemoteInfo_MFE2({ exposes: [] }), integrity: { 'dep-a.js': HASH } },
+        'team/mfe2': {
+          ...mockRemoteInfo_MFE2({ exposes: [] }),
+          integrity: [{ hashes: ['dep-a.js', HASH] }],
+        },
       };
       adapters.remoteInfoRepo.getAll = vi.fn(() => remotes);
       adapters.remoteInfoRepo.tryGet = vi.fn(remote => Optional.of(remotes[remote]));

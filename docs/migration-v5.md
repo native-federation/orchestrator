@@ -91,7 +91,7 @@ The quickstart no longer registers `orch.init-ready` on `__NF_REGISTRY__`. It em
 
 ## More integrity hashes in the import map
 
-The import map's `integrity` block now lists every file in a remote's `integrity` map. Orchestrator 4 listed only the files the map has an entry for. With these rows a page can enforce hashes with an `Integrity-Policy` header, see [Blocking modules without a hash](./security.md#blocking-modules-without-a-hash). This changes nothing for remotes built without `features.integrityHashes`.
+The import map's `integrity` block now also lists files the map has no entry for, such as chunks imported relatively. Orchestrator 4 listed only the files the map has an entry for. Only the files of a [build the page doesn't use](./security.md#module--chunk-integrity-import-map) are left out. With these rows a page can enforce hashes with an `Integrity-Policy` header, see [Blocking modules without a hash](./security.md#blocking-modules-without-a-hash). This changes nothing for remotes built without `features.integrityHashes`.
 
 ## Type changes on `/sdk` and `/options`
 
@@ -104,6 +104,7 @@ The import map's `integrity` block now lists every file in a remote's `integrity
 | `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package |
 | `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `eagerChunks`: the chunk files to preload |
 | `SharedVersionMeta.dense`                                    | removed                                   |
+| `RemoteInfo.integrity`: a hash per file                      | a list of `{ packages?, hashes }`, `hashes` being `[file, hash, file, hash, …]` |
 | `RemoteModule.chunks` (`string[]`)                           | `eagerChunks`: the chunk files to preload |
 | `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: see `RemoteInfo.chunkImports`    |
 | `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleEagerChunkUrls`                 |

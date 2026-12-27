@@ -302,6 +302,70 @@ describe('convertV4RemoteEntry', () => {
     expect(out.chunks).toBeUndefined();
   });
 
+  // With hashes a page may leave out those of an unused bundle, so the rows must say what was built together.
+  describe('with integrity', () => {
+    const hashes = (...files: string[]) =>
+      Object.fromEntries(files.map(file => [file, `sha384-${file}`]));
+
+    it('writes a row for every bundle', () => {
+      const out = convert({
+        $version: 'v4',
+        name: 'r',
+        exposes: [],
+        shared: [
+          dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'b' }),
+          dense('@a/core', { '@a/core': 'a_core.js' }, { bundle: 'b' }),
+          dense('zone', { zone: 'zone.js' }, { bundle: 'b-zone' }),
+          dense('ui', { ui: 'ui.js' }, { bundle: 'b-ui', preload: true }),
+        ],
+        chunks: { b: ['chunk-2.js', 'chunk-1.js'], 'b-ui': ['chunk-U.js'] },
+        integrity: hashes('chunk-1.js', 'chunk-2.js', 'chunk-U.js'),
+      });
+
+      expect(out.chunks).toEqual({
+        b: { packages: ['@a/core', 'rxjs'], other: ['chunk-1.js', 'chunk-2.js'] },
+        'b-zone': { packages: ['zone'] },
+        'b-ui': { packages: ['ui'], eager: ['chunk-U.js'] },
+      });
+    });
+
+    it('lists in `other` only a hashed file that no other list has', () => {
+      const out = convert({
+        $version: 'v4',
+        name: 'r',
+        exposes: [{ key: './a', outFileName: 'a.js', chunks: { m: { file: 'chunk-MODULE.js' } } }],
+        shared: [
+          dense('rxjs', { rxjs: 'rxjs.js' }, { bundle: 'b' }),
+          dense('zone', { zone: 'zone.js' }, { bundle: 'c' }),
+        ],
+        chunks: {
+          b: ['chunk-B.js', 'chunk-BC.js', 'chunk-MODULE.js', 'chunk-NOHASH.js'],
+          c: ['chunk-BC.js'],
+        },
+        integrity: hashes('chunk-B.js', 'chunk-BC.js', 'chunk-MODULE.js'),
+      });
+
+      expect(out.chunks).toEqual({
+        b: { packages: ['rxjs'], other: ['chunk-B.js'] },
+        c: { packages: ['zone'] },
+      });
+    });
+
+    // Core 4 does not say with what these were built, and up to 4.6 mappings were built with the exposed modules.
+    it('puts the packages without a bundle in a row that always counts as in use', () => {
+      const out = convert({
+        name: 'r',
+        exposes: [],
+        shared: [flat('tslib', 'tslib.js'), flat('@org/ui', 'org_ui.js')],
+        integrity: hashes('tslib.js', 'org_ui.js'),
+      });
+
+      const packages = out.chunks!['(unknown)']!.packages!;
+      expect(packages).toEqual(['(unknown)', '@org/ui', 'tslib']);
+      expect(out.shared.map(s => s.packageName)).not.toContain('(unknown)');
+    });
+  });
+
   it('lists the chunks of a bundle no record names', () => {
     const out = convert({
       $version: 'v4',

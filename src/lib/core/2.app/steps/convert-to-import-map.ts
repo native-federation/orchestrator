@@ -19,7 +19,11 @@ export function createConvertToImportMap(
     addRemoteInfos(entry, importMap);
     const remote = { ...entry, scopeUrl: _path.getScope(entry.url) };
     addChunkImports(importMap, remote);
-    addIntegrity(importMap, remote);
+    // All of them: leaving some out saves nothing here.
+    addIntegrity(importMap, {
+      ...remote,
+      integrity: [{ hashes: Object.entries(entry.integrity ?? {}).flat() }],
+    });
     log.debug(9, `[${entry.name}] Processed actions:`, actions);
     return importMap;
   };

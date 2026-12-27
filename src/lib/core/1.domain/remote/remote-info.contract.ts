@@ -5,14 +5,15 @@ export type RemoteName = string;
 
 export type RemoteScope = string;
 
-export type RemoteIntegrity = Record<string, string>;
+// `hashes` is `[file, hash, file, hash, …]`: a runtime load rewrites the whole cache, and flat is cheaper.
+export type HashRow = { packages?: string[]; hashes: string[] };
 
 export type RemoteInfo = {
   remoteEntryUrl: RemoteEntryUrl;
   scopeUrl: RemoteScope;
   version?: string;
   exposes: RemoteModule[];
-  integrity?: RemoteIntegrity;
+  integrity?: HashRow[];
   chunkImports?: Record<string, string>;
 };
 
