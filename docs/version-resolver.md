@@ -284,7 +284,8 @@ root: a build names the record of secondaries it does not declare by npm name (`
 every package is served from **one build**, picked after the shared versions are determined and stored as
 `servingBuild` on every external of the package in that scope. A dynamic load that opens a package the committed
 map does not serve stores the loaded remote as its serving build, as an election would (see [Scope and dynamic
-init](#scope-and-dynamic-init)).
+init](#scope-and-dynamic-init)). One exception: under `strictExternalCompatibility`, pooled packages that a runtime
+load merged keep the build each had until their pool is elected again.
 
 Which specifiers make up a package follows the records the builds publish. A record's name and the specifiers it
 lists are one package, as are a record named by a secondary specifier and its npm name; records that share any of
@@ -352,7 +353,7 @@ the version election must take again, and `undecidedScopes` (in the stored `cach
 the serving-build election must take again. An init decides serving builds only in a share scope that changed: one
 it wrote before deciding (a fetched or evicted remote, a re-election), or one a runtime load wrote since the scope
 was last decided. A load decides none itself; it marks the scopes it wrote, and the next init decides them and
-clears the mark. A
+clears the mark, keeping the builds of pooled packages whose pool is not elected again. A
 warm init that changes no remote decides nothing. Like pooling, which skips a scope with no dirty external, it
 therefore checks nothing again in a skipped scope: switching on `strict.strictExternalCompatibility` over a warm
 cache refuses nothing until a remote in that scope changes.

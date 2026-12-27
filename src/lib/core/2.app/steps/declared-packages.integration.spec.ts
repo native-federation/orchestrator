@@ -514,9 +514,10 @@ describe('dense records that share a specifier', () => {
 
     it('keeps it when an earlier load opened one of them', async () => {
       const p = strictPage();
-      const entries = [entry('mfe', t, lib('@s/fw', { pool: 'ui' }))];
+      const entries = [entry('mfe', root, lib('@s/fw', { pool: 'ui' }))];
       await p.runInit(entries);
-      const loads = [entry('opens', root), entry('merges', both)];
+      // `opens` brings the secondary: the root's build is what a fresh pick takes, so it would hide a lost one.
+      const loads = [entry('opens', t), entry('merges', both)];
       await p.runDynamic(loads[0]!);
       const { merged } = await p.runDynamic(loads[1]!);
 
@@ -524,8 +525,8 @@ describe('dense records that share a specifier', () => {
       const next = await p.runInit([...entries, ...loads]);
 
       expect(next).toEqual(merged);
-      expect(next.imports[T]).toBe(at('mfe', T));
-      expect(next.imports[ROOT]).toBe(at('opens', ROOT));
+      expect(next.imports[ROOT]).toBe(at('mfe', ROOT));
+      expect(next.imports[T]).toBe(at('opens', T));
     });
 
     // No share row holds the shell's `u` after the load, but the page still runs it.
