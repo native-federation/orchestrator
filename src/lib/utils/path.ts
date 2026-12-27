@@ -13,7 +13,7 @@ function getScope(path: string) {
   }
   if (parts.length < 1) return '';
 
-  return `${parts.join('/')}/`;
+  return [...parts, ''].join('/');
 }
 
 export { join, getScope };
