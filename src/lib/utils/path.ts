@@ -13,7 +13,6 @@ function getScope(path: string) {
   }
   if (parts.length < 1) return '';
 
-  // One join: V8 serializes the whole cache slower when it holds a concatenated string.
   return [...parts, ''].join('/');
 }
 
