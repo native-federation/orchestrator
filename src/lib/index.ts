@@ -18,6 +18,7 @@ export { createInitRemoteEntryFlow } from './core/2.app/flows/init-remote-entry.
 export { createFederationResult, createStateDump } from './core/5.di/federation-result.factory';
 
 export {
+  NFGraphBuild,
   NFGraphFile,
   NFGraphRemote,
   NFImportGraph,

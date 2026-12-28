@@ -469,12 +469,15 @@ type NFImportGraph = {
     url: string; // of its remoteEntry.json
     version?: string;
     missing?: { reason: string; status?: number };
+    // by name; absent when the graph has none
+    bundles?: Record<string, { build: string; files: string[] }>;
   }>;
 };
 ```
 
 - **entries** are the shared packages the file holds, and **exposes** the modules it is exposed as. `resolvesTo` is the file the orchestrator maps the name to for this remote. When it is another file than this one, the remote doesn't use its own copy for that name.
 - **imports** are absolute URLs, or the name itself when nothing maps it. Without `imports` it is unknown what the file imports; two empty lists mean that it imports nothing.
+- **bundles** say which files, by absolute URL, were built together. `build` is `package`, `pool` or `all`, as the option in the remote's `federation.config`, or `exposed` for the one build of all exposed modules. A file can be in more than one bundle. Remotes built with an older version have no `bundles`.
 - **missing** says why a remote has no graph. The rest of the result is still there, and its files are listed without `imports`:
 
 | Reason     | Meaning                                                                       |
@@ -486,7 +489,7 @@ type NFImportGraph = {
 | `timeout`  | The graph was not there within 10 seconds, the limit for all remotes together |
 | `invalid`  | The file is not a graph, or the remote's URL can't be read                    |
 
-From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
+From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons, lists and kinds of `build`, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
 
 The switches above only decide what the orchestrator publishes. The graph file itself is a public file next to the remote's other files; build the remote with `features.importGraph: false` to leave it out.
 

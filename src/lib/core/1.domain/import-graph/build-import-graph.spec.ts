@@ -237,6 +237,67 @@ describe('rows from the graphs', () => {
   });
 });
 
+describe('bundles', () => {
+  const FILES = { 'x.js': {}, 'c.js': {} };
+  const bundlesOf = (graph: object) => {
+    const graphs = { 'http://a/nf-graph.json': ok({ files: FILES, ...graph }) };
+    const { files, remotes } = build(pageOf({ a: {} }), graphs);
+    // Whatever `bundles` holds, the files are there.
+    expect(Object.keys(files)).toEqual(['http://a/x.js', 'http://a/c.js']);
+    expect(remotes['a']).not.toHaveProperty('missing');
+    return remotes['a']!;
+  };
+
+  it('says what was built together, a file of two bundles in both, and picks the fields it knows', () => {
+    const { bundles } = bundlesOf({
+      bundles: {
+        'ui-1': { build: 'pool', files: ['x.js', 'c.js'], size: 3 },
+        exposed: { build: 'a-later-kind', files: ['c.js'] },
+      },
+    });
+
+    expect(bundles).toEqual({
+      'ui-1': { build: 'pool', files: ['http://a/x.js', 'http://a/c.js'] },
+      exposed: { build: 'a-later-kind', files: ['http://a/c.js'] },
+    });
+  });
+
+  it.each([
+    ['none, as an older build writes', {}],
+    ['null', { bundles: null }],
+    ['a list', { bundles: [{ build: 'pool', files: ['x.js'] }] }],
+    ['text', { bundles: 'pool' }],
+    ['a null row', { bundles: { ok: { build: 'pool', files: ['x.js'] }, bad: null } }],
+    ['a list as row', { bundles: { bad: ['x.js'] } }],
+    ['no build', { bundles: { bad: { files: ['x.js'] } } }],
+    ['a build that is no text', { bundles: { bad: { build: { a: 1 }, files: ['x.js'] } } }],
+    ['no files', { bundles: { bad: { build: 'pool' } } }],
+    ['text as files', { bundles: { bad: { build: 'pool', files: 'x.js' } } }],
+    ['an object as files', { bundles: { bad: { build: 'pool', files: { flatMap: 1 } } } }],
+  ])('leaves out the bundles, not the files, with %s', (_, graph) => {
+    expect(bundlesOf(graph)).not.toHaveProperty('bundles');
+  });
+
+  it('skips a file name that leaves the folder', () => {
+    const files = ['../b/x.js', '%2e%2e', 'http://b/x.js', '', null, 7, ['x.js'], 'x.js'];
+
+    expect(bundlesOf({ bundles: { m: { build: 'package', files } } }).bundles).toEqual({
+      m: { build: 'package', files: ['http://a/x.js'] },
+    });
+  });
+
+  it('lists a bundle named __proto__ like any other', () => {
+    const { bundles } = bundlesOf(
+      JSON.parse('{"bundles":{"__proto__":{"build":"pool","files":["x.js"]}}}')
+    );
+
+    expect(Object.entries(bundles!)).toEqual([
+      ['__proto__', { build: 'pool', files: ['http://a/x.js'] }],
+    ]);
+    expect(Object.getPrototypeOf(bundles)).toBe(Object.prototype);
+  });
+});
+
 describe('remotes without a graph', () => {
   it('says why, and never fails the others', () => {
     const invalid = {

@@ -10,7 +10,7 @@ import { parseUrl } from '../import-map/resolve-specifier';
 import * as _path from 'lib/utils/path';
 
 type Files = NFImportGraph['files'];
-type Missing = NonNullable<NFGraphRemote['missing']>;
+type GraphResult = Pick<NFGraphRemote, 'bundles' | 'missing'>;
 type Resolve = (specifier: string, fromUrl: string) => string;
 
 /** The stored state, in which the urls of `remotes` are absolute, unless they can't be. */
@@ -75,8 +75,23 @@ function recordOf(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+// All or none: a bundle that silently misses would look like files that were built apart.
+function readBundles(bundles: unknown, folder: string): Pick<NFGraphRemote, 'bundles'> {
+  try {
+    const rows = Object.entries(recordOf(bundles)).map(([name, bundle]) => {
+      const { build, files } = recordOf(bundle);
+      if (typeof build !== 'string' || !Array.isArray(files)) throw new TypeError('Not a bundle');
+      return [name, { build, files: files.flatMap(file => fileUrl(file, folder) ?? []) }] as const;
+    });
+    return { bundles: Object.fromEntries(rows) };
+  } catch {
+    return {};
+  }
+}
+
 function readGraph(text: string, folder: string, resolve: Resolve) {
-  return Object.entries(recordOf(recordOf(JSON.parse(text))['files'])).flatMap(([file, row]) => {
+  const graph = recordOf(JSON.parse(text));
+  const rows = Object.entries(recordOf(graph['files'])).flatMap(([file, row]) => {
     const { name, static: statics = [], dynamic = [] } = recordOf(row);
     const url = fileUrl(file, folder);
     if (!url) return [];
@@ -84,6 +99,7 @@ function readGraph(text: string, folder: string, resolve: Resolve) {
     const imports = { static: resolved(statics), dynamic: resolved(dynamic) };
     return [[url, { ...(name ? { name: String(name) } : {}), imports }] as const];
   });
+  return { rows, ...readBundles(graph['bundles'], folder) };
 }
 
 /** `graphs` holds an answer for each `graphUrlOf` a remote. */
@@ -94,30 +110,29 @@ export function buildImportGraph(
 ): NFImportGraph {
   const files = storedFiles(page, resolve);
 
-  const addGraph = (remote: string, info: RemoteInfo): Missing | undefined => {
-    if (!parseUrl(info.scopeUrl)) return { reason: 'invalid' };
-    if (!info.importGraph) return { reason: 'no-graph' };
+  const addGraph = (remote: string, info: RemoteInfo): GraphResult => {
+    if (!parseUrl(info.scopeUrl)) return { missing: { reason: 'invalid' } };
+    if (!info.importGraph) return { missing: { reason: 'no-graph' } };
     const url = graphUrlOf(info);
-    if (!url) return { reason: 'bad-name' };
+    if (!url) return { missing: { reason: 'bad-name' } };
     const graph = graphs[url]!;
-    if ('missing' in graph) return graph.missing;
+    if ('missing' in graph) return { missing: graph.missing };
     try {
-      for (const [file, imports] of readGraph(graph.text, info.scopeUrl, resolve))
-        files[file] = { remote, ...files[file], ...imports };
-      return undefined;
+      const { rows, ...bundles } = readGraph(graph.text, info.scopeUrl, resolve);
+      for (const [file, imports] of rows) files[file] = { remote, ...files[file], ...imports };
+      return bundles;
     } catch {
-      return { reason: 'invalid' };
+      return { missing: { reason: 'invalid' } };
     }
   };
 
   const remotes: NFImportGraph['remotes'] = {};
   for (const [name, info] of Object.entries(page.remotes)) {
     const version: unknown = info.version;
-    const missing = addGraph(name, info);
     remotes[name] = {
       url: info.remoteEntryUrl,
       ...(version && typeof version !== 'object' ? { version: String(version) } : {}),
-      ...(missing ? { missing } : {}),
+      ...addGraph(name, info),
     };
   }
   return { files, remotes };

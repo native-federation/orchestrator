@@ -12,12 +12,22 @@ export type NFMissingReason =
   // Open, so a new reason in a minor breaks no exhaustive switch.
   | (string & {});
 
+export type NFGraphBuild =
+  | 'package'
+  | 'pool'
+  | 'all'
+  | 'exposed'
+  // Open, for the same reason.
+  | (string & {});
+
 export type NFGraphRemote = {
   /** The absolute url of its remoteEntry.json. */
   url: string;
   version?: string;
   /** Why it has no graph; absent when its graph was read. */
   missing?: { reason: NFMissingReason; status?: number };
+  /** What was built together, by the build's own names. Absent: unknown, as in the graphs of older builds. */
+  bundles?: Record<string, { build: NFGraphBuild; files: FileUrl[] }>;
 };
 
 export type NFGraphFile = {
