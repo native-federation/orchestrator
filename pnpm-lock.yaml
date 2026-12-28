@@ -19,7 +19,7 @@ importers:
         specifier: 1.66.1
         version: 1.66.1
       '@softarc/native-federation':
-        specifier: ^4.10.0
+        specifier: ^4.12.0
         version: 4.12.0
       '@types/node':
         specifier: ^24.19.2
