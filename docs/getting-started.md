@@ -319,7 +319,7 @@ For example. if a mfe on page A uses the same dependency as a mfe on page B. It 
 
 - Memory storage is fastest but lost on every page reload
 - Session storage persists during the browser session, ideal for multi-page (SSR) websites
-- Local storage persists across browser restarts, useful for cache that needs to exist over longer periods and multiple browser sessions. This can be useful to avoid having to process remote entries multiple times but is generally not recommended.
+- Local storage persists across browser restarts and is shared by all tabs: a page starts from the last save of any tab. Use it only if every remote build has its own URL, see [StorageConfig](./config.md#storageConfig)
 
 ### Import Map Implementation
 

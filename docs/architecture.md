@@ -608,7 +608,7 @@ Different configuration options change how the system behaves:
 {
     strict: false,                   // Warn but continue on conflicts
     profile: { latestSharedExternal: true },  // Always use latest versions
-    storage: localStorage            // Remember across sessions
+    storage: localStorage            // Shared by all tabs; needs one URL per remote build
 }
 ```
 

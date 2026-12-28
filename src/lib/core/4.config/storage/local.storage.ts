@@ -4,19 +4,22 @@ import { cloneEntry } from 'lib/utils/clone-entry';
 const localStorageEntry: StorageEntryCreator =
   (namespace: string) =>
   <TValue>(key: string, initialValue: TValue) => {
+    const name = `${namespace}.${key}`;
+    // Read once: a rollback reads again and must not find another tab's later save.
+    let own: string | null | undefined;
     const entry: StorageEntry<TValue> = {
       get() {
-        const fromCache = localStorage.getItem(`${namespace}.${String(key)}`);
-        if (!fromCache) return cloneEntry(key, initialValue);
-        return JSON.parse(fromCache);
+        if (own === undefined) own = localStorage.getItem(name);
+        return own ? JSON.parse(own) : cloneEntry(key, initialValue);
       },
       set(value: TValue): StorageEntry<TValue> {
-        localStorage.setItem(`${namespace}.${String(key)}`, JSON.stringify(value));
+        const text = JSON.stringify(value);
+        localStorage.setItem(name, text);
+        own = text;
         return entry;
       },
       clear(): StorageEntry<TValue> {
-        localStorage.setItem(`${namespace}.${String(key)}`, JSON.stringify(initialValue));
-        return this;
+        return entry.set(initialValue);
       },
     };
     return entry;

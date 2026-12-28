@@ -1451,7 +1451,7 @@ Group related MFEs in shared scopes to maximize reuse during dynamic loading:
 
 #### 3. Handle Loading Failures Gracefully
 
-A failed `initRemoteEntry` keeps nothing it wrote: the cache returns to the last commit in storage, and a retry by name fetches the remote again.
+A failed `initRemoteEntry` keeps nothing it wrote: the cache returns to the page's last commit, and a retry by name fetches the remote again.
 
 ```javascript
 try {
@@ -1730,7 +1730,7 @@ The orchestrator checks when a remote should be overridden or skipped by compari
 ### Remotes a manifest no longer lists
 
 By default (`profile.mergeManifests: true`) storage keeps what every page's init stored: pages may pass their
-own manifests (an SSR or multi-page host), and a remote loaded through `initRemoteEntry` stays stored for the
+own manifests (an SSR or multi-page host), and a remote loaded through `initRemoteEntry` usually stays stored for the
 next page. Each page elects from what it has stored. A remote removed from every manifest therefore stays
 stored, and served, until `clearStorage`, an orchestrator version change or, with `sessionStorage`, the end of
 the tab.
@@ -1864,7 +1864,7 @@ storage: localStorageEntry
 
 - **globalThis**: Development or single-page visits where speed matters most
 - **sessionStorage**: Multi-page applications where users navigate between pages
-- **localStorage**: Frequently visited applications where long-term caching provides value
+- **localStorage**: Frequently visited applications whose remote builds each have their own URL; new tabs and later visits start from the last save of any tab
 
 **Scope impact**: All storage options maintain the logical shared scope groupings and resolved version URLs for optimal performance.
 

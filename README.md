@@ -99,7 +99,10 @@ The quickstart is intended for experimenting. For production environments it is 
 
 ```javascript
 import { initFederation } from '@softarc/native-federation-orchestrator';
-import { consoleLogger, localStorageEntry } from '@softarc/native-federation-orchestrator/options';
+import {
+  consoleLogger,
+  sessionStorageEntry,
+} from '@softarc/native-federation-orchestrator/options';
 
 const { loadRemoteModule, load } = await initFederation(
   // Manifest
@@ -111,7 +114,7 @@ const { loadRemoteModule, load } = await initFederation(
   {
     logLevel: 'error',
     logger: consoleLogger,
-    storage: localStorageEntry,
+    storage: sessionStorageEntry, // one cache per tab, kept across page loads
     // ... see docs for all available options
   }
 );

@@ -1,5 +1,5 @@
 import { initFederation } from 'lib/core/init-federation';
-import { sessionStorageEntry } from 'lib/core/4.config/storage';
+import { localStorageEntry, sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
@@ -8,8 +8,8 @@ import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 /**
  * Runs in the page. Nothing here substitutes for a part of the library: the import map is applied by
  * the library's own `replaceInDOM`, modules are loaded by its own `loadModuleFn`, storage is real
- * `sessionStorage`. The injected options only make a run observable and isolated (logger, log level,
- * storage namespace) or are set by a test on purpose.
+ * `sessionStorage` or `localStorage`. The injected options only make a run observable and isolated
+ * (logger, log level, storage namespace) or are set by a test on purpose.
  */
 
 export type BootOptions = {
@@ -23,6 +23,8 @@ export type BootOptions = {
   manifestUrl?: string;
   /** Convert remotes built with Native Federation 4 (`convertLegacyRemoteEntryFn`). */
   v4?: boolean;
+  /** Keep the cache in `localStorage`, which every tab shares. `writes` and `storage` only see `sessionStorage`. */
+  local?: boolean;
 };
 
 export type Session = {
@@ -44,7 +46,7 @@ sessionStorage.setItem = (key: string, value: string) => {
 let app: NativeFederationResult | undefined;
 
 const options = (o: BootOptions) => ({
-  storage: sessionStorageEntry,
+  storage: o.local ? localStorageEntry : sessionStorageEntry,
   storageNamespace: o.namespace ?? 'e2e',
   logger: {
     debug: (_step: number, msg: string) => session.debugs.push(msg),

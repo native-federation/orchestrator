@@ -99,4 +99,67 @@ describe('localStorageEntry', () => {
       expect(entry.get()).toEqual({});
     });
   });
+
+  // Writing to `mockStorage` directly stands for another tab's save.
+  describe('another tab saves', () => {
+    it('keeps what it read', () => {
+      mockStorage['namespace.k'] = '1';
+      const entry = storageEntryHandler('k', 0);
+      entry.get();
+
+      mockStorage['namespace.k'] = '2';
+
+      expect(entry.get()).toBe(1);
+    });
+
+    it('keeps an empty start', () => {
+      const entry = storageEntryHandler('k', 0);
+      entry.get();
+
+      mockStorage['namespace.k'] = '2';
+
+      expect(entry.get()).toBe(0);
+    });
+
+    it('keeps what it set', () => {
+      const entry = storageEntryHandler('k', 0);
+      entry.set(1);
+
+      mockStorage['namespace.k'] = '2';
+
+      expect(entry.get()).toBe(1);
+    });
+
+    it('replaces that save, also with a value it saved before', () => {
+      const entry = storageEntryHandler('k', 0);
+      entry.set(1);
+      mockStorage['namespace.k'] = '2';
+
+      entry.set(1);
+
+      expect(mockStorage['namespace.k']).toBe('1');
+    });
+
+    // `get` on globalThis.__NF_ORCHESTRATOR__ makes an entry per call and has to see the last save.
+    it('gives a new entry of the same handler the last save', () => {
+      storageEntryHandler('k', 0).set(1);
+
+      mockStorage['namespace.k'] = '2';
+
+      expect(storageEntryHandler('k', 0).get()).toBe(2);
+    });
+  });
+
+  it('keeps the last saved value when a write throws', () => {
+    const entry = storageEntryHandler('k', 0);
+    entry.set(1);
+    vi.mocked(localStorage.setItem).mockImplementationOnce(() => {
+      throw new Error('full');
+    });
+
+    expect(() => entry.set(2)).toThrow('full');
+    mockStorage['namespace.k'] = '3';
+
+    expect(entry.get()).toBe(1);
+  });
 });
