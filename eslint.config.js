@@ -13,14 +13,14 @@ const ENTRY_BARRELS = {
     message: 'Entry-point barrels (*.index.ts) are for package consumers only. Import the concrete module instead.',
 };
 
-// Dependency direction between the flow folders: audit, node and module-federation may
+// Dependency direction between the flow folders: audit, node, module-federation and import-graph may
 // depend on core (and lib/utils), never on each other; core depends on no flow.
 const noRestrictedImports = (forbidden = []) => ['error', { patterns: [ENTRY_BARRELS, ...forbidden] }];
 const flowBoundary = (folders) => ({
     group: folders.map(f => `lib/${f}/*`),
-    message: 'Crossing a flow boundary: audit/node/module-federation may depend on core, never on each other; core depends on no flow.',
+    message: 'Crossing a flow boundary: audit/node/module-federation/import-graph may depend on core, never on each other; core depends on no flow.',
 });
-const CORE_FLOW_BOUNDARY = flowBoundary(['audit', 'node', 'module-federation', 'testing']);
+const CORE_FLOW_BOUNDARY = flowBoundary(['audit', 'node', 'module-federation', 'import-graph', 'testing']);
 
 // Core's layers (see docs/architecture.md §"Dependency rules"). The domain is pure: no outer layer of core.
 const DOMAIN_PURITY = {
@@ -141,14 +141,18 @@ module.exports = [
     },
     {
         files: ['src/lib/audit/**/*.ts'],
-        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['node', 'module-federation', 'testing']), NO_STEPS]) }
+        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['node', 'module-federation', 'import-graph', 'testing']), NO_STEPS]) }
     },
     {
         files: ['src/lib/node/**/*.ts'],
-        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['audit', 'module-federation', 'testing']), NO_STEPS]) }
+        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['audit', 'module-federation', 'import-graph', 'testing']), NO_STEPS]) }
     },
     {
         files: ['src/lib/module-federation/**/*.ts'],
-        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['audit', 'node', 'testing']), NO_STEPS]) }
+        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['audit', 'node', 'import-graph', 'testing']), NO_STEPS]) }
+    },
+    {
+        files: ['src/lib/import-graph/**/*.ts'],
+        rules: { 'no-restricted-imports': noRestrictedImports([flowBoundary(['audit', 'node', 'module-federation', 'testing']), NO_STEPS]) }
     }
 ];
