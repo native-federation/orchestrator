@@ -2,6 +2,7 @@ import { ForConvertingToImportMap } from 'lib/core/2.app/driver-ports/init/for-c
 import { createConvertToImportMap } from './convert-to-import-map';
 import { RemoteEntry, SharedInfoActions } from 'lib/core/1.domain';
 import { ConfigContract } from 'lib/core/2.app/config';
+import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockRemoteEntry_MFE2 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
@@ -25,7 +26,10 @@ describe('createConvertToImportMap (integrity)', () => {
 
   beforeEach(() => {
     config = mockConfig();
-    convertToImportMap = createConvertToImportMap(config);
+    const adapters = mockAdapters();
+    adapters.scopedExternalsRepo.getAll = () => ({});
+    adapters.sharedExternalsRepo.getFromScope = () => ({});
+    convertToImportMap = createConvertToImportMap(config, adapters);
   });
 
   it('should omit the integrity block when remoteEntry has no integrity map', async () => {

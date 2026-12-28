@@ -85,10 +85,11 @@ which shape the build emitted them in.
 | `late-remote`   | remotes loaded at runtime that ship a package some file already resolved from a scope, for which a browser drops the new `imports` row: the remote that opens the package, the next one that follows it, and a page whose own import map serves it. Runs on native import maps and in es-module-shims with `mapOverrides` off and on |
 | `capture`       | the recorded portfolios in `fixtures/` — real entries, 6–37 externals each, a non-global share scope, two in the older flat format — as the check that the rules compose on input nobody designed for them |
 
-## `dynamic/` — a second init on one page
+## `dynamic/` — runtime loads after the page changed
 
 Uses the harness. A remote loaded after a second `initFederation` must run the copy the page already has, not a
-second one. Runs on native import maps and in es-module-shims with `mapOverrides` off.
+second one, on native import maps and in es-module-shims with `mapOverrides` off. A remote that follows a relative one
+must still find its files after a route change, on native import maps only.
 
 ## `integrity/` — an enforced `Integrity-Policy`
 

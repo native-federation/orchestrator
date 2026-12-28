@@ -6,6 +6,7 @@ const createBrowser = (config: ImportMapConfig): ForBrowserTasks => {
     setImportMapFn: config.setImportMapFn,
     importModule: config.loadModuleFn,
     preloadModules: config.preloadModulesFn,
+    baseUrl: () => globalThis.document?.baseURI,
   };
 };
 

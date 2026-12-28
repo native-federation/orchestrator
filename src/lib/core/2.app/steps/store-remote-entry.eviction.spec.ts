@@ -65,7 +65,7 @@ function setup() {
     determineSharedExternals: createDetermineSharedExternals(config, ports),
     generateImportMap: createGenerateImportMap(config, ports),
     updateCache: createUpdateCache(config, ports),
-    convertToImportMap: createConvertToImportMap(config),
+    convertToImportMap: createConvertToImportMap(config, ports),
   };
 }
 

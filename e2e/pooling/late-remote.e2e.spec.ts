@@ -76,25 +76,32 @@ for (const [mode, o] of Object.entries(MODES))
     });
 
     // The page's own map wins from ours, so a row naming the host's file would run a second copy.
-    test("a package the page's own import map serves stays one copy", async ({ nf, page }) => {
-      const c = remote('team/c', SCOPE.mfe3, [x('1.0.0')]);
-      const own = remote('own', SCOPE.mfe4, [x('1.0.0')]);
-      await page.addInitScript(
-        type =>
-          document.addEventListener('readystatechange', () => {
-            if (document.readyState !== 'interactive') return;
-            const text = JSON.stringify({ imports: { x: 'http://mfe4/x.js' } });
-            document.body.append(Object.assign(document.createElement('script'), { type, text }));
-          }),
-        o.shim ? 'importmap-shim' : 'importmap'
-      );
-      const hostEntry = remote(HOST_NAME, SCOPE.host, [x('1.0.0')]);
-      await nf.init([], { ...o, hostEntry, unlisted: [c, own] });
-      await nf.initRemoteEntry(c.url);
+    for (const [who, declared] of [
+      ['the host', x('1.0.0')],
+      ['no remote', dep('y', '1.0.0')],
+    ] as const)
+      test(`a package the page's own import map serves and ${who} declares stays one copy`, async ({
+        nf,
+        page,
+      }) => {
+        const c = remote('team/c', SCOPE.mfe3, [x('1.0.0')]);
+        const own = remote('own', SCOPE.mfe4, [x('1.0.0')]);
+        await page.addInitScript(
+          type =>
+            document.addEventListener('readystatechange', () => {
+              if (document.readyState !== 'interactive') return;
+              const text = JSON.stringify({ imports: { x: 'http://mfe4/x.js' } });
+              document.body.append(Object.assign(document.createElement('script'), { type, text }));
+            }),
+          o.shim ? 'importmap-shim' : 'importmap'
+        );
+        const hostEntry = remote(HOST_NAME, SCOPE.host, [declared]);
+        await nf.init([], { ...o, hostEntry, unlisted: [c, own] });
+        await nf.initRemoteEntry(c.url);
 
-      expect((await nf.load(c.name)).seen).toEqual({
-        x: await nf.resolve('x', SCOPE.host),
+        expect((await nf.load(c.name)).seen).toEqual({
+          x: await nf.resolve('x', SCOPE.host),
+        });
+        expect(await nf.buildsOf('x')).toHaveLength(1);
       });
-      expect(await nf.buildsOf('x')).toHaveLength(1);
-    });
   });

@@ -1,19 +1,29 @@
 import type { ImportMap } from 'lib/core/1.domain/import-map/import-map.contract';
 import { addChunkImports } from 'lib/core/1.domain/import-map/chunk-imports';
 import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
-import { type DenseSharedInfo, type RemoteEntry, type SharedInfoActions } from 'lib/core/1.domain';
+import { parseUrl } from 'lib/core/1.domain/import-map/resolve-specifier';
+import { namesMappedInScopes } from 'lib/core/1.domain/externals/scoped-names';
+import {
+  type DenseSharedInfo,
+  type RemoteEntry,
+  type SharedExternals,
+  type SharedInfoActions,
+} from 'lib/core/1.domain';
 import type { LoggingConfig } from '../config/log.contract';
 import type { ModeConfig } from '../config/mode.contract';
+import type { DrivingContract } from '../driving-ports/driving.contract';
 import * as _path from 'lib/utils/path';
 import type { ForConvertingToImportMap } from 'lib/core/2.app/driver-ports/init/for-converting-to-import-map';
 import { NFError } from 'lib/core/native-federation.error';
 
 export function createConvertToImportMap(
-  config: LoggingConfig & ModeConfig
+  config: LoggingConfig & ModeConfig,
+  ports: Pick<DrivingContract, 'browser' | 'scopedExternalsRepo' | 'sharedExternalsRepo'>
 ): ForConvertingToImportMap {
   const { log } = config;
-  // The names runtime loads opened on this page. A browser drops an `imports` row of a name it already resolved, so
-  // these need rows in each remote's scope. The names of init's map don't: a page's own map may serve them instead.
+  // A browser drops an `imports` row of a name it already resolved, so a name that a load opens while some scope maps
+  // it needs a row in the scope of each loaded remote. Other names get none: the page's own map, or another init's,
+  // may serve them, and a row would run a second copy.
   const opened = new Map<string, string>();
 
   return async ({ entry, actions }) => {
@@ -46,6 +56,17 @@ export function createConvertToImportMap(
       });
     };
 
+    let mappedNames: Set<string> | undefined;
+    const readMappedNames = (): Set<string> => {
+      const { scopedExternalsRepo, sharedExternalsRepo } = ports;
+      const shared = Object.fromEntries(
+        sharedExternalsRepo
+          .getScopes()
+          .map(scope => [scope, sharedExternalsRepo.getFromScope(scope)])
+      ) as SharedExternals;
+      return namesMappedInScopes(scopedExternalsRepo.getAll(), shared, remoteEntry.name);
+    };
+
     remoteEntry.shared.forEach(external => {
       // Scoped externals
       if (!external.singleton) {
@@ -75,7 +96,7 @@ export function createConvertToImportMap(
         if (!external.shareScope) {
           Object.keys(external.entries).forEach(packageName => {
             const url = opened.get(packageName);
-            if (url) addToScopes(remoteEntryScope, packageName, url, importMap);
+            if (url) addIfAbsent(remoteEntryScope, packageName, url, importMap);
           });
           return;
         }
@@ -103,11 +124,15 @@ export function createConvertToImportMap(
       }
 
       // Default case: shared globally
+      const mapped = (mappedNames ??= readMappedNames());
+      const inScopeToo = Object.keys(external.entries).some(name => mapped.has(name));
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
         const url = _path.join(remoteEntryScope, fileName);
         importMap.imports[packageName] = url;
-        addToScopes(remoteEntryScope, packageName, url, importMap);
-        opened.set(packageName, url);
+        if (!inScopeToo) return;
+        addIfAbsent(remoteEntryScope, packageName, url, importMap);
+        // Absolute, since a route change moves the base of a relative url.
+        opened.set(packageName, parseUrl(url, ports.browser.baseUrl?.()) ?? url);
       });
     });
   }
@@ -121,6 +146,12 @@ export function createConvertToImportMap(
     if (!importMap.scopes) importMap.scopes = {};
     if (!importMap.scopes[scope]) importMap.scopes[scope] = {};
     importMap.scopes[scope][packageName] = url;
+  }
+
+  // A private or share-scope copy of the same name wins, as at init.
+  function addIfAbsent(scope: string, name: string, url: string, importMap: ImportMap): void {
+    if (!Object.hasOwn(importMap.scopes?.[scope] ?? {}, name))
+      addToScopes(scope, name, url, importMap);
   }
 
   function addRemoteInfos(remoteEntry: RemoteEntry, importMap: ImportMap): void {

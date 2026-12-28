@@ -108,12 +108,6 @@
       "integrity": {},
       "scopes": {
         "http://mfe2/": {
-          "@acme/shell/navigation": "http://mfe2/_acme_shell_navigation.AIybZuSnB4.js",
-          "@acme/shell/registry": "http://mfe2/_acme_shell_registry.9q14lPhdW-.js",
-          "@angular/cdk/dialog": "http://mfe2/_angular_cdk_dialog.NsHUMhpD1E.js",
-          "@angular/cdk/overlay": "http://mfe2/_angular_cdk_overlay._jUeKkCE_E.js",
-          "@angular/cdk/portal": "http://mfe2/_angular_cdk_portal.4NWPVMatG4.js",
-          "@internal/events": "http://mfe2/_internal_events-GHWP4RLH.js",
           "@nf-internal/chunk-2VMXMS7J": "http://mfe2/chunk-2VMXMS7J.js",
           "@nf-internal/chunk-64WOUHHJ": "http://mfe2/chunk-64WOUHHJ.js",
           "@nf-internal/chunk-72DWDBNG": "http://mfe2/chunk-72DWDBNG.js",
@@ -139,7 +133,6 @@
           "@acme/design-system": "http://mfe10/_acme_design_system.06S9KGuao4.js",
           "@acme/design-system/icons": "http://mfe10/_acme_design_system_icons.KdtIyekp4r.js",
           "@acme/design-system/theming": "http://mfe10/_acme_design_system_theming.WXRWASh_Cp.js",
-          "@acme/shell/registry": "http://mfe2/_acme_shell_registry.9q14lPhdW-.js",
           "@angular/common": "http://mfe10/_angular_common.0AghJHakiz.js",
           "@angular/common/http": "http://mfe10/_angular_common_http.cgWLdaOiOy.js",
           "@angular/core": "http://mfe10/_angular_core.IL4SWl5L5m.js",
@@ -176,11 +169,8 @@
       "integrity": {},
       "scopes": {
         "http://mfe1/": {
-          "@angular/animations": "http://mfe1/_angular_animations.2FgczVhsLz.js",
-          "@angular/animations/browser": "http://mfe1/_angular_animations_browser.3EheDWLaV4.js",
           "@angular/common": "http://mfe1/_angular_common.JJcmbHG3fh.js",
           "@angular/common/http": "http://mfe1/_angular_common_http.etrj0-K42n.js",
-          "@angular/compiler": "http://mfe1/_angular_compiler.5ulMygUapR.js",
           "@angular/core": "http://mfe1/_angular_core.0q03Ol_RxB.js",
           "@angular/core/event-dispatch-contract.min.js": "http://mfe1/_angular_core_event_dispatch_contract_min_js.LgiGLyFx-z.js",
           "@angular/core/primitives/di": "http://mfe1/_angular_core_primitives_di.XgoVf01dfa.js",
@@ -192,7 +182,6 @@
           "@angular/forms/signals": "http://mfe1/_angular_forms_signals.9_FK2_2EnO.js",
           "@angular/forms/signals/compat": "http://mfe1/_angular_forms_signals_compat.KdiGr3ROk5.js",
           "@angular/platform-browser": "http://mfe1/_angular_platform_browser.D_bjpZX6iL.js",
-          "@angular/platform-browser-dynamic": "http://mfe1/_angular_platform_browser_dynamic.ULZ-0KRYoG.js",
           "@angular/platform-browser/animations": "http://mfe1/_angular_platform_browser_animations.7Pxa4d1kKF.js",
           "@angular/platform-browser/animations/async": "http://mfe1/_angular_platform_browser_animations_async.Yqvx35Pz24.js",
           "@angular/router": "http://mfe1/_angular_router.UoUKUZnZIR.js",
@@ -207,9 +196,7 @@
           "@nf-internal/chunk-NPHPE6H7": "http://mfe1/chunk-NPHPE6H7.js",
           "@nf-internal/chunk-ORR5TU3Q": "http://mfe1/chunk-ORR5TU3Q.js",
           "@nf-internal/chunk-RC4I3VW4": "http://mfe1/chunk-RC4I3VW4.js",
-          "@nf-internal/chunk-SKX4U5BT": "http://mfe1/chunk-SKX4U5BT.js",
-          "@ngx-translate/core": "http://mfe1/_ngx_translate_core.j0710PQVmm.js",
-          "@ngx-translate/http-loader": "http://mfe1/_ngx_translate_http_loader.BNbbWp42bu.js"
+          "@nf-internal/chunk-SKX4U5BT": "http://mfe1/chunk-SKX4U5BT.js"
         }
       }
     },

@@ -61,8 +61,8 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
 
   beforeEach(() => {
     config = mockConfig();
-    toImportMap = createConvertToImportMap(config);
     adapters = mockAdapters();
+    toImportMap = createConvertToImportMap(config, adapters);
 
     adapters.versionCheck.isValidSemver = vi.fn(() => true);
     adapters.versionCheck.compare = vi.fn(() => 0);

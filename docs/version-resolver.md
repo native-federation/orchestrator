@@ -1152,12 +1152,13 @@ map serves of it in that scope, read as the map was generated (the serving build
 [Copies of one version](#copies-of-one-version)):
 
 - **The map serves none of it:** the remote's build opens it (`share`) and becomes its serving build. Its
-  files go into `imports` and into the remote's own scope.
+  files go into `imports`, and also into the remote's own scope when another remote or the host already maps the
+  package in a scope.
 - **The map serves every entrypoint the remote ships of it, from one build, at a tag no `strictVersion` range of
   the remote rejects:** the remote follows that build wholly (`skip`). Its copies go into a `skip` row of their
   tag rather than the `share` row, and in a named shareScope its override maps every file that build serves of
-  the package. In the global scope it uses `imports`, and gets rows in its own scope only for what an earlier load
-  opened. A range without `strictVersion` follows the map's tag, as at init.
+  the package. In the global scope it uses `imports`, and gets rows in its own scope only for a package
+  that an earlier load opened with rows of its own. A range without `strictVersion` follows the map's tag, as at init.
 - **Otherwise** — the map lacks an entrypoint the remote ships, serves the package from two builds, or a
   `strictVersion` range rejects its tag: the remote runs the whole package from its own build (`scope`).
 
@@ -1183,11 +1184,15 @@ side by side, as at init. So a load never maps an `imports` key the committed ma
 the first mapping of a key.
 
 A browser also drops a new `imports` row of a name that any file on the page already resolved, for example another
-remote's private copy. That is why what a load opens is mapped in the scope of each loaded remote that ships it too.
-Three cases still fail with `Failed to resolve module specifier` on native import maps, until the next page:
+remote's private copy. When the stored state shows such a copy, what a load opens is therefore also mapped in the scope of
+each loaded remote that ships it. Otherwise only `imports` gets it, so a copy the page has from its own import map stays
+the only one. With both, a private copy and one from the page's own map, the loaded remote runs its own.
+
+Some cases still fail with `Failed to resolve module specifier` on native import maps, until the next page:
 
 - a file whose own remote (or host) doesn't declare the package;
 - a loaded remote whose folder contains the folder of the remote that resolved the name;
+- a package that only the page's own import map maps in a scope;
 - after a second `initFederation` on the same page: a remote it lists or one loaded after it, for a package that was
   already resolved before that init and that no earlier map serves to the whole page.
 
@@ -1297,8 +1302,8 @@ package (its root's record and any record named by a secondary specifier) in tha
 
 | Action    | Description                                                                                                                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **SKIP**  | The committed map serves every entrypoint the remote ships of the package, from one build: the remote follows that build wholly. In a shareScope its override maps every file that build serves of the package; in the global scope it gets rows of its own only for what an earlier load opened. |
-| **SHARE** | The committed map serves none of the package in this scope: the remote's build opens it and becomes its serving build, mapped in `imports` (global scope) and in the remote's own scope. In the `strict` scope every version is shared side by side. |
+| **SKIP**  | The committed map serves every entrypoint the remote ships of the package, from one build: the remote follows that build wholly. In a shareScope its override maps every file that build serves of the package; in the global scope it gets rows of its own only for what an earlier load opened with rows of its own. |
+| **SHARE** | The committed map serves none of the package in this scope: the remote's build opens it and becomes its serving build, mapped in `imports` (global scope), and in the remote's own scope when another scope already maps the package. In the `strict` scope every version is shared side by side. |
 | **SCOPE** | Otherwise (the map lacks an entrypoint the remote ships, serves the package from two builds, or a `strictVersion` range rejects its tag): the remote runs the whole package from its own build. A remote that scopes a package because the map lacks an entrypoint it ships, or serves it from two builds, while its ranges accept the map's tags, scopes every package it would otherwise open too. |
 
 ### Example: Dynamic Loading Scenario
@@ -1404,7 +1409,6 @@ flowchart LR
   },
   "scopes": {
     "http://localhost:5000/": {
-      "charts-library": "http://localhost:5000/charts-library@2.4.0.js",
       "design-system": "http://localhost:4000/design-system@3.1.0.js"
     }
   }

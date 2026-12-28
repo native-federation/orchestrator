@@ -78,24 +78,6 @@ const LEGACY_DIFFS: LegacyDiff[] = [
       ],
     ],
   },
-  {
-    // All in `dynamic`.
-    cause: 'own rows for what a runtime load opened',
-    change:
-      'a remote loaded at runtime maps in its own scope what it adds to `imports`, and what an earlier load ' +
-      'added, since a browser drops a later `imports` row of a name it already resolved',
-    goldenRows: 13,
-    pinnedBy: [
-      [
-        'core/2.app/steps/convert-to-import-map.spec.ts',
-        'should add globally shared externals with no shareScope',
-      ],
-      [
-        'core/2.app/steps/convert-to-import-map.spec.ts',
-        'should map what an earlier load opened, and only that, for a remote that follows it',
-      ],
-    ],
-  },
 ];
 
 type Entry = { name: string; shared: object[]; exposes?: { key: string }[] };
