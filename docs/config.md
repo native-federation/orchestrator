@@ -230,7 +230,7 @@ export type ModeOptions = {
     exposeState?: boolean;
     preferDevBuilds?: boolean;
     transformRemoteEntryFn?: (entry: FetchedRemoteEntry) => FetchedRemoteEntry | Promise<FetchedRemoteEntry>;
-    loadImportGraphFn?: (source: ImportGraphSource) => Promise<NFImportGraph>;
+    loadImportGraphFn?: ((source: ImportGraphSource) => Promise<NFImportGraph>) | false;
   };
   convertLegacyRemoteEntryFn?: (legacy: { $version?: string }) => FederationInfo;
 };
@@ -272,7 +272,7 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | devtools.exposeState            | `true`      | Lets tools read what the orchestrator stored: `get`, `loadImportGraph` and `importGraphState` on [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools). Set to `false` to keep the state, for example that of a custom storage, unreadable for page scripts. |
 | devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging).                                               |
 | devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                                                                  |
-| devtools.loadImportGraphFn      | `undefined` | Loads the import graph for tools. Without it `loadImportGraph` and `importGraphState` are not published. See [The import graph](#the-import-graph).                                                                                                                            |
+| devtools.loadImportGraphFn      | built in    | Loads the import graph for tools. `false` turns it off: `loadImportGraph` and `importGraphState` are not published. See [The import graph](#the-import-graph).                                                                                                                 |
 
 #### Older remotes
 
@@ -414,7 +414,7 @@ globalThis.__NF_ORCHESTRATOR__ = {
       namespace: '__NATIVE_FEDERATION__',
       keys: ['cache'],
       get: key => {}, // a copy of the stored value; absent when devtools.exposeState is false
-      loadImportGraph: () => {}, // only with devtools.loadImportGraphFn
+      loadImportGraph: () => {}, // absent when devtools.loadImportGraphFn is false
       importGraphState: () => {},
     },
   },
@@ -431,39 +431,38 @@ A custom `StorageEntryCreator` reports `'custom'` unless you tag it with a `type
 
 ### The import graph
 
-The import graph shows which file imports which, across all remotes, and which file each import resolves to on this page. It is meant for devtools. The code that loads it ships as its own entry point, `@softarc/native-federation-orchestrator/import-graph`, and a host that wants it passes it as an option:
+The import graph shows which file imports which, across all remotes, and which file each import resolves to on this page. It is meant for devtools. `initFederation` and both quickstarts include it; nothing is requested until a tool asks for the graph.
 
-```typescript
-import { initFederation } from '@softarc/native-federation-orchestrator';
-
-initFederation('http://example.org/manifest.json', {
-  devtools: {
-    loadImportGraphFn: source =>
-      import('@softarc/native-federation-orchestrator/import-graph').then(m =>
-        m.loadImportGraph(source)
-      ),
-  },
-});
-```
-
-This way a page downloads the loader only when a tool asks for the graph. To leave it out of production, set the option only in development:
+To turn it off, for example in production:
 
 ```typescript
 initFederation('http://example.org/manifest.json', {
-  devtools: isProduction
-    ? {}
-    : {
-        loadImportGraphFn: source =>
-          import('@softarc/native-federation-orchestrator/import-graph').then(m =>
-            m.loadImportGraph(source)
-          ),
-      },
+  devtools: { loadImportGraphFn: isProduction ? false : undefined },
 });
 ```
 
-`quickstart.mjs` and `quickstart-v5.mjs` include the loader. A quickstart page can't set options, so it can't switch the graph off.
+The loader is then still in your bundle. To leave it out, create your own `initFederation` with `createInitFederation`, which takes the same options:
 
-With the option, the descriptor gets two more functions once the first import map is given to the browser. When they are absent, the graph is not available, or not yet:
+```typescript
+import { createInitFederation } from '@softarc/native-federation-orchestrator';
+
+const initFederation = createInitFederation();
+```
+
+A bundler that removes unused code drops the loader then. To download it only when a tool asks for the graph, pass it as a lazy import:
+
+```typescript
+const initFederation = createInitFederation({
+  loadImportGraphFn: source =>
+    import('@softarc/native-federation-orchestrator/import-graph').then(m =>
+      m.loadImportGraph(source)
+    ),
+});
+```
+
+A quickstart page can't set options, so it can't turn the graph off.
+
+The descriptor gets two more functions once the first import map is given to the browser. When they are absent, the graph is not available, or not yet:
 
 ```typescript
 const info = globalThis.__NF_ORCHESTRATOR__?.storage['__NATIVE_FEDERATION__'];
@@ -518,7 +517,8 @@ The switches above only decide what the orchestrator publishes. The graph file i
 - Remotes that other pages stored are listed and requested too.
 - With es-module-shims, URLs are relative to the page's URL at startup. A remote added by a relative URL after a route change that moves the base doesn't load there, and the graph doesn't show that.
 - Per namespace the last init answers. If it fails before its import map is set, the functions of the first are gone.
-- A host that replaces adapters has to do so before it calls `INIT_FLOW_FACTORY`: with `loadImportGraphFn`, a browser adapter set on the old object later is ignored, and the one in the result only has the methods of the adapter contract.
+- A host that replaces adapters has to do so before it calls `INIT_FLOW_FACTORY`: with a loader, a browser adapter set on the old object later is ignored, and the one in the result only has the methods of the adapter contract.
+- A host that composes init itself, from `createConfigHandlers` and `createDriving`, has to pass `loadImportGraphFn` itself.
 - A host that calls `createInitDrivers` itself, instead of `INIT_FLOW_FACTORY`, gets no functions. The same goes for Node.js, which has no page.
 - The state stays `'loading'` when the import of the loader never settles.
 - It is tested in Chromium, not in Firefox or Safari.

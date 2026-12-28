@@ -1,4 +1,4 @@
-import { initFederation } from './init-federation';
+import { initFederation } from 'lib/init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
 import { eagerRows } from 'lib/testing/chunk-specifiers';

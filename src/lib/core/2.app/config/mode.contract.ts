@@ -14,7 +14,7 @@ export type ModeDevtoolsConfig = {
   exposeState: boolean;
   preferDevBuilds: boolean;
   transformRemoteEntryFn?: TransformRemoteEntry;
-  loadImportGraphFn?: LoadImportGraph;
+  loadImportGraphFn?: LoadImportGraph | false;
 };
 
 export type ModeStrictnessConfig = {

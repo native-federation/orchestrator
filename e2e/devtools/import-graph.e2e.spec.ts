@@ -86,7 +86,7 @@ for (const [mode, options] of Object.entries(MODES))
       const all = [a, b, c, d, e];
 
       for (const _ of ['cold', 'warm']) {
-        await nf.init([a, b, c], { ...options, graph: true, unlisted: [d, e, f] });
+        await nf.init([a, b, c], { ...options, unlisted: [d, e, f] });
         for (const { url } of [d, e, f]) await nf.initRemoteEntry(url);
         for (const { name } of all) await nf.lazy(name);
         await nf.load('f');
@@ -126,7 +126,7 @@ for (const [mode, options] of Object.entries(MODES))
       const strict = (name: string, folder: string) =>
         withGraph(remote(name, folder, [dep('x', '1.0.0', { shareScope: 'strict' })]));
       const [a, b] = [strict('a', SCOPE.mfe1), strict('b', SCOPE.mfe2)];
-      await nf.init([a], { ...options, graph: true, unlisted: [b] });
+      await nf.init([a], { ...options, unlisted: [b] });
       await nf.load('a');
       await nf.initRemoteEntry(b.url);
       await nf.load('b');
@@ -148,7 +148,7 @@ for (const [mode, options] of Object.entries(MODES))
         build('deep', `${H}app/one/deep/`, '1.0.0'),
         build('deep2', `${H}app/one2/deep/`, '2.0.0'),
       ];
-      await nf.init(listed, { ...options, graph: true, unlisted: late });
+      await nf.init(listed, { ...options, unlisted: late });
       for (const { url } of late) await nf.initRemoteEntry(url);
       for (const { name } of [...listed, ...late]) await nf.lazy(name);
 
@@ -170,7 +170,7 @@ for (const [mode, options] of Object.entries(MODES))
           (globalThis as unknown as InPage).__nfe2e
             .init({ a: './a/remoteEntry.json', b: './b/remoteEntry.json' }, o)
             .then(() => {}),
-        { graph: true, shim: 'shim' in options }
+        { shim: 'shim' in options }
       );
       await runModules(page, [a, b]);
       await page.evaluate(() => history.pushState({}, '', '/shell/orders/12'));
@@ -250,7 +250,7 @@ test.describe('where the page can differ', () => {
     );
     const a = withGraph(remote('a', SCOPE.mfe1, [dep('x', '1.0.0')]));
     const b = withGraph(remote('b', SCOPE.mfe2, [dep('x', '1.0.0')]));
-    await nf.init([a, b], { graph: true });
+    await nf.init([a, b]);
     await nf.loadAll();
 
     expect((await compare(nf, await nf.graph())).wrong).toEqual([

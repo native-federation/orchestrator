@@ -1,4 +1,4 @@
-import { initFederation } from './init-federation';
+import { initFederation } from 'lib/init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import { mockManifest } from 'lib/testing/domain/manifest.mock';
 import {

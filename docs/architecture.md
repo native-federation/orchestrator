@@ -648,7 +648,7 @@ core/
   3.adapters/          Browser, http, storage, version-check and remote-entry implementations of the driving ports
   4.config/            Default config handlers (logging, storage, import-map, mode, host)
   5.di/                Wiring: driver/adapter/config factories and the federation result builder
-  init-federation.ts   The public initFederation() entry point
+  init-federation.ts   createInitFederation(), which makes the public initFederation()
 ```
 
 The dynamic flow is part of core: `initFederation()` always returns an `initRemoteEntry` function, built from the same flow factory as the initial pipeline.
@@ -659,7 +659,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 - `node/` — the Node platform (`/node`): fs-based adapters, the node-loader client, and `initNodeFederation()`. Runs core's flows with its own adapters injected.
 - `module-federation/` — the Module Federation bridge (`/module-federation`): `getShared()` reads the stored shared externals into MF share infos. Depends on core's domain and contracts.
 - `v4/` — the Native Federation 4 remoteEntry converter (`/v4`). Depends on core's types only; `build.js` fails if any bundle other than `/v4` and `quickstart.mjs` includes it.
-- `import-graph/` — the loader of the [import graph](./config.md#the-import-graph) (`/import-graph`). Depends on core's domain types only. Core knows it as the option `devtools.loadImportGraphFn`; `build.js` fails if any bundle other than `/import-graph` and the two quickstarts includes it, or if one of these lacks it.
+- `import-graph/` — the loader of the [import graph](./config.md#the-import-graph) (`/import-graph`). Depends on core's domain types only. Core knows it as the option `devtools.loadImportGraphFn`; `init-federation.ts` at the root of `src/lib/` passes it to `createInitFederation()` and so makes the public `initFederation()`. `build.js` fails if a bundle that shouldn't have it includes it, or if a host that only imports `createInitFederation` can't drop it.
 - `utils/` — small shared helpers (`Optional`, path utils, `cloneEntry`).
 - `testing/` — shared vitest mocks (not published).
 

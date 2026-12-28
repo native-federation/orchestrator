@@ -1,4 +1,4 @@
-import { initFederation } from './init-federation';
+import { initFederation } from 'lib/init-federation';
 import { sessionStorageEntry } from './4.config/storage';
 import type { ImportMap } from './1.domain';
 import type { ModeProfileConfig } from './2.app/config/mode.contract';

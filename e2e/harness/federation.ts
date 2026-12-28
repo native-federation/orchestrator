@@ -107,7 +107,7 @@ export type Federation = {
   /** Every URL the browser requested since the last init, in order, repeats included. */
   requests: () => string[];
   links: () => Promise<PreloadLink[]>;
-  /** What `loadImportGraph` returns, called as a devtool does. Needs `graph: true`. */
+  /** What `loadImportGraph` returns, called as a devtool does. */
   graph: (namespace?: string) => Promise<NFImportGraph>;
   /** Per file of a remote with an `importGraph` that ran: its `[static, dynamic]` imports as the browser resolves them. */
   resolved: () => Promise<Record<string, [string[], string[]]>>;

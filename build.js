@@ -362,14 +362,18 @@ async function setupDistDirectory() {
 const V4_DIR = 'src/lib/v4/';
 const V4_ENTRY = `${PACKAGE_NAME}/v4`;
 
-// Exactly these bundles hold an optional part: a host that leaves it out must not download it, and a quickstart
-// can't be given it.
+// Exactly these bundles hold an optional part.
 const QUICKSTART = `${PACKAGE_NAME}/quickstart`;
 const OPTIONAL_PARTS = [
   { dir: V4_DIR, bundles: [V4_ENTRY, QUICKSTART] },
   {
     dir: 'src/lib/import-graph/',
-    bundles: [`${PACKAGE_NAME}/import-graph`, QUICKSTART, `${PACKAGE_NAME}/quickstart-v5`],
+    bundles: [
+      PACKAGE_NAME,
+      `${PACKAGE_NAME}/import-graph`,
+      QUICKSTART,
+      `${PACKAGE_NAME}/quickstart-v5`,
+    ],
   },
 ];
 
@@ -391,6 +395,27 @@ function checkOptionalParts(metafiles) {
     }
   }
   if (errors.length > 0) throw new Error(`optional parts:\n${errors.join('\n')}`);
+}
+
+// A host that only imports createInitFederation must be able to drop the import graph loader.
+async function checkLoaderIsDroppable() {
+  const bundleOf = async name => {
+    const { outputFiles } = await esbuild.build({
+      stdin: {
+        contents: `export { ${name} } from './${OUTPUT_PATHS.fesm2022}/${PACKAGE_NAME}.mjs';`,
+        resolveDir: __dirname,
+      },
+      bundle: true,
+      format: 'esm',
+      write: false,
+    });
+    return outputFiles[0].text;
+  };
+  const holdsLoader = text => text.includes('"bad-name"');
+  if (!holdsLoader(await bundleOf('initFederation')))
+    throw new Error('initFederation lacks the import graph loader');
+  if (holdsLoader(await bundleOf('createInitFederation')))
+    throw new Error('createInitFederation keeps the import graph loader');
 }
 
 async function runBuilds(configs) {
@@ -419,6 +444,7 @@ async function runBuilds(configs) {
   const results = await Promise.all(buildPromises);
   if (!results.every(Boolean)) throw new Error('a bundle failed');
   checkOptionalParts(metafiles);
+  await checkLoaderIsDroppable();
 }
 
 async function copyProjectFiles() {

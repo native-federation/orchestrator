@@ -1,4 +1,5 @@
-export { initFederation } from './core/init-federation';
+export { initFederation } from './init-federation';
+export { createInitFederation } from './core/init-federation';
 export { NFError } from './core/native-federation.error';
 
 export {

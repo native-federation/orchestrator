@@ -1,9 +1,8 @@
-import { initFederation } from 'lib/core/init-federation';
+import { initFederation } from 'lib/init-federation';
 import { localStorageEntry, sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
-import { loadImportGraph } from 'lib/import-graph/load-import-graph';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 /**
@@ -26,8 +25,6 @@ export type BootOptions = {
   v4?: boolean;
   /** Keep the cache in `localStorage`, which every tab shares. `writes` and `storage` only see `sessionStorage`. */
   local?: boolean;
-  /** Pass the import graph loader (`devtools.loadImportGraphFn`). */
-  graph?: boolean;
 };
 
 export type Session = {
@@ -61,7 +58,6 @@ const options = (o: BootOptions) => ({
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
   ...(o.host ? { hostRemoteEntry: o.host } : {}),
-  ...(o.graph ? { devtools: { loadImportGraphFn: loadImportGraph } } : {}),
   ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 
