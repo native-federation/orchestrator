@@ -1,4 +1,4 @@
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from './init-federation';
 import { localStorageEntry, sessionStorageEntry } from './4.config/storage';
 import type { StorageEntryCreator } from './2.app/config/storage.contract';
 import type { ImportMap } from './1.domain/import-map/import-map.contract';

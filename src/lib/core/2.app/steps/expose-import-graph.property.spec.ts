@@ -1,7 +1,6 @@
 import fc from 'fast-check';
-import type { ImportGraphSource, ImportMap, RemoteEntry } from 'lib/core/1.domain';
+import type { ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import type { ImportGraphFunctions } from 'lib/core/2.app/config/orchestrator-global.contract';
-import { createCommitChanges } from 'lib/core/2.app/steps/commit-changes';
 import {
   extraRemoteArbitrary,
   hostOf,
@@ -11,10 +10,10 @@ import {
 } from 'lib/testing/pooling/generate-portfolio';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
-import { withImportGraph } from './with-import-graph';
+import { createExposeImportGraph } from './expose-import-graph';
 
 /**
- * `resolve` against the maps the page was given, on random pages: an init, one to three runtime loads and a
+ * What the graph says each import resolves to, against the maps the page was given, on random pages: an init, one to three runtime loads and a
  * warm page. The judge below reads the merged map by the browser's rules, on its own. `changed` counts
  * the answers a runtime load changed, so a resolver that only knows the init's map fails too.
  */
@@ -33,6 +32,7 @@ const place = (entry: RemoteEntry, folder: string): RemoteEntry => ({
   url: `${folder}remoteEntry.json`,
   remoteEntryUrl: `${folder}remoteEntry.json`,
   exposes: [{ key: './x', outFileName: 'x.js' }],
+  importGraph: 'nf-graph.json',
 });
 
 const judge =
@@ -101,48 +101,45 @@ describe.each<keyof typeof folderOf>(['own origin', 'nested'])('%s', layout => {
           }
         );
         let functions: ImportGraphFunctions;
-        let source: ImportGraphSource;
+        let names: string[] = [];
         const maps: ImportMap[] = [];
-        // The harness composes the steps itself, so the wrapped browser port goes into the one step that uses it.
         const attach = () => {
           maps.length = 0;
-          p.config.devtools.loadImportGraphFn = async given => {
-            source = given;
-            return { files: {}, remotes: {} };
-          };
           p.config.exposeImportGraph = given => (functions = given);
-          const browser = {
-            ...p.adapters.browser,
-            setImportMapFn: (map: ImportMap) => {
-              maps.push(map);
-              return p.adapters.browser.setImportMapFn(map);
+          const { commitChanges } = p.drivers;
+          p.drivers.commitChanges = (map, opts) => (maps.push(map), commitChanges(map, opts));
+          p.drivers.exposeImportGraph = createExposeImportGraph(p.config, {
+            ...p.adapters,
+            importGraphProvider: {
+              baseUrl: () => document.baseURI,
+              provide: async urls => {
+                const text = JSON.stringify({ files: { 'x.js': { static: names } } });
+                return Object.fromEntries(urls.map(url => [url, { text }]));
+              },
             },
-          };
-          p.drivers.commitChanges = createCommitChanges(
-            p.config,
-            withImportGraph(p.config, { ...p.adapters, browser })
-          );
+          });
         };
 
         const check = async (entries: RemoteEntry[], before?: Answer) => {
-          await functions.loadImportGraph();
           const expected = judge(merge(maps));
-          const names = new Set(
-            entries.flatMap(e => [
-              ...e.shared.flatMap(s => Object.keys(s.entries)),
-              ...Object.keys(e.chunkImports ?? {}),
-              `${e.name}/./x`,
-            ])
-          );
+          names = [
+            ...new Set(
+              entries.flatMap(e => [
+                ...e.shared.flatMap(s => Object.keys(s.entries)),
+                ...Object.keys(e.chunkImports ?? {}),
+                `${e.name}/./x`,
+              ])
+            ),
+          ];
+          const { files } = await functions.loadImportGraph();
           for (const { url } of entries)
-            for (const file of ['x.js', 'sub/x.js'])
-              for (const name of names) {
-                const from = new URL(file, url).href;
-                const [want, got] = [expected(name, from), source.resolve(name, from)];
-                counts.names++;
-                if (got !== want) wrong.push(`${name} from ${from}: page ${want}, got ${got}`);
-                if (before && before(name, from) !== got) counts.changed++;
-              }
+            for (const [i, name] of names.entries()) {
+              const from = new URL('x.js', url).href;
+              const [want, got] = [expected(name, from), files[from]!.imports!.static[i]];
+              counts.names++;
+              if (got !== want) wrong.push(`${name} from ${from}: page ${want}, got ${got}`);
+              if (before && before(name, from) !== got) counts.changed++;
+            }
         };
 
         attach();

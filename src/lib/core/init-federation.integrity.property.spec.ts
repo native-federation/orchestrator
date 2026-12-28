@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import type { ImportMap, RemoteEntry } from 'lib/core/1.domain';
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage';
 import { createGetShared } from 'lib/module-federation/get-shared';
 import {

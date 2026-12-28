@@ -123,14 +123,6 @@ async function generateBundles() {
       sourcemap: true
     },
 
-    '@softarc/native-federation-orchestrator/import-graph': {
-      ...baseConfig,
-      entryPoints: ['src/lib/import-graph.index.ts'],
-      outfile: path.join(OUTPUT_PATHS.fesm2022, 'import-graph.mjs'),
-      bundle: true,
-      sourcemap: true
-    },
-
     '@softarc/native-federation-orchestrator/quickstart': {
       ...baseConfig,
       entryPoints: [path.join(PATHS.scripts, "quickstart.ts")],
@@ -213,11 +205,6 @@ function generatePackageExports() {
       "./v4": {
         "types": "./types/lib/v4.index.d.ts",
         "default": "./fesm2022/v4.mjs"
-      },
-
-      "./import-graph": {
-        "types": "./types/lib/import-graph.index.d.ts",
-        "default": "./fesm2022/import-graph.mjs"
       },
 
       "./node": {
@@ -361,61 +348,21 @@ async function setupDistDirectory() {
 
 const V4_DIR = 'src/lib/v4/';
 const V4_ENTRY = `${PACKAGE_NAME}/v4`;
+const MAY_BUNDLE_V4 = [V4_ENTRY, `${PACKAGE_NAME}/quickstart`];
 
-// Exactly these bundles hold an optional part.
-const QUICKSTART = `${PACKAGE_NAME}/quickstart`;
-const OPTIONAL_PARTS = [
-  { dir: V4_DIR, bundles: [V4_ENTRY, QUICKSTART] },
-  {
-    dir: 'src/lib/import-graph/',
-    bundles: [
-      PACKAGE_NAME,
-      `${PACKAGE_NAME}/import-graph`,
-      QUICKSTART,
-      `${PACKAGE_NAME}/quickstart-v5`,
-    ],
-  },
-];
-
-function checkOptionalParts(metafiles) {
+function checkV4Boundary(metafiles) {
   const errors = [];
   for (const [name, { metafile, entryPoints }] of Object.entries(metafiles)) {
     // The outputs' inputs, not metafile.inputs: a file tree-shaken away is in the graph but not the bundle.
-    const inputs = Object.values(metafile.outputs).flatMap(output =>
-      Object.keys(output.inputs).filter(input => output.inputs[input].bytesInOutput > 0)
-    );
-    for (const { dir, bundles } of OPTIONAL_PARTS) {
-      const bundled = inputs.filter(input => input.startsWith(dir));
-      if (bundles.includes(name) && bundled.length === 0) errors.push(`${name} lacks ${dir}`);
-      if (!bundles.includes(name)) errors.push(...bundled.map(input => `${name} bundles ${input}`));
-    }
+    const inputs = Object.values(metafile.outputs).flatMap(output => Object.keys(output.inputs));
     for (const input of inputs) {
+      if (input.startsWith(V4_DIR) && !MAY_BUNDLE_V4.includes(name))
+        errors.push(`${name} bundles ${input}`);
       if (name === V4_ENTRY && !input.startsWith(V4_DIR) && !entryPoints.includes(input))
         errors.push(`${name} bundles ${input}, outside ${V4_DIR}`);
     }
   }
-  if (errors.length > 0) throw new Error(`optional parts:\n${errors.join('\n')}`);
-}
-
-// A host that only imports createInitFederation must be able to drop the import graph loader.
-async function checkLoaderIsDroppable() {
-  const bundleOf = async name => {
-    const { outputFiles } = await esbuild.build({
-      stdin: {
-        contents: `export { ${name} } from './${OUTPUT_PATHS.fesm2022}/${PACKAGE_NAME}.mjs';`,
-        resolveDir: __dirname,
-      },
-      bundle: true,
-      format: 'esm',
-      write: false,
-    });
-    return outputFiles[0].text;
-  };
-  const holdsLoader = text => text.includes('"bad-name"');
-  if (!holdsLoader(await bundleOf('initFederation')))
-    throw new Error('initFederation lacks the import graph loader');
-  if (holdsLoader(await bundleOf('createInitFederation')))
-    throw new Error('createInitFederation keeps the import graph loader');
+  if (errors.length > 0) throw new Error(`v4 boundary:\n${errors.join('\n')}`);
 }
 
 async function runBuilds(configs) {
@@ -443,8 +390,7 @@ async function runBuilds(configs) {
   
   const results = await Promise.all(buildPromises);
   if (!results.every(Boolean)) throw new Error('a bundle failed');
-  checkOptionalParts(metafiles);
-  await checkLoaderIsDroppable();
+  checkV4Boundary(metafiles);
 }
 
 async function copyProjectFiles() {

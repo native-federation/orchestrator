@@ -1,4 +1,4 @@
-import type { FederationInfo, FetchedRemoteEntry, LoadImportGraph } from 'lib/core/1.domain';
+import type { FederationInfo, FetchedRemoteEntry } from 'lib/core/1.domain';
 
 export type ModeProfileConfig = {
   latestSharedExternal: boolean;
@@ -12,9 +12,9 @@ export type ModeProfileConfig = {
 export type ModeDevtoolsConfig = {
   enable: boolean;
   exposeState: boolean;
+  importGraph: boolean;
   preferDevBuilds: boolean;
   transformRemoteEntryFn?: TransformRemoteEntry;
-  loadImportGraphFn?: LoadImportGraph | false;
 };
 
 export type ModeStrictnessConfig = {

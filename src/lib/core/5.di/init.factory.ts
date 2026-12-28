@@ -9,13 +9,13 @@ import { createGenerateImportMap } from '../2.app/steps/generate-import-map';
 import { createCommitChanges } from '../2.app/steps/commit-changes';
 import { createRollbackChanges } from '../2.app/steps/rollback-changes';
 import { createExposeModuleLoader } from '../2.app/steps/expose-module-loader';
+import { createExposeImportGraph } from '../2.app/steps/expose-import-graph';
 import { createGetRemoteEntry } from '../2.app/steps/get-remote-entry';
 import { createUpdateCache } from '../2.app/steps/update-cache';
 import { createPoolDynamicExternals } from '../2.app/steps/pooling/pool-dynamic-externals';
 import { createConvertToImportMap } from '../2.app/steps/convert-to-import-map';
 import type { DrivingContract } from '../2.app/driving-ports/driving.contract';
 import type { ConfigContract } from '../2.app/config/config.contract';
-import { withImportGraph } from '../3.adapters/browser/with-import-graph';
 import { withTransformedRemoteEntries } from '../3.adapters/remote-entry/with-transformed-remote-entries';
 
 export const createInitDrivers = ({
@@ -33,6 +33,7 @@ export const createInitDrivers = ({
   generateImportMap: createGenerateImportMap(config, adapters),
   commitChanges: createCommitChanges(config, adapters),
   rollbackChanges: createRollbackChanges(config, adapters),
+  exposeImportGraph: createExposeImportGraph(config, adapters),
   exposeModuleLoader: createExposeModuleLoader(config, adapters),
   getRemoteEntry: createGetRemoteEntry(config, adapters),
   updateCache: createUpdateCache(config, adapters),
@@ -48,7 +49,7 @@ export const INIT_FLOW_FACTORY = ({
   adapters: DrivingContract;
 }): FLOW_FACTORY<InitDriversContract> => {
   const { enable, transformRemoteEntryFn } = config.devtools;
-  const transformed =
+  const ports =
     enable !== false && transformRemoteEntryFn
       ? {
           ...adapters,
@@ -58,8 +59,6 @@ export const INIT_FLOW_FACTORY = ({
           ),
         }
       : adapters;
-  // Here and not in createDriving: only now the host has replaced the adapters it wants to.
-  const ports = withImportGraph(config, transformed);
 
   return {
     flow: createInitDrivers({ config, adapters: ports }),

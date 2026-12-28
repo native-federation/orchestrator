@@ -1,18 +1,18 @@
-import type {
-  ImportGraphSource,
-  LoadImportGraph,
-  NFGraphFile,
-  NFGraphRemote,
-} from 'lib/core/1.domain/import-graph/import-graph.contract';
-import type { RemoteInfo } from 'lib/core/1.domain/remote/remote-info.contract';
+import type { ScopedExternals, SharedExternals } from '../externals/external.contract';
+import type { RemoteInfo, Remotes } from '../remote/remote-info.contract';
+import type { NFGraphFile, NFGraphRemote, NFImportGraph } from './import-graph.contract';
 import * as _path from 'lib/utils/path';
 
-type Files = Record<string, NFGraphFile>;
-type Missing = NFGraphRemote['missing'];
+type Files = NFImportGraph['files'];
+type Missing = NonNullable<NFGraphRemote['missing']>;
+type Resolve = (specifier: string, fromUrl: string) => string;
 
-const TIMEOUT_MS = 10_000;
+export type GraphFile = { text: string } | { missing: Missing };
 
-function storedFiles({ remotes, scoped, shared, resolve }: ImportGraphSource): Files {
+/** The stored state, in which the urls of `remotes` are absolute. */
+export type StoredPage = { remotes: Remotes; scoped: ScopedExternals; shared: SharedExternals };
+
+function storedFiles({ remotes, scoped, shared }: StoredPage, resolve: Resolve): Files {
   const files: Files = {};
   const rowOf = (remote: string, file: string): NFGraphFile =>
     (files[new URL(_path.join(remotes[remote]!.scopeUrl, file)).href] ??= { remote });
@@ -55,51 +55,42 @@ function fileUrl(name: unknown, folder: string): string | undefined {
   return href.startsWith(folder) && href !== folder ? href : undefined;
 }
 
+export const graphUrlOf = ({ importGraph, scopeUrl }: RemoteInfo): string | undefined =>
+  fileUrl(importGraph, scopeUrl);
+
 function recordOf(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
     throw new TypeError('Not an object');
   return value as Record<string, unknown>;
 }
 
-type FileImports = Required<Pick<NFGraphFile, 'imports'>> & Pick<NFGraphFile, 'name'>;
-
-function readGraph(
-  text: string,
-  folder: string,
-  resolve: ImportGraphSource['resolve']
-): [string, FileImports][] {
+function readGraph(text: string, folder: string, resolve: Resolve) {
   return Object.entries(recordOf(recordOf(JSON.parse(text))['files'])).flatMap(([file, row]) => {
     const { name, static: statics = [], dynamic = [] } = recordOf(row);
     const url = fileUrl(file, folder);
     if (!url) return [];
     const resolved = (list: unknown) => (list as unknown[]).map(s => resolve(String(s), url));
     const imports = { static: resolved(statics), dynamic: resolved(dynamic) };
-    return [[url, { ...(name ? { name: String(name) } : {}), imports }]];
+    return [[url, { ...(name ? { name: String(name) } : {}), imports }] as const];
   });
 }
 
-export const loadImportGraph: LoadImportGraph = async source => {
-  const files = storedFiles(source);
-  const signal = AbortSignal.timeout(TIMEOUT_MS);
+/** `graphs` holds an answer for each `graphUrlOf` a remote. */
+export function buildImportGraph(
+  page: StoredPage,
+  resolve: Resolve,
+  graphs: Record<string, GraphFile>
+): NFImportGraph {
+  const files = storedFiles(page, resolve);
 
-  const addGraph = async (
-    remote: string,
-    { scopeUrl, importGraph }: RemoteInfo
-  ): Promise<Missing> => {
-    if (!importGraph) return { reason: 'no-graph' };
-    const url = fileUrl(importGraph, scopeUrl);
+  const addGraph = (remote: string, info: RemoteInfo): Missing | undefined => {
+    if (!info.importGraph) return { reason: 'no-graph' };
+    const url = graphUrlOf(info);
     if (!url) return { reason: 'bad-name' };
-
-    let text: string;
+    const graph = graphs[url]!;
+    if ('missing' in graph) return graph.missing;
     try {
-      const response = await fetch(url, { cache: 'no-cache', signal });
-      if (!response.ok) return { reason: 'http', status: response.status };
-      text = await response.text();
-    } catch {
-      return { reason: signal.aborted ? 'timeout' : 'network' };
-    }
-    try {
-      for (const [file, imports] of readGraph(text, scopeUrl, source.resolve))
+      for (const [file, imports] of readGraph(graph.text, info.scopeUrl, resolve))
         files[file] = { remote, ...files[file], ...imports };
       return undefined;
     } catch {
@@ -107,18 +98,14 @@ export const loadImportGraph: LoadImportGraph = async source => {
     }
   };
 
-  const remotes = await Promise.all(
-    Object.entries(source.remotes).map(async ([name, info]): Promise<[string, NFGraphRemote]> => {
-      const missing = await addGraph(name, info);
-      return [
-        name,
-        {
-          url: info.remoteEntryUrl,
-          ...(info.version ? { version: String(info.version) } : {}),
-          ...(missing ? { missing } : {}),
-        },
-      ];
-    })
-  );
-  return { files, remotes: Object.fromEntries(remotes) };
-};
+  const remotes: NFImportGraph['remotes'] = {};
+  for (const [name, info] of Object.entries(page.remotes)) {
+    const missing = addGraph(name, info);
+    remotes[name] = {
+      url: info.remoteEntryUrl,
+      ...(info.version ? { version: String(info.version) } : {}),
+      ...(missing ? { missing } : {}),
+    };
+  }
+  return { files, remotes };
+}

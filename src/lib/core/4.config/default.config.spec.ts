@@ -59,7 +59,7 @@ describe('DefaultConfig', () => {
           overrideCachedRemotesIfURLMatches: false,
           mergeManifests: true,
         },
-        devtools: { enable: true, exposeState: true, preferDevBuilds: false },
+        devtools: { enable: true, exposeState: true, importGraph: true, preferDevBuilds: false },
       });
     });
   });

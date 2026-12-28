@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import type { ImportMap } from 'lib/core/1.domain';
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from 'lib/core/init-federation';
 
 // Runs the real hooks in a child Node process (Node >= 23.6 strips the loader's types). The
 // federated bundles sit under "type": "commonjs", so they only load as ESM because the loader

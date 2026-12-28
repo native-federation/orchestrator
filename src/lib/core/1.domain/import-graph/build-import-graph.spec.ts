@@ -1,5 +1,10 @@
-import type { ImportGraphSource, RemoteInfo } from 'lib/core/1.domain';
-import { loadImportGraph } from './load-import-graph';
+import type { RemoteInfo } from '../remote/remote-info.contract';
+import {
+  buildImportGraph,
+  graphUrlOf,
+  type GraphFile,
+  type StoredPage,
+} from './build-import-graph';
 
 type Stub = {
   graph?: unknown;
@@ -8,12 +13,11 @@ type Stub = {
   scoped?: Record<string, { tag: unknown; entries: Record<string, string> }>;
 };
 
-// Plain data and a made-up `resolve`: the loader never needs an import map or a DOM.
-const sourceOf = (
+const pageOf = (
   remotes: Record<string, Stub>,
   shared: Record<string, Record<string, object[]>> = {},
   folders: Record<string, string> = {}
-): ImportGraphSource => {
+): StoredPage => {
   const folderOf = (name: string) => folders[name] ?? `http://${name}/`;
   return {
     remotes: Object.fromEntries(
@@ -39,34 +43,20 @@ const sourceOf = (
         ),
       ])
     ),
-    resolve: (name: string, from: string) =>
-      name.startsWith('.') ? new URL(name, from).href : `<${name} from ${from}>`,
-  } as unknown as ImportGraphSource;
+  } as unknown as StoredPage;
 };
 const copy = (name: string, entries: Record<string, string>) => ({ name, entries });
 
-const ok = (body: unknown) => () => Promise.resolve(Response.json(body));
-const text = (body: string) => () => Promise.resolve(new Response(body));
-
-const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
-const serve = (answers: Record<string, () => Promise<Response>>) =>
-  fetchMock.mockImplementation(url =>
-    url in answers ? answers[url]!() : Promise.resolve(new Response('', { status: 404 }))
-  );
-
-beforeEach(() => {
-  vi.stubGlobal('fetch', fetchMock);
-  serve({});
-});
-afterEach(() => {
-  vi.unstubAllGlobals();
-  vi.restoreAllMocks();
-});
+const resolve = (name: string, from: string) =>
+  name.startsWith('.') ? new URL(name, from).href : `<${name} from ${from}>`;
+const build = (page: StoredPage, graphs: Record<string, GraphFile> = {}) =>
+  buildImportGraph(page, resolve, graphs);
+const ok = (graph: unknown) => ({ text: JSON.stringify(graph) });
 
 describe('rows from the stored state', () => {
-  it('lists every stored entry and exposed file, also without a graph', async () => {
-    const { files, remotes } = await loadImportGraph(
-      sourceOf(
+  it('lists every stored entry and exposed file, also without a graph', () => {
+    const { files, remotes } = build(
+      pageOf(
         {
           a: {
             graph: null,
@@ -112,12 +102,11 @@ describe('rows from the stored state', () => {
       a: { url: 'http://a/remoteEntry.json', version: '1.2.3', missing: { reason: 'no-graph' } },
       b: { url: 'http://b/remoteEntry.json', missing: { reason: 'no-graph' } },
     });
-    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('lists a specifier once per package, and one file under two packages', async () => {
-    const { files } = await loadImportGraph(
-      sourceOf(
+  it('lists a specifier once per package, and one file under two packages', () => {
+    const { files } = build(
+      pageOf(
         { a: { graph: null } },
         {
           __GLOBAL__: {
@@ -140,9 +129,9 @@ describe('rows from the stored state', () => {
     ]);
   });
 
-  it('gives a version as text', async () => {
-    const { files, remotes } = await loadImportGraph(
-      sourceOf({
+  it('gives a version as text', () => {
+    const { files, remotes } = build(
+      pageOf({
         a: { graph: null, version: 7, scoped: { own: { tag: 1, entries: { own: 'own.js' } } } },
       })
     );
@@ -151,9 +140,9 @@ describe('rows from the stored state', () => {
     expect(files['http://a/own.js']!.entries![0]!.version).toBe('1');
   });
 
-  it('ignores a stored package of a remote that is gone', async () => {
-    const { files } = await loadImportGraph(
-      sourceOf(
+  it('ignores a stored package of a remote that is gone', () => {
+    const { files } = build(
+      pageOf(
         { a: { graph: null } },
         { __GLOBAL__: { x: [{ tag: '1.0.0', remotes: [copy('gone', { x: 'x.js' })] }] } }
       )
@@ -164,8 +153,8 @@ describe('rows from the stored state', () => {
 });
 
 describe('rows from the graphs', () => {
-  it('resolves what each file imports, and picks only the fields it knows', async () => {
-    serve({
+  it('resolves what each file imports, and picks only the fields it knows', () => {
+    const graphs = {
       'http://a/nf-graph.json': ok({
         extra: true,
         files: {
@@ -174,10 +163,8 @@ describe('rows from the graphs', () => {
           'lazy.js': { static: ['core'] },
         },
       }),
-    });
-    const { files, remotes } = await loadImportGraph(
-      sourceOf({ a: { exposes: { './x': 'x.js' } } })
-    );
+    };
+    const { files, remotes } = build(pageOf({ a: { exposes: { './x': 'x.js' } } }), graphs);
 
     expect(files).toEqual({
       'http://a/x.js': {
@@ -198,14 +185,6 @@ describe('rows from the graphs', () => {
     expect(remotes['a']).toEqual({ url: 'http://a/remoteEntry.json' });
   });
 
-  it('asks the server for the newest graph', async () => {
-    await loadImportGraph(sourceOf({ a: {} }));
-
-    expect(fetchMock.mock.calls).toEqual([
-      ['http://a/nf-graph.json', { cache: 'no-cache', signal: expect.any(AbortSignal) }],
-    ]);
-  });
-
   it.each([
     '../b/x.js',
     '..',
@@ -220,18 +199,19 @@ describe('rows from the graphs', () => {
     'x.js#b',
     '',
     ' ',
-  ])('skips the file %j, which never reaches another remote', async key => {
+  ])('skips the file %j, which never reaches another remote', key => {
     const files = { [key]: { name: 'mine' }, 'ok.js': {} };
-    serve({
+    const graphs = {
       'http://s/a/nf-graph.json': ok({ files }),
       'http://r/nf-graph.json': ok({ files }),
-    });
-    const graph = await loadImportGraph(
-      sourceOf(
+    };
+    const graph = build(
+      pageOf(
         { r: {}, a: {}, b: { graph: null, exposes: { './x': 'x.js' } }, root: { graph: null } },
         {},
         { a: 'http://s/a/', b: 'http://s/a/b/', root: 'http://s/' }
-      )
+      ),
+      graphs
     );
 
     expect(graph.files).toEqual({
@@ -244,86 +224,57 @@ describe('rows from the graphs', () => {
 });
 
 describe('remotes without a graph', () => {
-  it('says why, and never fails the others', async () => {
-    const graph = (host: string) => `http://${host}/nf-graph.json`;
-    serve({
-      [graph('ok')]: ok({ files: { 'c.js': {} } }),
-      [graph('html')]: text('<!doctype html>'),
-      [graph('empty')]: text(''),
-      [graph('none')]: ok({}),
-      [graph('null')]: ok(null),
-      [graph('list')]: ok({ files: [{}] }),
-      [graph('string')]: ok({ files: 'abc' }),
-      [graph('null-row')]: ok({ files: { 'c.js': {}, 'x.js': null } }),
-      [graph('true-row')]: ok({ files: { 'c.js': {}, 'x.js': true } }),
-      [graph('text-list')]: ok({ files: { 'x.js': { static: 'abc' } } }),
-      [graph('null-list')]: ok({ files: { 'x.js': { dynamic: null } } }),
-      [graph('down')]: () => Promise.reject(new TypeError('Failed to fetch')),
+  it('says why, and never fails the others', () => {
+    const invalid = {
+      html: { text: '<!doctype html>' },
+      empty: { text: '' },
+      none: ok({}),
+      null: ok(null),
+      list: ok({ files: [{}] }),
+      string: ok({ files: 'abc' }),
+      'null-row': ok({ files: { 'c.js': {}, 'x.js': null } }),
+      'true-row': ok({ files: { 'c.js': {}, 'x.js': true } }),
+      'text-list': ok({ files: { 'x.js': { static: 'abc' } } }),
+      'null-list': ok({ files: { 'x.js': { dynamic: null } } }),
+    };
+    const gone = { missing: { reason: 'http', status: 404 } };
+    const answers: Record<string, GraphFile> = {
+      ok: ok({ files: { 'c.js': {} } }),
+      gone,
+      ...invalid,
+    };
+    const page = pageOf({
+      ...Object.fromEntries(
+        Object.keys(answers).map(host => [host, { exposes: { './x': 'x.js' } }])
+      ),
+      off: { graph: null },
+      up: { graph: '../nf-graph.json' },
+      dots: { graph: '%2e%2e' },
+      url: { graph: 'http://b/nf-graph.json' },
+      odd: { graph: { a: 1 } },
     });
-    const hosts = ['ok', 'html', 'empty', 'none', 'null', 'list', 'string'];
-    const more = ['null-row', 'true-row', 'text-list', 'null-list', 'down', 'gone'];
-    const { remotes, files } = await loadImportGraph(
-      sourceOf({
-        ...Object.fromEntries(
-          [...hosts, ...more].map(host => [host, { exposes: { './x': 'x.js' } }])
-        ),
-        off: { graph: null },
-        up: { graph: '../nf-graph.json' },
-        dots: { graph: '%2e%2e' },
-        url: { graph: 'http://b/nf-graph.json' },
-        odd: { graph: { a: 1 } },
-      })
+    const { remotes, files } = build(
+      page,
+      Object.fromEntries(
+        Object.entries(answers).map(([host, answer]) => [`http://${host}/nf-graph.json`, answer])
+      )
     );
 
     const missing = Object.entries(remotes).map(([name, remote]) => [name, remote.missing]);
     expect(Object.fromEntries(missing)).toEqual({
       ok: undefined,
-      html: { reason: 'invalid' },
-      empty: { reason: 'invalid' },
-      none: { reason: 'invalid' },
-      null: { reason: 'invalid' },
-      list: { reason: 'invalid' },
-      string: { reason: 'invalid' },
-      'null-row': { reason: 'invalid' },
-      'true-row': { reason: 'invalid' },
-      'text-list': { reason: 'invalid' },
-      'null-list': { reason: 'invalid' },
-      down: { reason: 'network' },
-      gone: { reason: 'http', status: 404 },
+      gone: gone.missing,
+      ...Object.fromEntries(Object.keys(invalid).map(name => [name, { reason: 'invalid' }])),
       off: { reason: 'no-graph' },
       up: { reason: 'bad-name' },
       dots: { reason: 'bad-name' },
       url: { reason: 'bad-name' },
       odd: { reason: 'bad-name' },
     });
+    for (const name of ['off', 'up', 'dots', 'url', 'odd'])
+      expect(graphUrlOf(page.remotes[name]!)).toBeUndefined();
     // Unknown, not "imports nothing", and nothing of a graph that is only half right.
     expect(files['http://null-row/x.js']).toEqual({ remote: 'null-row', exposes: ['./x'] });
     expect(files).not.toHaveProperty(['http://null-row/c.js']);
-  });
-
-  it('gives the whole call one time limit, also for a body that stalls', async () => {
-    const abort = new AbortController();
-    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(abort.signal);
-    const stall = () =>
-      new Promise<never>((_, reject) =>
-        abort.signal.addEventListener('abort', () => reject(abort.signal.reason))
-      );
-    serve({
-      'http://ok/nf-graph.json': ok({ files: { 'x.js': {} } }),
-      'http://body/nf-graph.json': () =>
-        Promise.resolve({ ok: true, text: stall, json: stall } as unknown as Response),
-      'http://slow/nf-graph.json': stall,
-    });
-    const pending = loadImportGraph(sourceOf({ ok: {}, body: {}, slow: {} }));
-    setTimeout(() => abort.abort(new DOMException('late', 'TimeoutError')), 5);
-    const { remotes, files } = await pending;
-
-    expect(timeout.mock.calls).toEqual([[10_000]]);
-    expect(remotes).toMatchObject({
-      body: { missing: { reason: 'timeout' } },
-      slow: { missing: { reason: 'timeout' } },
-    });
-    expect(remotes['ok']).not.toHaveProperty('missing');
-    expect(files).toHaveProperty(['http://ok/x.js', 'imports']);
   });
 });

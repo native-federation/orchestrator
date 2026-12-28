@@ -1,5 +1,4 @@
-import type { ScopedExternals, SharedExternals } from '../externals/external.contract';
-import type { RemoteName, Remotes } from '../remote/remote-info.contract';
+import type { RemoteName } from '../remote/remote-info.contract';
 
 type FileUrl = string;
 
@@ -47,14 +46,3 @@ export type NFImportGraphState =
   | { status: 'loading'; startedAt: number }
   | { status: 'done'; startedAt: number; graph: NFImportGraph }
   | { status: 'failed'; startedAt: number; error: string };
-
-/** Not covered by semver. A copy of the stored state, in which the urls of `remotes` are absolute. */
-export type ImportGraphSource = {
-  remotes: Remotes;
-  scoped: ScopedExternals;
-  shared: SharedExternals;
-  /** An absolute url, or the specifier when nothing maps it. */
-  resolve: (specifier: string, fromUrl: FileUrl) => string;
-};
-
-export type LoadImportGraph = (source: ImportGraphSource) => Promise<NFImportGraph>;

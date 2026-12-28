@@ -6,6 +6,7 @@ import type { ForProvidingRemoteEntries } from './for-providing-remote-entries.p
 import type { ForRemoteInfoStorage } from './for-remote-info-storage.port';
 import type { ForScopedExternalsStorage } from './for-scoped-externals-storage.port';
 import type { ForSharedExternalsStorage } from './for-shared-externals-storage.port';
+import type { ForProvidingImportGraphs } from './for-providing-import-graphs.port';
 import type { ForSSE } from './for-sse.port';
 
 export type DrivingContract = {
@@ -18,4 +19,6 @@ export type DrivingContract = {
   sharedExternalsRepo: ForSharedExternalsStorage;
   browser: ForBrowserTasks;
   sse: ForSSE;
+  // Optional: without it, such as on Node.js, no import graph is published.
+  importGraphProvider?: ForProvidingImportGraphs;
 };

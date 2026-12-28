@@ -228,9 +228,9 @@ export type ModeOptions = {
   devtools?: {
     enable?: boolean;
     exposeState?: boolean;
+    importGraph?: boolean;
     preferDevBuilds?: boolean;
     transformRemoteEntryFn?: (entry: FetchedRemoteEntry) => FetchedRemoteEntry | Promise<FetchedRemoteEntry>;
-    loadImportGraphFn?: ((source: ImportGraphSource) => Promise<NFImportGraph>) | false;
   };
   convertLegacyRemoteEntryFn?: (legacy: { $version?: string }) => FederationInfo;
 };
@@ -272,7 +272,7 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | devtools.exposeState            | `true`      | Lets tools read what the orchestrator stored: `get`, `loadImportGraph` and `importGraphState` on [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools). Set to `false` to keep the state, for example that of a custom storage, unreadable for page scripts. |
 | devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging).                                               |
 | devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                                                                  |
-| devtools.loadImportGraphFn      | built in    | Loads the import graph for tools. `false` turns it off: `loadImportGraph` and `importGraphState` are not published. See [The import graph](#the-import-graph).                                                                                                                 |
+| devtools.importGraph            | `true`      | Lets tools load [the import graph](#the-import-graph) of the page. Set to `false` to not publish `loadImportGraph` and `importGraphState`.                                                                                                                                     |
 
 #### Older remotes
 
@@ -414,7 +414,7 @@ globalThis.__NF_ORCHESTRATOR__ = {
       namespace: '__NATIVE_FEDERATION__',
       keys: ['cache'],
       get: key => {}, // a copy of the stored value; absent when devtools.exposeState is false
-      loadImportGraph: () => {}, // absent when devtools.loadImportGraphFn is false
+      loadImportGraph: () => {}, // both absent when devtools.importGraph is false
       importGraphState: () => {},
     },
   },
@@ -437,30 +437,11 @@ To turn it off, for example in production:
 
 ```typescript
 initFederation('http://example.org/manifest.json', {
-  devtools: { loadImportGraphFn: isProduction ? false : undefined },
+  devtools: { importGraph: !isProduction },
 });
 ```
 
-The loader is then still in your bundle. To leave it out, create your own `initFederation` with `createInitFederation`, which takes the same options:
-
-```typescript
-import { createInitFederation } from '@softarc/native-federation-orchestrator';
-
-const initFederation = createInitFederation();
-```
-
-A bundler that removes unused code drops the loader then. To download it only when a tool asks for the graph, pass it as a lazy import:
-
-```typescript
-const initFederation = createInitFederation({
-  loadImportGraphFn: source =>
-    import('@softarc/native-federation-orchestrator/import-graph').then(m =>
-      m.loadImportGraph(source)
-    ),
-});
-```
-
-A quickstart page can't set options, so it can't turn the graph off.
+`devtools.exposeState: false` and `devtools.enable: false` turn it off too. A quickstart page can't set options, so it can't turn the graph off.
 
 The descriptor gets two more functions once the first import map is given to the browser. When they are absent, the graph is not available, or not yet:
 
@@ -505,7 +486,7 @@ type NFImportGraph = {
 | `timeout`  | The graph was not there within 10 seconds, the limit for all remotes together |
 | `invalid`  | The file is not a graph                                                       |
 
-From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What the loader receives (`ImportGraphSource`) is not covered, and neither is what `get` returns. All names in the result are written by the remotes, so show them as text, never as HTML.
+From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
 
 The switches above only decide what the orchestrator publishes. The graph file itself is a public file next to the remote's other files; build the remote with `features.importGraph: false` to leave it out.
 
@@ -517,8 +498,5 @@ The switches above only decide what the orchestrator publishes. The graph file i
 - Remotes that other pages stored are listed and requested too.
 - With es-module-shims, URLs are relative to the page's URL at startup. A remote added by a relative URL after a route change that moves the base doesn't load there, and the graph doesn't show that.
 - Per namespace the last init answers. If it fails before its import map is set, the functions of the first are gone.
-- A host that replaces adapters has to do so before it calls `INIT_FLOW_FACTORY`: with a loader, a browser adapter set on the old object later is ignored, and the one in the result only has the methods of the adapter contract.
-- A host that composes init itself, from `createConfigHandlers` and `createDriving`, has to pass `loadImportGraphFn` itself.
-- A host that calls `createInitDrivers` itself, instead of `INIT_FLOW_FACTORY`, gets no functions. The same goes for Node.js, which has no page.
-- The state stays `'loading'` when the import of the loader never settles.
+- On Node.js there is no page, so there is no graph.
 - It is tested in Chromium, not in Firefox or Safari.

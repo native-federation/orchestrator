@@ -4,6 +4,7 @@ import type { ForDeterminingSharedExternals } from './for-determining-shared-ext
 import type { ForPoolingSharedExternals } from './for-pooling-shared-externals.port';
 import type { ForPoolingDynamicExternals } from './for-pooling-dynamic-externals.port';
 import type { ForDecidingServingBuilds } from './for-deciding-serving-builds.port';
+import type { ForExposingImportGraph } from './for-exposing-import-graph.port';
 import type { ForExposingModuleLoader } from './for-exposing-module-loader.port';
 import type { ForGeneratingImportMap } from './for-generating-import-map';
 import type { ForGettingRemoteEntries } from './for-getting-remote-entries.port';
@@ -23,6 +24,7 @@ export type InitDriversContract = {
   generateImportMap: ForGeneratingImportMap;
   commitChanges: ForCommittingChanges;
   rollbackChanges: ForRollingBackChanges;
+  exposeImportGraph: ForExposingImportGraph;
   exposeModuleLoader: ForExposingModuleLoader;
   getRemoteEntry: ForGettingRemoteEntry;
   updateCache: ForUpdatingCache;

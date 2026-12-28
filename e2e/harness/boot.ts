@@ -1,4 +1,4 @@
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from 'lib/core/init-federation';
 import { localStorageEntry, sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';

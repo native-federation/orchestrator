@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { ImportMap } from 'lib/core/1.domain';
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from 'lib/core/init-federation';
 import { globalThisStorageEntry } from 'lib/core/4.config/storage/global-this.storage';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 

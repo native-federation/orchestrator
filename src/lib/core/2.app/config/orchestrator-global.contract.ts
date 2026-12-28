@@ -16,7 +16,7 @@ type NFOrchestratorStorageInfo = Readonly<{
   // Returns a copy of the committed value, undefined for unknown keys. Absent when the host opted out.
   get?: (key: string) => unknown;
 }> &
-  // Absent without `devtools.loadImportGraphFn`, when the host opted out, and before the first import map.
+  // Absent when the host opted out, and before the first import map.
   Readonly<Partial<ImportGraphFunctions>>;
 
 type NFOrchestratorGlobal = Readonly<{

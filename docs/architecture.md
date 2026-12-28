@@ -629,7 +629,6 @@ The repository is organized **flow-first**: every published subpath of the packa
 | `…/node`                                    | `src/lib/node/`                  | `src/lib/node.index.ts`     |
 | `…/module-federation`                       | `src/lib/module-federation/`     | `src/lib/module-federation.index.ts` |
 | `…/v4`                                      | `src/lib/v4/`                    | `src/lib/v4.index.ts`       |
-| `…/import-graph`                            | `src/lib/import-graph/`          | `src/lib/import-graph.index.ts` |
 | `…/quickstart.mjs`, `…/quickstart-v5.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
 
 ### Core
@@ -648,7 +647,7 @@ core/
   3.adapters/          Browser, http, storage, version-check and remote-entry implementations of the driving ports
   4.config/            Default config handlers (logging, storage, import-map, mode, host)
   5.di/                Wiring: driver/adapter/config factories and the federation result builder
-  init-federation.ts   createInitFederation(), which makes the public initFederation()
+  init-federation.ts   The public initFederation() entry point
 ```
 
 The dynamic flow is part of core: `initFederation()` always returns an `initRemoteEntry` function, built from the same flow factory as the initial pipeline.
@@ -659,7 +658,6 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 - `node/` — the Node platform (`/node`): fs-based adapters, the node-loader client, and `initNodeFederation()`. Runs core's flows with its own adapters injected.
 - `module-federation/` — the Module Federation bridge (`/module-federation`): `getShared()` reads the stored shared externals into MF share infos. Depends on core's domain and contracts.
 - `v4/` — the Native Federation 4 remoteEntry converter (`/v4`). Depends on core's types only; `build.js` fails if any bundle other than `/v4` and `quickstart.mjs` includes it.
-- `import-graph/` — the loader of the [import graph](./config.md#the-import-graph) (`/import-graph`). Depends on core's domain types only. Core knows it as the option `devtools.loadImportGraphFn`; `init-federation.ts` at the root of `src/lib/` passes it to `createInitFederation()` and so makes the public `initFederation()`. `build.js` fails if a bundle that shouldn't have it includes it, or if a host that only imports `createInitFederation` can't drop it.
 - `utils/` — small shared helpers (`Optional`, path utils, `cloneEntry`).
 - `testing/` — shared vitest mocks (not published).
 
@@ -670,7 +668,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 Enforced by ESLint (`no-restricted-imports` in `eslint.config.js`):
 
 1. Internal code never imports a `*.index.ts` barrel — those are for package consumers only. Import the concrete module instead.
-2. `audit`, `node`, `module-federation` and `import-graph` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
+2. `audit`, `node` and `module-federation` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
 3. `core/1.domain` is pure: it imports nothing from core's outer layers (`2.app`, `3.adapters`, `4.config`, `5.di`). Logging and storage stay with the caller: a domain function returns what the step should log or write (for example `buildPools` returns the externals whose pool label joined nothing, and the pooling step logs them).
 4. Only `core/5.di` imports the pipeline steps (`core/2.app/steps/**`), which it wires into the flows. Everything else, flows and adapters included, reaches a step through its driver port. `src/lib/testing` is exempt, since the test harness runs the real steps.
 5. A step never imports another step, i.e. any module `5.di` wires (`init.factory.ts`). Steps share code through `1.domain`, or through a template that is not itself a step, such as `store-remote-entry` (used by `process-remote-entries` and `update-cache`) or `apply-winner` (used by `determine-shared-externals` and `decide-serving-builds`).

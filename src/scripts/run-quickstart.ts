@@ -1,5 +1,5 @@
 import type { NFOptions } from 'lib/core/2.app/config/config.contract';
-import { initFederation } from 'lib/init-federation';
+import { initFederation } from 'lib/core/init-federation';
 import { consoleLogger } from 'lib/core/4.config/logging/console.logger';
 import { useShimImportMap } from 'lib/core/4.config/import-map/use-import-shim';
 import { announceInitReady } from './announce-init-ready';
