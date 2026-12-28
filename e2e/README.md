@@ -40,13 +40,13 @@ declared, the static import throws and the test fails.
   their own.
 - **`server.ts`** — one HTTP server that dispatches on the `Host` header, and compiles a portfolio into
   the files a browser needs: each `remoteEntry.json`, one ES module per declared entrypoint, one per
-  exposed module, one per chunk. Chromium is launched with `--host-resolver-rules=MAP * 127.0.0.1:<port>`,
+  exposed module, one per chunk, and the graph file of a remote with an `importGraph`. Chromium is launched with `--host-resolver-rules=MAP * 127.0.0.1:<port>`,
   so `http://mfe1/` really is a separate origin to the browser — real CORS, real `Referer`, real
   import-map scope matching. The generated externals record themselves in `globalThis.__nfCopies` on
   evaluation, which is how copy counts are measured rather than inferred.
 - **`boot.ts`** — runs in the page, bundled by esbuild straight from `src/lib`. Exposes `init` and
   `initRemoteEntry`, plus readers and actions (`maps`, `load`, `lazy`, `resolve`, `preload`, `links`, `copies`,
-  `storage`, `session`) on `window.__nfe2e`. Loaded as a
+  `storage`, `session`, `graph`, `resolved`) on `window.__nfe2e`. Loaded as a
   **classic** script on purpose: a `type="module"` boot would itself be a module load, and a native
   import map has to be installed before the first one.
 - **`federation.ts`** — the Playwright fixture. Server and browser are worker-scoped, `nf` is per test.
@@ -96,6 +96,15 @@ Uses the harness. It checks what the library hands `preloadInDOM` against what t
 each preloaded file is downloaded once, never twice, and a file of a copy the map does not serve is never
 downloaded. Runs on native import maps and in es-module-shims shim mode, plus, on native import maps only, a
 module's lazy chunk imported at runtime, relative and bare, with its integrity row, and the case of an eager preload followed by a later import map.
+
+## `devtools/` — the import graph against the browser
+
+Uses the harness. Every file of a remote with an `importGraph` records what its own `import.meta.resolve` says about
+each name it imports, and `loadImportGraph()` must give the same answers: with remotes loaded at runtime, on a warm
+page, in the `strict` share scope, in nested folders and after a route change. Runs on native import maps and in
+es-module-shims with `mapOverrides` off and on. A relative remote loaded after a route change runs on native import maps
+only, since es-module-shims keeps the base URL of the page's start. One documented limit, a host's own import map, is
+pinned with the exact lines that differ.
 
 ## `legacy/` — remotes built with Native Federation 4
 

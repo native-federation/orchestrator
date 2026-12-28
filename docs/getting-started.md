@@ -124,6 +124,8 @@ It also converts the metadata of remotes built with Native Federation 4 (see [Re
 <script src="https://unpkg.com/@softarc/native-federation-orchestrator@latest/quickstart-v5.mjs"></script>
 ```
 
+Both scripts let devtools read [the import graph](./config.md#the-import-graph) of the page. They have no option to switch that off; call `initFederation` yourself if you need to.
+
 ### Component Rendering
 
 ```html

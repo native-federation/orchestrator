@@ -98,6 +98,7 @@ Each micro frontend provides a **remoteEntry.json** file that describes its avai
 - **exposes**: Available components for consumption
 - **shared**: Dependencies that can be shared with other micro frontends, also referred to as "externals".
 - **chunks** and **chunkImports**: Optional. The internal chunks of each build, with the ones to preload, and the chunks the remote imports by a bare name (see [Chunks](#chunks)).
+- **importGraph**: Optional. The name of the file that lists what each of the remote's files imports. It is stored with the remote and only read for tools (see [The import graph](./config.md#the-import-graph)).
 
 ### 3. Optimized Dependency Resolution
 
@@ -310,6 +311,7 @@ classDiagram
         exposes: RemoteModule[]
         integrity?: HashRow[]
         chunkImports?: Map<.string, string>
+        importGraph?: string
     }
 
     class HashRow {
@@ -627,6 +629,7 @@ The repository is organized **flow-first**: every published subpath of the packa
 | `…/node`                                    | `src/lib/node/`                  | `src/lib/node.index.ts`     |
 | `…/module-federation`                       | `src/lib/module-federation/`     | `src/lib/module-federation.index.ts` |
 | `…/v4`                                      | `src/lib/v4/`                    | `src/lib/v4.index.ts`       |
+| `…/import-graph`                            | `src/lib/import-graph/`          | `src/lib/import-graph.index.ts` |
 | `…/quickstart.mjs`, `…/quickstart-v5.mjs`, `…/node-loader/loader.mjs` | `src/scripts/` | (standalone script bundles) |
 
 ### Core
@@ -656,6 +659,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 - `node/` — the Node platform (`/node`): fs-based adapters, the node-loader client, and `initNodeFederation()`. Runs core's flows with its own adapters injected.
 - `module-federation/` — the Module Federation bridge (`/module-federation`): `getShared()` reads the stored shared externals into MF share infos. Depends on core's domain and contracts.
 - `v4/` — the Native Federation 4 remoteEntry converter (`/v4`). Depends on core's types only; `build.js` fails if any bundle other than `/v4` and `quickstart.mjs` includes it.
+- `import-graph/` — the loader of the [import graph](./config.md#the-import-graph) (`/import-graph`). Depends on core's domain types only. Core knows it as the option `devtools.loadImportGraphFn`; `build.js` fails if any bundle other than `/import-graph` and the two quickstarts includes it, or if one of these lacks it.
 - `utils/` — small shared helpers (`Optional`, path utils, `cloneEntry`).
 - `testing/` — shared vitest mocks (not published).
 
@@ -666,7 +670,7 @@ The dynamic flow is part of core: `initFederation()` always returns an `initRemo
 Enforced by ESLint (`no-restricted-imports` in `eslint.config.js`):
 
 1. Internal code never imports a `*.index.ts` barrel — those are for package consumers only. Import the concrete module instead.
-2. `audit`, `node` and `module-federation` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
+2. `audit`, `node`, `module-federation` and `import-graph` may depend on `core` and `utils`, never on each other. `core` depends on no flow folder.
 3. `core/1.domain` is pure: it imports nothing from core's outer layers (`2.app`, `3.adapters`, `4.config`, `5.di`). Logging and storage stay with the caller: a domain function returns what the step should log or write (for example `buildPools` returns the externals whose pool label joined nothing, and the pooling step logs them).
 4. Only `core/5.di` imports the pipeline steps (`core/2.app/steps/**`), which it wires into the flows. Everything else, flows and adapters included, reaches a step through its driver port. `src/lib/testing` is exempt, since the test harness runs the real steps.
 5. A step never imports another step, i.e. any module `5.di` wires (`init.factory.ts`). Steps share code through `1.domain`, or through a template that is not itself a step, such as `store-remote-entry` (used by `process-remote-entries` and `update-cache`) or `apply-winner` (used by `determine-shared-externals` and `decide-serving-builds`).

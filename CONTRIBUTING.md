@@ -8,7 +8,7 @@ We love seeing fresh ideas and improvements! Before diving into major architectu
 
 For the smoothest experience, we find that contributions focusing on functionality, bug fixes, and meaningful improvements tend to have the quickest path to merge. Style tweaks are great, but if that's the main focus, consider bundling them with a feature or fix to maximize impact.
 
-To find your way around the codebase, see [Source Code Organization](./docs/architecture.md#source-code-organization) - in short: one folder per published subpath under `src/lib/` (`core/`, `audit/`, `node/`, `module-federation/`), with the `*.index.ts` barrels at the root of `src/lib/` defining each subpath's public API.
+To find your way around the codebase, see [Source Code Organization](./docs/architecture.md#source-code-organization) - in short: one folder per published subpath under `src/lib/` (`core/`, `audit/`, `node/`, `module-federation/`, `import-graph/`), with the `*.index.ts` barrels at the root of `src/lib/` defining each subpath's public API.
 
 Every arrow below means "may import" - this direction is enforced by ESLint, so a PR that crosses a flow boundary (or imports a `*.index.ts` barrel from internal code) will fail the lint step:
 
@@ -23,6 +23,7 @@ graph LR
         AUDIT["audit/<br/>externals audit<br/>(/audit)"]
         NODE["node/<br/>fs adapters · loader client<br/>initNodeFederation (/node)"]
         MF["module-federation/<br/>getShared share infos<br/>(/module-federation)"]
+        IG["import-graph/<br/>import graph loader<br/>(/import-graph)"]
 
         UTILS["utils/<br/>Optional · path · cloneEntry"]
         TESTING["testing/<br/>vitest mocks, used by *.spec.ts only<br/>(not published)"]
@@ -33,21 +34,24 @@ graph LR
     BARRELS --> AUDIT
     BARRELS --> NODE
     BARRELS --> MF
+    BARRELS --> IG
 
     AUDIT -->|contracts| CORE
     NODE -->|flows, own adapters injected| CORE
     MF -->|domain, contracts| CORE
+    IG -->|domain types| CORE
 
     CORE --> UTILS
     NODE --> UTILS
     MF --> UTILS
+    IG --> UTILS
     TESTING -.-> CORE
 
     style CORE fill:#e8f0fe,stroke:#4285f4
     style BARRELS fill:#fef7e0,stroke:#f9ab00
 ```
 
-Notably absent arrows: `core` never imports a flow folder, and `audit`, `node` and `module-federation` never import each other.
+Notably absent arrows: `core` never imports a flow folder, and `audit`, `node`, `module-federation` and `import-graph` never import each other.
 
 ## Quick Start
 
