@@ -11,6 +11,7 @@ export type ModeProfileConfig = {
 
 export type ModeDevtoolsConfig = {
   enable: boolean;
+  exposeState: boolean;
   preferDevBuilds: boolean;
   transformRemoteEntryFn?: TransformRemoteEntry;
 };

@@ -81,8 +81,17 @@ export function createStoreRemoteEntry(
   };
 
   function addRemoteInfoToStorage(remoteEntry: RemoteEntry): void {
-    const { name, url, remoteEntryUrl, version, exposes, integrity, chunkImports, chunks } =
-      remoteEntry;
+    const {
+      name,
+      url,
+      remoteEntryUrl,
+      version,
+      exposes,
+      integrity,
+      chunkImports,
+      chunks,
+      importGraph,
+    } = remoteEntry;
     ports.remoteInfoRepo.addOrUpdate(name, {
       remoteEntryUrl,
       scopeUrl: _path.getScope(url),
@@ -94,6 +103,7 @@ export function createStoreRemoteEntry(
       })),
       ...(integrity ? { integrity: toHashRows(remoteEntry) } : {}),
       ...(chunkImports ? { chunkImports } : {}),
+      ...(importGraph ? { importGraph } : {}),
     });
   }
 

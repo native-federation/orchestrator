@@ -60,6 +60,14 @@ describe('config.mode', () => {
     expect(createModeConfig({ devtools: { enable: false } }).devtools.enable).toBe(false);
   });
 
+  it('should expose the state unless devtools or devtools.exposeState are off', () => {
+    expect(createModeConfig({}).devtools.exposeState).toBe(true);
+    expect(createModeConfig({ devtools: { exposeState: false } }).devtools.exposeState).toBe(false);
+    expect(
+      createModeConfig({ devtools: { enable: false, exposeState: true } }).devtools.exposeState
+    ).toBe(false);
+  });
+
   it('should leave dev precedence off unless asked for', () => {
     expect(createModeConfig({}).devtools.preferDevBuilds).toBe(false);
   });

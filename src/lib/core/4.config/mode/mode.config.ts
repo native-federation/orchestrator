@@ -36,6 +36,7 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
     profile: { ...defaultProfile, ...(override.profile ?? {}) },
     devtools: {
       enable: enableDevtools,
+      exposeState: enableDevtools && (override.devtools?.exposeState ?? true),
       preferDevBuilds: enableDevtools && (override.devtools?.preferDevBuilds ?? false),
       transformRemoteEntryFn: override.devtools?.transformRemoteEntryFn,
     },

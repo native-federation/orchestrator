@@ -15,6 +15,7 @@ export type RemoteInfo = {
   exposes: RemoteModule[];
   integrity?: HashRow[];
   chunkImports?: Record<string, string>;
+  importGraph?: string;
 };
 
 export type Remotes = Record<string, RemoteInfo>;

@@ -260,4 +260,19 @@ describe('createConfigHandlers: publishing the descriptor', () => {
 
     expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
+
+  it.each([
+    ['devtools.exposeState', { devtools: { exposeState: false } }],
+    ['exposeStorageGetter', { exposeStorageGetter: false }],
+    ['exposeStorageGetter', { exposeStorageGetter: false, devtools: { exposeState: true } }],
+  ])('publishes no state with %s: false', (_, options) => {
+    createConfigHandlers(options);
+
+    expect(globalThis.__NF_ORCHESTRATOR__!.storage['__NATIVE_FEDERATION__']).toEqual({
+      version,
+      type: 'globalThis',
+      namespace: '__NATIVE_FEDERATION__',
+      keys: ['cache'],
+    });
+  });
 });

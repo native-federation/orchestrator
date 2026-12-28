@@ -31,6 +31,7 @@ type StorageOptions = {
   storage?: StorageEntryCreator;
   clearStorage?: boolean;
   storageNamespace?: string;
+  /** @deprecated Use `devtools.exposeState`. */
   exposeStorageGetter?: boolean;
 };
 

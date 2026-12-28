@@ -11,7 +11,7 @@ import { eagerRows } from 'lib/testing/chunk-specifiers';
  * drops one fails here, and the fix is to update the list and say so in the release notes.
  *
  * The keys are read off what a real page commits, so the portfolio below must exercise every optional
- * field: a host with a version, integrity and bare chunks, eager chunks on every owner (an exposed module, a shared and a scoped external), a
+ * field: a host with a version, an import graph, integrity and bare chunks, eager chunks on every owner (an exposed module, a shared and a scoped external), a
  * subpool (`servedBy`), an island (`poolCause`) and a stored election (`poolName`, `poolWinner`).
  */
 describe('stored shape', () => {
@@ -61,6 +61,7 @@ describe('stored shape', () => {
             exposed: { exposes: { './App': ['chunk-app.js'] } },
           },
           version: '1.0.0',
+          importGraph: 'nf-graph.json',
           integrity: { 'fw_core.js': 'sha384-pinned', 'app.js': 'sha384-pinned' },
           chunkImports: {
             '@pin-chunk/app': 'chunk-app.js',
@@ -129,7 +130,15 @@ describe('stored shape', () => {
         'servedBy',
         'strictVersion',
       ],
-      remoteInfo: ['chunkImports', 'exposes', 'integrity', 'remoteEntryUrl', 'scopeUrl', 'version'],
+      remoteInfo: [
+        'chunkImports',
+        'exposes',
+        'importGraph',
+        'integrity',
+        'remoteEntryUrl',
+        'scopeUrl',
+        'version',
+      ],
       hashRow: ['hashes', 'packages'],
       remoteModule: ['eagerChunks', 'file', 'moduleName'],
       scopedVersion: ['eagerChunks', 'entries', 'preload', 'tag'],

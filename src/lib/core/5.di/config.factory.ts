@@ -12,7 +12,12 @@ export const createConfigHandlers = (overrides: NFOptions): ConfigContract => {
     ...createImportMapConfig(overrides),
     ...createHostConfig(overrides),
     ...logConfig,
-    ...createStorageConfig(overrides, logConfig.log, modeConfig.devtools.enable),
+    ...createStorageConfig(
+      overrides,
+      logConfig.log,
+      modeConfig.devtools.enable,
+      modeConfig.devtools.exposeState
+    ),
     ...modeConfig,
   };
 };
