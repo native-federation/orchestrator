@@ -182,8 +182,8 @@ the committed map serves of it:
 
 | situation | action | delta map |
 | --- | --- | --- |
-| the map serves none of it | `share`; the remote becomes its serving build | global: `imports[spec] = own file`; named: own scope |
-| one build serves every entrypoint the remote ships of it, at a tag no `strictVersion` range of the remote rejects | `skip`, in a `skip` row of its tag | nothing new in `imports`; named: scope entries to every file that build serves of the package |
+| the map serves none of it | `share`; the remote becomes its serving build | global: `imports[spec] = own file`, and own scope; named: own scope |
+| one build serves every entrypoint the remote ships of it, at a tag no `strictVersion` range of the remote rejects | `skip`, in a `skip` row of its tag | nothing new in `imports`; own scope for names an earlier load opened, as the browser may have dropped their `imports` row; named: scope entries to every file that build serves of the package |
 | the map lacks an entrypoint the remote ships, or serves the package from two builds | `scope` | the whole package from its own files, in its own scope |
 | a `strictVersion` range rejects the map's tag | `scope` + warning (throws under `strictExternalCompatibility`) | as above |
 | `singleton: false` | — | own scope |

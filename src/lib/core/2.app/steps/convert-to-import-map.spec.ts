@@ -4,7 +4,10 @@ import { RemoteEntry, SharedInfoActions } from 'lib/core/1.domain';
 import { ConfigContract } from 'lib/core/2.app/config';
 import { NFError } from 'lib/core/native-federation.error';
 import { mockConfig } from 'lib/testing/config.mock';
-import { mockRemoteEntry_MFE2 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
+import {
+  mockRemoteEntry_MFE1,
+  mockRemoteEntry_MFE2,
+} from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1, mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
 import {
   mockSharedInfoA,
@@ -310,6 +313,60 @@ describe('createConvertToImportMap', () => {
           'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
           'dep-b': mockScopeUrl_MFE2({ file: 'dep-b.js' }),
         },
+        scopes: {
+          [mockScopeUrl_MFE2()]: {
+            'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
+            'dep-b': mockScopeUrl_MFE2({ file: 'dep-b.js' }),
+          },
+        },
+      });
+    });
+
+    it('should map what an earlier load opened, and only that, for a remote that follows it', async () => {
+      const entries = { 'dep-a': 'dep-a.js', 'dep-a/sub': 'dep-a-sub.js' };
+      await convertToImportMap({
+        entry: mockRemoteEntry_MFE1({ exposes: [], shared: [mockSharedInfoA.v2_1_2({ entries })] }),
+        actions: { 'dep-a': { action: 'share' } },
+      });
+
+      // Init's map serves dep-b: a row for it would override what a page's own map says.
+      const importMap = await convertToImportMap({
+        entry: mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: [mockSharedInfoA.v2_1_2(), mockSharedInfoB.v2_1_2()],
+        }),
+        actions: { 'dep-a': { action: 'skip' }, 'dep-b': { action: 'skip' } },
+      });
+
+      expect(importMap).toEqual({
+        imports: {},
+        scopes: { [mockScopeUrl_MFE2()]: { 'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }) } },
+      });
+    });
+
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])('should keep a private secondary listed %s the root that follows', async (_, first) => {
+      const root = mockSharedInfoA.v2_1_2();
+      const sub = { ...root, packageName: 'dep-a/sub', singleton: false };
+      sub.entries = { 'dep-a/sub': 'dep-a-sub.js' };
+      const entries = { ...root.entries, ...sub.entries };
+      await convertToImportMap({
+        entry: mockRemoteEntry_MFE1({ exposes: [], shared: [{ ...root, entries }] }),
+        actions: { 'dep-a': { action: 'share' } },
+      });
+
+      const importMap = await convertToImportMap({
+        entry: mockRemoteEntry_MFE2({ exposes: [], shared: first ? [sub, root] : [root, sub] }),
+        actions: { 'dep-a': { action: 'skip' } },
+      });
+
+      expect(importMap.scopes).toEqual({
+        [mockScopeUrl_MFE2()]: {
+          'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }),
+          'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-sub.js' }),
+        },
       });
     });
 
@@ -344,6 +401,7 @@ describe('createConvertToImportMap', () => {
           'team/mfe2/./wc-comp-b': mockScopeUrl_MFE2({ file: 'component-b.js' }),
           'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
         },
+        scopes: { [mockScopeUrl_MFE2()]: { 'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }) } },
       });
     });
 
@@ -368,6 +426,7 @@ describe('createConvertToImportMap', () => {
         },
         scopes: {
           [mockScopeUrl_MFE2()]: {
+            'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
             'dep-b': mockScopeUrl_MFE2({ file: 'dep-b.js' }),
             'dep-c': mockScopeUrl_MFE2({ file: 'dep-c.js' }),
           },
@@ -443,6 +502,12 @@ describe('createConvertToImportMap', () => {
           'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
           'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-sub.js' }),
         },
+        scopes: {
+          [mockScopeUrl_MFE2()]: {
+            'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
+            'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-sub.js' }),
+          },
+        },
       });
     });
   });
@@ -468,7 +533,9 @@ describe('createConvertToImportMap', () => {
         actions: { 'dep-a': { action: 'share' } },
       });
 
-      expect(importMap.scopes).toBeUndefined();
+      expect(importMap.scopes).toEqual({
+        [mockScopeUrl_MFE2()]: { 'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }) },
+      });
     });
 
     // A name is the build's own choice, so it is read as written and mapped for that remote only.
@@ -491,7 +558,9 @@ describe('createConvertToImportMap', () => {
           'team/mfe2/./wc-comp-a': mockScopeUrl_MFE2({ file: 'component-a.js' }),
           'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
         },
-        scopes: { [mockScopeUrl_MFE2()]: rows },
+        scopes: {
+          [mockScopeUrl_MFE2()]: { 'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }), ...rows },
+        },
       });
     });
 

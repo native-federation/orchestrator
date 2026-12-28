@@ -12,6 +12,10 @@ export function createConvertToImportMap(
   config: LoggingConfig & ModeConfig
 ): ForConvertingToImportMap {
   const { log } = config;
+  // The names runtime loads opened on this page. A browser drops an `imports` row of a name it already resolved, so
+  // these need rows in each remote's scope. The names of init's map don't: a page's own map may serve them instead.
+  const opened = new Map<string, string>();
+
   return async ({ entry, actions }) => {
     const importMap: ImportMap = { imports: {} };
 
@@ -59,8 +63,7 @@ export function createConvertToImportMap(
 
       // Skipped externals are provided by another remote. An override — from a shareScope skip, or from
       // pooling having placed this remote in a committed build's subpool — names whose files, per
-      // consumer. A global skip without one inherits the committed global mapping and needs no entry of
-      // its own.
+      // consumer. A global skip without one inherits the committed global mapping, except for opened names.
       if (actions[external.packageName]!.action === 'skip') {
         const { override } = actions[external.packageName]!;
         if (override) {
@@ -69,7 +72,13 @@ export function createConvertToImportMap(
           });
           return;
         }
-        if (!external.shareScope) return;
+        if (!external.shareScope) {
+          Object.keys(external.entries).forEach(packageName => {
+            const url = opened.get(packageName);
+            if (url) addToScopes(remoteEntryScope, packageName, url, importMap);
+          });
+          return;
+        }
         // Reaching here means the resolver failed to produce the expected override.
         log.error(
           9,
@@ -95,7 +104,10 @@ export function createConvertToImportMap(
 
       // Default case: shared globally
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
-        importMap.imports[packageName] = _path.join(remoteEntryScope, fileName);
+        const url = _path.join(remoteEntryScope, fileName);
+        importMap.imports[packageName] = url;
+        addToScopes(remoteEntryScope, packageName, url, importMap);
+        opened.set(packageName, url);
       });
     });
   }

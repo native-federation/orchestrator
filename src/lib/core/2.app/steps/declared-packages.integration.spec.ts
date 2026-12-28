@@ -126,7 +126,7 @@ describe('dense libraries deeper than an npm name', () => {
 
     expect(p.islands('ui')).toEqual({});
     expect(merged.imports['@s/c/u']).toBe(at('late', '@s/c/u'));
-    expect(scopeOf(merged, 'late')).toEqual({});
+    expect(scopeOf(merged, 'late')).toEqual({ '@s/c/u': at('late', '@s/c/u') });
   });
 
   it('serves a pooled load itself when it ships an entrypoint of a library the map serves only in part', async () => {
@@ -154,7 +154,7 @@ describe('dense libraries deeper than an npm name', () => {
     expect(actions['@s/c/t']!.action).toBe('skip');
     expect(actions['@s/c/u']!.action).toBe('share');
     expect(merged.imports['@s/c/u']).toBe(at('mfe', '@s/c/u'));
-    expect(scopeOf(merged, 'mfe')).toEqual({});
+    expect(scopeOf(merged, 'mfe')).toEqual({ '@s/c/u': at('mfe', '@s/c/u') });
   });
 
   it('runs an older build that bundles both libraries from its own build over a page that serves them apart', async () => {
@@ -244,7 +244,7 @@ describe('dense records that share a specifier', () => {
     expect(load.actions[T]!.action).toBe('skip');
     expect(load.actions[SORT]!.action).toBe('skip');
     expect(load.actions[U]!.action).toBe('share');
-    expect(load.merged.scopes ?? {}).toEqual({});
+    expect(load.merged.scopes).toEqual({ [url('mfe')]: { [U]: at('mfe', U), [Y]: at('mfe', Y) } });
   });
 
   it('merges a record that lists another library with that library, however the other build keys it', async () => {
@@ -261,7 +261,7 @@ describe('dense records that share a specifier', () => {
       [U]: at('mfe', U),
     });
     expect(init.scopes ?? {}).toEqual({});
-    expect(load.merged.scopes ?? {}).toEqual({});
+    expect(load.merged.scopes).toEqual({ [url('mfe')]: { [U]: at('mfe', U) } });
   });
 
   it('keeps a family a build migrates to `.package()` together over builds that still key it apart', async () => {
@@ -524,7 +524,10 @@ describe('dense records that share a specifier', () => {
       p.reload();
       const next = await p.runInit([...entries, ...loads]);
 
-      expect(next).toEqual(merged);
+      // The next page has `t` in its first map, so only the page of the load needs a row for its opener.
+      const { [url('opens')]: opener, ...scopes } = merged.scopes!;
+      expect(opener).toEqual({ [T]: at('opens', T) });
+      expect(next).toEqual({ ...merged, scopes });
       expect(next.imports[ROOT]).toBe(at('mfe', ROOT));
       expect(next.imports[T]).toBe(at('opens', T));
     });

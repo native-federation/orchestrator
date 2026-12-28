@@ -82,7 +82,13 @@ which shape the build emitted them in.
 | `incremental`   | an incremental init re-elects a pool as a unit when any member is dirty, so a joiner that ships only some members never leaves the rest on last run's pooling verdict; a label-formed pool on a warm cache; the stored tag order surviving pooling |
 | `provenance`    | the provenance promise: portfolios in which a remote used to run a coupled family assembled from builds that never shipped it together, on the init and dynamic path, including the second hop and manifest-order dependence — each ending with one build, or every member at its own declared tag |
 | `dynamic-keys`  | a runtime load never re-declares a key the committed map already has: a remote follows the page's build for every entrypoint of a package or runs every entrypoint from its own build. Runs on native import maps and in es-module-shims with `mapOverrides` off |
+| `late-remote`   | remotes loaded at runtime that ship a package some file already resolved from a scope, for which a browser drops the new `imports` row: the remote that opens the package, the next one that follows it, and a page whose own import map serves it. Runs on native import maps and in es-module-shims with `mapOverrides` off and on |
 | `capture`       | the recorded portfolios in `fixtures/` — real entries, 6–37 externals each, a non-global share scope, two in the older flat format — as the check that the rules compose on input nobody designed for them |
+
+## `dynamic/` — a second init on one page
+
+Uses the harness. A remote loaded after a second `initFederation` must run the copy the page already has, not a
+second one. Runs on native import maps and in es-module-shims with `mapOverrides` off.
 
 ## `integrity/` — an enforced `Integrity-Policy`
 

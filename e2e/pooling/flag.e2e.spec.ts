@@ -210,7 +210,9 @@ test.describe('the flag: what switching it on changes', () => {
     await nf.initRemoteEntry(late().url);
 
     const unpooled = await nf.map();
-    expect(unpooled.scopes).toBeUndefined();
+    expect(unpooled.scopes).toEqual({
+      [SCOPE.mfe2]: { '@angular/forms': 'http://mfe2/@angular/forms.js' },
+    });
     expect(unpooled.imports['@angular/forms']).toBe('http://mfe2/@angular/forms.js');
     expect((await nf.load('team/mfe2')).seen).toEqual({
       '@angular/router': 'mfe1|@angular/router@22.1.0',
