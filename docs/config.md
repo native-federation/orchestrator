@@ -270,9 +270,9 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | ------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | devtools.enable                 | `true`      | Publishes [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools) and allows the options below. When `false`, nothing is published and the options below are ignored, with a warning for `preferDevBuilds` and `transformRemoteEntryFn`.                       |
 | devtools.exposeState            | `true`      | Lets tools read what the orchestrator stored: `get`, `loadImportGraph` and `importGraphState` on [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools). Set to `false` to keep the state, for example that of a custom storage, unreadable for page scripts. |
+| devtools.importGraph            | `true`      | Lets tools load [the import graph](#the-import-graph) of the page. Set to `false` to not publish `loadImportGraph` and `importGraphState`.                                                                                                                                     |
 | devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging).                                               |
 | devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                                                                  |
-| devtools.importGraph            | `true`      | Lets tools load [the import graph](#the-import-graph) of the page. Set to `false` to not publish `loadImportGraph` and `importGraphState`.                                                                                                                                     |
 
 #### Older remotes
 
@@ -452,7 +452,7 @@ const graph = await info?.loadImportGraph?.();
 const state = info?.importGraphState?.(); // undefined, or the 'loading', 'done' or 'failed' state of the last call
 ```
 
-`loadImportGraph` reads the graph file (`nf-graph.json`) of every stored remote again on each call. Nothing is requested before the first call. It returns:
+`loadImportGraph` reads the graph file (`nf-graph.json`) of every stored remote again on each call. It returns:
 
 ```typescript
 type NFImportGraph = {

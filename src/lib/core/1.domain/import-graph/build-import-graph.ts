@@ -1,13 +1,16 @@
 import type { ScopedExternals, SharedExternals } from '../externals/external.contract';
 import type { RemoteInfo, Remotes } from '../remote/remote-info.contract';
-import type { NFGraphFile, NFGraphRemote, NFImportGraph } from './import-graph.contract';
+import type {
+  FetchedGraph,
+  NFGraphFile,
+  NFGraphRemote,
+  NFImportGraph,
+} from './import-graph.contract';
 import * as _path from 'lib/utils/path';
 
 type Files = NFImportGraph['files'];
 type Missing = NonNullable<NFGraphRemote['missing']>;
 type Resolve = (specifier: string, fromUrl: string) => string;
-
-export type GraphFile = { text: string } | { missing: Missing };
 
 /** The stored state, in which the urls of `remotes` are absolute. */
 export type StoredPage = { remotes: Remotes; scoped: ScopedExternals; shared: SharedExternals };
@@ -79,7 +82,7 @@ function readGraph(text: string, folder: string, resolve: Resolve) {
 export function buildImportGraph(
   page: StoredPage,
   resolve: Resolve,
-  graphs: Record<string, GraphFile>
+  graphs: Record<string, FetchedGraph>
 ): NFImportGraph {
   const files = storedFiles(page, resolve);
 

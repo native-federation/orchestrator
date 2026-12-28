@@ -180,6 +180,18 @@ describe('loadImportGraph', () => {
     expect(JSON.stringify(page.adapters.remoteInfoRepo.getAll())).toBe(before);
   });
 
+  it('asks once for a graph two remotes share, also at the root of the host', async () => {
+    const c = remote('c', 'remoteEntry.json', [dep('core')]);
+    const d = remote('d', 'remoteEntry.json?d', []);
+    const page = compose(ns, [c, d]);
+    await page.init(manifest(c, d));
+    const graph = await page.graph();
+
+    const root = new URL('/', document.baseURI).href;
+    expect(page.provide.mock.calls).toEqual([[[`${root}nf-graph.json`]]]);
+    expect(importOf(graph, 'core', `${root}x.js`)).toBe(`${root}core.js`);
+  });
+
   describe('relative urls and a route change', () => {
     const page = document.baseURI;
     afterEach(() => history.replaceState({}, '', page));
@@ -248,6 +260,50 @@ describe('when the functions are published', () => {
     expect(page.info().get!('cache')).toMatchObject({ remotes: { a: {} } });
   });
 
+  it('never when devtools.importGraph is false, also with a provider of the host', async () => {
+    const page = compose(ns, [A], { devtools: { importGraph: false } }, ({ config, adapters }) => ({
+      config,
+      adapters: {
+        ...adapters,
+        importGraphProvider: { baseUrl: () => 'http://host/', provide: answer },
+      },
+    }));
+    await page.init(manifest(A));
+
+    expect(functionsOf(page.info())).toEqual([]);
+  });
+
+  it('leaves what the browser port is asked unchanged', async () => {
+    const page = compose(ns, [A, B]);
+    await page.init(manifest(A));
+    await page.load(B.url);
+
+    expect(page.setMap.mock.calls.map((call: unknown[]) => call[1])).toEqual([
+      { override: true },
+      {},
+    ]);
+  });
+
+  it('never breaks init or a runtime load when the provider of the host throws', async () => {
+    const page = compose(ns, [A, B], {}, ({ config, adapters }) => ({
+      config,
+      adapters: {
+        ...adapters,
+        importGraphProvider: {
+          baseUrl: () => {
+            throw new Error('base');
+          },
+          provide: answer,
+        },
+      },
+    }));
+    await page.init(manifest(A));
+    await page.load(B.url);
+    await expect(page.graph()).rejects.toThrow();
+
+    expect(page.info().importGraphState!()).toMatchObject({ status: 'failed' });
+  });
+
   it('not after an init whose setter throws', async () => {
     const page = compose(ns, [A]);
     page.setMap.mockImplementationOnce(() => {
@@ -313,6 +369,32 @@ describe('two inits in one namespace', () => {
 
     expect(Object.keys((await second.graph()).remotes)).toEqual(['a']);
     expect(first.provide).not.toHaveBeenCalled();
+  });
+
+  it('the last one answers, also when both use one config', async () => {
+    const { config, adapters } = createDriving(
+      createConfigHandlers({
+        storageNamespace: ns,
+        setImportMapFn: map => Promise.resolve(map),
+        loadModuleFn: url => Promise.resolve({ url }),
+      })
+    );
+    const init = (entry: RemoteEntry) =>
+      createInitFlow(
+        INIT_FLOW_FACTORY({
+          config,
+          adapters: {
+            ...adapters,
+            remoteEntryProvider: { provide: () => Promise.resolve(structuredClone(entry)) },
+            importGraphProvider: { baseUrl: () => 'http://host/', provide: answer },
+          },
+        })
+      )(manifest(entry));
+    await init(A);
+    const first = globalThis.__NF_ORCHESTRATOR__!.storage[ns]!.loadImportGraph;
+    await init(B);
+
+    expect(globalThis.__NF_ORCHESTRATOR__!.storage[ns]!.loadImportGraph).not.toBe(first);
   });
 
   it('the last one answers, also when the first hands over its map later', async () => {

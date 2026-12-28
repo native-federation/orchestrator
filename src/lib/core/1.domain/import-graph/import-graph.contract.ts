@@ -46,3 +46,6 @@ export type NFImportGraphState =
   | { status: 'loading'; startedAt: number }
   | { status: 'done'; startedAt: number; graph: NFImportGraph }
   | { status: 'failed'; startedAt: number; error: string };
+
+/** Not covered by semver. The text of a remote's graph, or why there is none. */
+export type FetchedGraph = { text: string } | { missing: NonNullable<NFGraphRemote['missing']> };

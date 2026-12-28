@@ -62,10 +62,15 @@ const publish = (info: NFOrchestratorStorageInfo, replaced?: NFOrchestratorStora
 
 export const publishStorageInfo = (
   options: StorageInfoOptions
-): StorageConfig['exposeImportGraph'] => {
+): StorageConfig['publishImportGraph'] => {
   const info = createStorageInfo(options);
   publish(info);
-  return options.exposeGetter
-    ? functions => publish(Object.freeze({ ...info, ...functions }), info)
-    : undefined;
+  if (!options.exposeGetter) return undefined;
+
+  let published = info;
+  return functions => {
+    const replaced = published;
+    published = Object.freeze({ ...info, ...functions });
+    publish(published, replaced);
+  };
 };

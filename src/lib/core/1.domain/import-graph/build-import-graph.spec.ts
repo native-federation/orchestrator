@@ -1,10 +1,6 @@
 import type { RemoteInfo } from '../remote/remote-info.contract';
-import {
-  buildImportGraph,
-  graphUrlOf,
-  type GraphFile,
-  type StoredPage,
-} from './build-import-graph';
+import { buildImportGraph, graphUrlOf, type StoredPage } from './build-import-graph';
+import type { FetchedGraph } from './import-graph.contract';
 
 type Stub = {
   graph?: unknown;
@@ -49,7 +45,7 @@ const copy = (name: string, entries: Record<string, string>) => ({ name, entries
 
 const resolve = (name: string, from: string) =>
   name.startsWith('.') ? new URL(name, from).href : `<${name} from ${from}>`;
-const build = (page: StoredPage, graphs: Record<string, GraphFile> = {}) =>
+const build = (page: StoredPage, graphs: Record<string, FetchedGraph> = {}) =>
   buildImportGraph(page, resolve, graphs);
 const ok = (graph: unknown) => ({ text: JSON.stringify(graph) });
 
@@ -238,7 +234,7 @@ describe('remotes without a graph', () => {
       'null-list': ok({ files: { 'x.js': { dynamic: null } } }),
     };
     const gone = { missing: { reason: 'http', status: 404 } };
-    const answers: Record<string, GraphFile> = {
+    const answers: Record<string, FetchedGraph> = {
       ok: ok({ files: { 'c.js': {} } }),
       gone,
       ...invalid,

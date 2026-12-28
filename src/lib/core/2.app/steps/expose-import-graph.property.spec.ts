@@ -1,6 +1,6 @@
 import fc from 'fast-check';
 import type { ImportMap, RemoteEntry } from 'lib/core/1.domain';
-import type { ImportGraphFunctions } from 'lib/core/2.app/config/orchestrator-global.contract';
+import type { ImportGraphFunctions } from 'lib/core/2.app/config/storage.contract';
 import {
   extraRemoteArbitrary,
   hostOf,
@@ -105,7 +105,7 @@ describe.each<keyof typeof folderOf>(['own origin', 'nested'])('%s', layout => {
         const maps: ImportMap[] = [];
         const attach = () => {
           maps.length = 0;
-          p.config.exposeImportGraph = given => (functions = given);
+          p.config.publishImportGraph = given => (functions = given);
           const { commitChanges } = p.drivers;
           p.drivers.commitChanges = (map, opts) => (maps.push(map), commitChanges(map, opts));
           p.drivers.exposeImportGraph = createExposeImportGraph(p.config, {

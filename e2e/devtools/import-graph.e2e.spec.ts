@@ -218,7 +218,7 @@ const runModules = (page: Page, remotes: RemoteEntry[]) =>
     remotes.map(({ url }) => new URL('comp.js', url).href)
   );
 
-test('the quickstart includes the loader', async ({ nf, page }) => {
+test('the quickstart includes the import graph', async ({ nf, page }) => {
   await nf.quickstart([
     withGraph(remote('a', SCOPE.mfe1, [dep('x', '1.0.0')])),
     remote('b', SCOPE.mfe2, [dep('x', '1.0.0')]),

@@ -19,8 +19,7 @@ export const createDriving = (
     remoteEntryProvider: createRemoteEntryProvider(config),
 
     // Node.js has no page to show a graph of.
-    importGraphProvider:
-      config.devtools.importGraph && globalThis.document ? createImportGraphProvider() : undefined,
+    importGraphProvider: globalThis.document && createImportGraphProvider(),
 
     ...createCacheStore(config),
 

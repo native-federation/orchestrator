@@ -1,4 +1,4 @@
-import type { ImportGraphFunctions } from './orchestrator-global.contract';
+import type { NFImportGraph, NFImportGraphState } from 'lib/core/1.domain';
 
 // `set` stores a copy and `get` returns a fresh one: a repository's uncommitted edits must never reach storage.
 type StorageEntry<TValue> = {
@@ -24,11 +24,18 @@ type StorageKey = typeof CACHE_KEY;
 
 type StorageEntryHandler = <TValue>(key: string, initialValue: TValue) => StorageEntry<TValue>;
 
+type ImportGraphFunctions = {
+  // Fetches the import graph of every stored remote, on every call.
+  loadImportGraph: () => Promise<NFImportGraph>;
+  // A copy of the state of the call that started last, undefined before the first one.
+  importGraphState: () => NFImportGraphState | undefined;
+};
+
 type StorageConfig = {
   storage: StorageEntryHandler;
   clearStorage: boolean;
   // Absent when the state is not exposed.
-  exposeImportGraph?: (functions: ImportGraphFunctions) => void;
+  publishImportGraph?: (functions: ImportGraphFunctions) => void;
 };
 
 type StorageOptions = {
@@ -40,6 +47,7 @@ type StorageOptions = {
 };
 
 export {
+  ImportGraphFunctions,
   StorageEntry,
   StorageEntryKey,
   StorageEntryHandler,

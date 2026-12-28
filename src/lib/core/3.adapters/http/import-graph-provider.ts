@@ -1,10 +1,10 @@
-import type { GraphFile } from 'lib/core/1.domain/import-graph/build-import-graph';
+import type { FetchedGraph } from 'lib/core/1.domain/import-graph/import-graph.contract';
 import type { ForProvidingImportGraphs } from 'lib/core/2.app/driving-ports/for-providing-import-graphs.port';
 
 const TIMEOUT_MS = 10_000;
 
 const createImportGraphProvider = (): ForProvidingImportGraphs => {
-  const read = async (url: string, signal: AbortSignal): Promise<GraphFile> => {
+  const read = async (url: string, signal: AbortSignal): Promise<FetchedGraph> => {
     try {
       const response = await fetch(url, { cache: 'no-cache', signal });
       if (!response.ok) return { missing: { reason: 'http', status: response.status } };

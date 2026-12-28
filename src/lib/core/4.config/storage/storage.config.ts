@@ -69,7 +69,7 @@ export const createStorageConfig = (
   const creator = override.storage ?? globalThisStorageEntry;
   const namespace = override.storageNamespace ?? '__NATIVE_FEDERATION__';
   const storage = guardWrites(creator(namespace), log);
-  const exposeImportGraph = enableDevtools
+  const publishImportGraph = enableDevtools
     ? publishStorageInfo({
         type: creator.type ?? 'custom',
         namespace,
@@ -77,5 +77,5 @@ export const createStorageConfig = (
         exposeGetter: exposeState && (override.exposeStorageGetter ?? true),
       })
     : undefined;
-  return { storage, clearStorage: override.clearStorage ?? false, exposeImportGraph };
+  return { storage, clearStorage: override.clearStorage ?? false, publishImportGraph };
 };
