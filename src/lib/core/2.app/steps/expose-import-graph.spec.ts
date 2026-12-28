@@ -79,6 +79,7 @@ const compose = (
   return {
     init: createInitFlow(factory),
     load: createInitRemoteEntryFlow(factory),
+    config: factory.config,
     adapters: factory.adapters,
     info,
     provide,
@@ -180,22 +181,46 @@ describe('loadImportGraph', () => {
     expect(JSON.stringify(page.adapters.remoteInfoRepo.getAll())).toBe(before);
   });
 
-  it('asks once for a graph two remotes share, also at the root of the host', async () => {
-    const c = remote('c', 'remoteEntry.json', [dep('core')]);
-    const d = remote('d', 'remoteEntry.json?d', []);
-    const page = compose(ns, [c, d]);
-    await page.init(manifest(c, d));
+  it('gives the rest when a remote was listed by a url without a path', async () => {
+    const page = compose(ns, [A, remote('bad', 'http://bad.com', [dep('own')])]);
+    await page.init({ a: A.url, bad: 'http://bad.com' });
     const graph = await page.graph();
 
-    const root = new URL('/', document.baseURI).href;
-    expect(page.provide.mock.calls).toEqual([[[`${root}nf-graph.json`]]]);
-    expect(importOf(graph, 'core', `${root}x.js`)).toBe(`${root}core.js`);
+    expect(graph.remotes['bad']).toMatchObject({ missing: { reason: 'invalid' } });
+    expect(page.provide.mock.calls).toEqual([[['http://a/nf-graph.json']]]);
+    expect(importOf(graph, 'core', 'http://a/x.js')).toBe('http://a/core.js');
+  });
+
+  // A host that makes a flow per factory: only the first factory sees the map of init.
+  it('stays that of init when runtime loads have a factory of their own', async () => {
+    const page = compose(ns, [A, B]);
+    await page.init(manifest(A));
+    const { loadImportGraph } = page.info();
+    const load = createInitRemoteEntryFlow(
+      INIT_FLOW_FACTORY({ config: page.config, adapters: page.adapters })
+    );
+    await load(B.url);
+
+    expect(page.info().loadImportGraph).toBe(loadImportGraph);
+    expect(importOf(await page.graph(), 'core', 'http://a/x.js')).toBe('http://a/core.js');
   });
 
   describe('relative urls and a route change', () => {
     const page = document.baseURI;
     afterEach(() => history.replaceState({}, '', page));
     const at = (path: string) => new URL(path, page).href;
+
+    it('of two remotes at the root of the host lead to one graph, asked for once', async () => {
+      const c = remote('c', 'remoteEntry.json', [dep('core')]);
+      const d = remote('d', 'remoteEntry.json?d', []);
+      const composed = compose(ns, [c, d]);
+      history.replaceState({}, '', at('/shell/'));
+      await composed.init(manifest(c, d));
+      const graph = await composed.graph();
+
+      expect(composed.provide.mock.calls).toEqual([[[at('/nf-graph.json')]]]);
+      expect(importOf(graph, 'core', at('/x.js'))).toBe(at('/core.js'));
+    });
 
     it('stay what they were when the map was handed over', async () => {
       const a = remote('a', './mfe/remoteEntry.json', [dep('core', { singleton: false })]);
@@ -299,9 +324,8 @@ describe('when the functions are published', () => {
     }));
     await page.init(manifest(A));
     await page.load(B.url);
-    await expect(page.graph()).rejects.toThrow();
 
-    expect(page.info().importGraphState!()).toMatchObject({ status: 'failed' });
+    expect(importOf(await page.graph(), 'core', 'http://a/x.js')).toBe('http://a/core.js');
   });
 
   it('not after an init whose setter throws', async () => {
@@ -352,9 +376,10 @@ describe('when the functions are published', () => {
     const base = vi.spyOn(document, 'baseURI', 'get').mockReturnValue('about:blank');
     const page = compose(ns, [remote('a', './a/remoteEntry.json', [])]);
     await page.init({ a: './a/remoteEntry.json' });
-    await expect(page.info().loadImportGraph!()).rejects.toThrow();
 
-    expect(page.info().importGraphState!()).toMatchObject({ status: 'failed' });
+    expect((await page.graph()).remotes).toEqual({
+      a: { url: './a/remoteEntry.json', version: '3.2.1', missing: { reason: 'invalid' } },
+    });
     base.mockRestore();
   });
 });

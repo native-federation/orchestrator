@@ -484,7 +484,7 @@ type NFImportGraph = {
 | `http`     | The server answered with an error; `status` holds its code                    |
 | `network`  | The request failed, for example because the server sent no CORS headers       |
 | `timeout`  | The graph was not there within 10 seconds, the limit for all remotes together |
-| `invalid`  | The file is not a graph                                                       |
+| `invalid`  | The file is not a graph, or the remote's URL can't be read                    |
 
 From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
 

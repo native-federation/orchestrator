@@ -78,6 +78,22 @@ describe('createSpecifierResolver', () => {
     expect(resolve('x', 'http://a/f.js2')).toBe('x');
   });
 
+  // The browser stores null for these, which blocks the name.
+  it.each(['mfe/core.js', '', null, 7])('leaves a name mapped to %j as it is', address => {
+    const names = { x: address } as unknown as Record<string, string>;
+    const resolve = resolver({ imports: { x: 'http://g/x.js' }, scopes: { 'http://a/': names } });
+
+    expect(resolve('x', 'http://a/f.js')).toBe('x');
+  });
+
+  it('ignores a scope that is no url', () => {
+    const resolve = resolver({
+      scopes: { 'http://': { x: '/bad.js' }, 'http://a/': { x: '/x.js' } },
+    });
+
+    expect(resolve('x', 'http://a/f.js')).toBe('http://page/x.js');
+  });
+
   it('sees a scope of its own for the folder itself', () => {
     const resolve = resolver({ scopes: { 'http://a/': { x: 'http://a/x.js' } } });
 

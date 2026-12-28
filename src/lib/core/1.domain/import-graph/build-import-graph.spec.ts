@@ -136,6 +136,24 @@ describe('rows from the stored state', () => {
     expect(files['http://a/own.js']!.entries![0]!.version).toBe('1');
   });
 
+  // An entry is the remote's own text, and init never reads the file of a copy it doesn't use.
+  it('skips a file or version that is no text, and keeps the rest', () => {
+    const bad = { x: null, y: 7, z: 'z.js' } as unknown as Record<string, string>;
+    const { files, remotes } = build(
+      pageOf(
+        { a: { graph: null, version: { toString: 1 }, exposes: bad } },
+        { __GLOBAL__: { x: [{ tag: '1.0.0', remotes: [copy('a', bad)] }] } }
+      )
+    );
+
+    expect(remotes['a']).toEqual({
+      url: 'http://a/remoteEntry.json',
+      missing: { reason: 'no-graph' },
+    });
+    expect(Object.keys(files)).toEqual(['http://a/z.js']);
+    expect(files['http://a/z.js']).toMatchObject({ exposes: ['z'], entries: [{ specifier: 'z' }] });
+  });
+
   it('ignores a stored package of a remote that is gone', () => {
     const { files } = build(
       pageOf(

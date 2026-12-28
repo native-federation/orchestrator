@@ -1,9 +1,4 @@
-import type {
-  NFImportGraph,
-  NFImportGraphState,
-  Remotes,
-  SharedExternals,
-} from 'lib/core/1.domain';
+import type { NFImportGraph, NFImportGraphState, SharedExternals } from 'lib/core/1.domain';
 import {
   buildImportGraph,
   graphUrlOf,
@@ -11,6 +6,7 @@ import {
 } from 'lib/core/1.domain/import-graph/build-import-graph';
 import {
   createSpecifierResolver,
+  parseUrl,
   type GivenMap,
 } from 'lib/core/1.domain/import-map/resolve-specifier';
 import type { ConfigContract } from '../config/config.contract';
@@ -28,15 +24,18 @@ export function createExposeImportGraph(
   const { importGraphProvider: provider, sharedExternalsRepo } = ports;
   if (!devtools.importGraph || !provider || !publishImportGraph) return () => undefined;
 
-  const given: (GivenMap & { remotes: Remotes })[] = [];
+  const given: GivenMap[] = [];
+  // A relative url means what it meant when its remote reached the page: a route change moves the base.
+  const bases = new Map<string, string | undefined>();
+  const keyOf = (name: string, scopeUrl: string) => JSON.stringify([name, scopeUrl]);
   let state: NFImportGraphState | undefined;
 
-  // A host's provider can throw, and must not break init; without a base only loading the graph fails.
-  const baseUrl = (): string => {
+  // A host's provider can throw, and must not break init.
+  const baseUrl = (): string | undefined => {
     try {
       return provider.baseUrl();
     } catch {
-      return '';
+      return undefined;
     }
   };
 
@@ -52,12 +51,10 @@ export function createExposeImportGraph(
       ) as SharedExternals,
     });
     for (const [name, remote] of Object.entries(page.remotes)) {
-      // A relative url means what it meant when its remote reached the page: a route change moves the base.
-      const base =
-        given.find(({ remotes }) => remotes[name]?.scopeUrl === remote.scopeUrl)?.base ?? baseUrl();
+      const base = bases.get(keyOf(name, remote.scopeUrl)) ?? baseUrl();
       // An empty scope is the root of the host, as in the import map.
-      remote.scopeUrl = new URL(remote.scopeUrl || '/', base).href;
-      remote.remoteEntryUrl = new URL(remote.remoteEntryUrl, base).href;
+      remote.scopeUrl = parseUrl(remote.scopeUrl || '/', base) ?? remote.scopeUrl;
+      remote.remoteEntryUrl = parseUrl(remote.remoteEntryUrl, base) ?? remote.remoteEntryUrl;
     }
     return page;
   };
@@ -79,13 +76,14 @@ export function createExposeImportGraph(
     }
   };
 
-  return importMap => {
-    given.push({
-      importMap,
-      base: baseUrl(),
-      remotes: { ...ports.remoteInfoRepo.getAll() },
-    });
-    if (given.length === 1)
+  return (importMap, { publish = false } = {}) => {
+    const base = baseUrl();
+    given.push({ importMap, base });
+    for (const [name, { scopeUrl }] of Object.entries(ports.remoteInfoRepo.getAll())) {
+      const key = keyOf(name, scopeUrl);
+      if (!bases.has(key)) bases.set(key, base);
+    }
+    if (publish)
       publishImportGraph({ loadImportGraph, importGraphState: () => structuredClone(state) });
   };
 }

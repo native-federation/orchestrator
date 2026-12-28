@@ -18,7 +18,7 @@ export const createInitFlow = ({
       .then(importMap =>
         flow
           .commitChanges(importMap, { override: true })
-          .then(() => flow.exposeImportGraph(importMap))
+          .then(() => flow.exposeImportGraph(importMap, { publish: true }))
       )
       .then(flow.exposeModuleLoader)
       .then(access => ({

@@ -6,19 +6,24 @@ import type {
   NFGraphRemote,
   NFImportGraph,
 } from './import-graph.contract';
+import { parseUrl } from '../import-map/resolve-specifier';
 import * as _path from 'lib/utils/path';
 
 type Files = NFImportGraph['files'];
 type Missing = NonNullable<NFGraphRemote['missing']>;
 type Resolve = (specifier: string, fromUrl: string) => string;
 
-/** The stored state, in which the urls of `remotes` are absolute. */
+/** The stored state, in which the urls of `remotes` are absolute, unless they can't be. */
 export type StoredPage = { remotes: Remotes; scoped: ScopedExternals; shared: SharedExternals };
 
 function storedFiles({ remotes, scoped, shared }: StoredPage, resolve: Resolve): Files {
   const files: Files = {};
-  const rowOf = (remote: string, file: string): NFGraphFile =>
-    (files[new URL(_path.join(remotes[remote]!.scopeUrl, file)).href] ??= { remote });
+  // An entry is the remote's own text, so its file can be anything.
+  const rowOf = (remote: string, file: unknown): NFGraphFile | undefined => {
+    const folder = parseUrl(remotes[remote]!.scopeUrl);
+    if (!folder || typeof file !== 'string') return undefined;
+    return (files[new URL(_path.join(folder, file)).href] ??= { remote });
+  };
 
   const addEntries = (
     remote: string,
@@ -29,6 +34,7 @@ function storedFiles({ remotes, scoped, shared }: StoredPage, resolve: Resolve):
     if (!remotes[remote]) return;
     for (const [specifier, file] of Object.entries(entries)) {
       const row = rowOf(remote, file);
+      if (!row) continue;
       row.entries ??= [];
       if (row.entries.some(e => e.specifier === specifier && e.packageName === packageName))
         continue;
@@ -38,8 +44,10 @@ function storedFiles({ remotes, scoped, shared }: StoredPage, resolve: Resolve):
   };
 
   for (const [remote, { exposes }] of Object.entries(remotes))
-    for (const { moduleName, file } of exposes)
-      (rowOf(remote, file).exposes ??= []).push(moduleName);
+    for (const { moduleName, file } of exposes) {
+      const row = rowOf(remote, file);
+      if (row) (row.exposes ??= []).push(moduleName);
+    }
   for (const [remote, externals] of Object.entries(scoped))
     for (const [name, { tag, entries }] of Object.entries(externals))
       addEntries(remote, name, tag, entries);
@@ -59,7 +67,7 @@ function fileUrl(name: unknown, folder: string): string | undefined {
 }
 
 export const graphUrlOf = ({ importGraph, scopeUrl }: RemoteInfo): string | undefined =>
-  fileUrl(importGraph, scopeUrl);
+  parseUrl(scopeUrl) && fileUrl(importGraph, scopeUrl);
 
 function recordOf(value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value))
@@ -87,6 +95,7 @@ export function buildImportGraph(
   const files = storedFiles(page, resolve);
 
   const addGraph = (remote: string, info: RemoteInfo): Missing | undefined => {
+    if (!parseUrl(info.scopeUrl)) return { reason: 'invalid' };
     if (!info.importGraph) return { reason: 'no-graph' };
     const url = graphUrlOf(info);
     if (!url) return { reason: 'bad-name' };
@@ -103,10 +112,11 @@ export function buildImportGraph(
 
   const remotes: NFImportGraph['remotes'] = {};
   for (const [name, info] of Object.entries(page.remotes)) {
+    const version: unknown = info.version;
     const missing = addGraph(name, info);
     remotes[name] = {
       url: info.remoteEntryUrl,
-      ...(info.version ? { version: String(info.version) } : {}),
+      ...(version && typeof version !== 'object' ? { version: String(version) } : {}),
       ...(missing ? { missing } : {}),
     };
   }
