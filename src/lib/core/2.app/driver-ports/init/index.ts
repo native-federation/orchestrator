@@ -7,6 +7,7 @@ export * from './for-deciding-serving-builds.port';
 export * from './for-generating-import-map';
 export * from './for-committing-changes.port';
 export * from './for-rolling-back-changes.port';
+export * from './for-exposing-import-graph.port';
 export * from './for-exposing-module-loader.port';
 export * from './for-getting-remote-entry.port';
 export * from './for-updating-cache';

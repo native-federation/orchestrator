@@ -15,7 +15,11 @@ export const createInitFlow = ({
       .then(flow.determineSharedExternals)
       .then(flow.decideServingBuilds)
       .then(flow.generateImportMap)
-      .then(importMap => flow.commitChanges(importMap, { override: true }))
+      .then(importMap =>
+        flow
+          .commitChanges(importMap, { override: true })
+          .then(() => flow.exposeImportGraph(importMap, { publish: true }))
+      )
       .then(flow.exposeModuleLoader)
       .then(access => ({
         config,

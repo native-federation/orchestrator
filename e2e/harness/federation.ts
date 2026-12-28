@@ -1,7 +1,7 @@
 import { test as base, expect, type Browser, type Page } from '@playwright/test';
 import { build } from 'esbuild';
 import { join, resolve } from 'node:path';
-import type { ImportMap, RemoteEntry, SharedExternals } from 'lib/core/1.domain';
+import type { ImportMap, NFImportGraph, RemoteEntry, SharedExternals } from 'lib/core/1.domain';
 import { compile, startServer, MANIFEST_URL, PAGE_HOST, type Harness } from './server';
 import type { BootOptions, Session } from './boot';
 import { labelSharedInfoByNpmScope } from 'lib/testing/pooling/label-by-npm-scope';
@@ -107,6 +107,10 @@ export type Federation = {
   /** Every URL the browser requested since the last init, in order, repeats included. */
   requests: () => string[];
   links: () => Promise<PreloadLink[]>;
+  /** What `loadImportGraph` returns, called as a devtool does. */
+  graph: (namespace?: string) => Promise<NFImportGraph>;
+  /** Per file of a remote with an `importGraph` that ran: its `[static, dynamic]` imports as the browser resolves them. */
+  resolved: () => Promise<Record<string, [string[], string[]]>>;
 
   warns: () => Promise<string[]>;
   debugs: () => Promise<string[]>;
@@ -296,6 +300,8 @@ export const test = base.extend<{ nf: Federation }, Worker>({
           .map(r => r.url),
       requests: () => harness.requests.slice(mark).map(r => r.url),
       links: () => call<PreloadLink[]>(page, 'links'),
+      graph: (namespace = 'e2e') => call<NFImportGraph>(page, 'graph', namespace),
+      resolved: () => call(page, 'resolved'),
 
       warns: async () => (await session()).warns,
       debugs: async () => (await session()).debugs,

@@ -16,3 +16,11 @@ export { createInitDrivers, INIT_FLOW_FACTORY } from './core/5.di/init.factory';
 export { createInitFlow } from './core/2.app/flows/init.flow';
 export { createInitRemoteEntryFlow } from './core/2.app/flows/init-remote-entry.flow';
 export { createFederationResult, createStateDump } from './core/5.di/federation-result.factory';
+
+export {
+  NFGraphFile,
+  NFGraphRemote,
+  NFImportGraph,
+  NFImportGraphState,
+  NFMissingReason,
+} from './core/1.domain/import-graph/import-graph.contract';

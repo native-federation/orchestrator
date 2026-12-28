@@ -2,6 +2,7 @@ import { createServer, type Server } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
+import type { ImportGraph as Graph } from '@softarc/native-federation/domain';
 import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { chunkSpecifierOf, eagerChunksOf } from 'lib/testing/chunk-specifiers';
 import { checkV5Entry } from 'lib/testing/v5-entry';
@@ -32,7 +33,8 @@ export const MANIFEST_URL = `http://${PAGE_HOST}/manifest.json`;
 type File = { type: string; body: string };
 
 /** What kind of thing a request was for, so a spec can count real downloads. */
-export type RequestKind = 'page' | 'entry' | 'manifest' | 'external' | 'module' | 'chunk' | 'miss';
+export type RequestKind =
+  'page' | 'entry' | 'manifest' | 'external' | 'module' | 'chunk' | 'graph' | 'miss';
 
 export type Request = { url: string; kind: RequestKind };
 
@@ -84,6 +86,11 @@ const externalModule = (
   );
 };
 
+const specifiersOf = (entry: RemoteEntry): string[] =>
+  entry.shared
+    .filter(shared => !isV4ChunkPseudoExternal(shared))
+    .flatMap(shared => Object.keys(shared.entries));
+
 /**
  * A remote's exposed module. It *statically imports every entrypoint its own remoteEntry declares*,
  * so loading it asserts the contract that a remote can resolve everything it shares, and reports
@@ -91,9 +98,7 @@ const externalModule = (
  * chunks are static imports; its lazy ones are imported only when `lazy()` is called, as a route would.
  */
 const exposedModule = (entry: RemoteEntry, eager: string[], lazy: string[]) => {
-  const specifiers = entry.shared
-    .filter(shared => !isV4ChunkPseudoExternal(shared))
-    .flatMap(shared => Object.keys(shared.entries));
+  const specifiers = specifiersOf(entry);
   const alias = (i: number) => `_${i}`;
   return js(
     eager.map(key => `import ${JSON.stringify(key)};\n`).join('') +
@@ -109,11 +114,11 @@ const exposedModule = (entry: RemoteEntry, eager: string[], lazy: string[]) => {
 };
 
 // A recorded entry's hashes are of placeholder content, so the browser would refuse the generated files.
-const withServedIntegrity = (document: Record<string, unknown>, files: Site) => {
+const withServedIntegrity = (document: Record<string, unknown>, files: Site, folder: string) => {
   const integrity = document['integrity'] as Record<string, string> | undefined;
   if (!integrity) return document;
   const hashOf = (file: string) => {
-    const served = files.get(`/${file}`);
+    const served = files.get(`${folder}${file}`);
     if (!served) throw new Error(`integrity lists ${file}, which the entry never serves`);
     return `sha384-${createHash('sha384').update(served.file.body).digest('base64')}`;
   };
@@ -121,6 +126,24 @@ const withServedIntegrity = (document: Record<string, unknown>, files: Site) => 
     ...document,
     integrity: Object.fromEntries(Object.keys(integrity).map(file => [file, hashOf(file)])),
   };
+};
+
+/**
+ * With `importGraph` the remote serves that file too, and each of its scripts records how the browser itself
+ * resolves what it imports, by `import.meta.resolve`, for a spec to compare the graph with.
+ */
+const addImportGraph = (files: Site, folder: string, name: string, imports: Graph['files']) => {
+  for (const [file, { static: statics = [], dynamic = [] }] of Object.entries(imports)) {
+    const served = files.get(`${folder}${file}`)!;
+    served.file = js(
+      `${served.file.body}\n(globalThis.__nfResolved ??= {})[import.meta.url] = () => ` +
+        `${JSON.stringify([statics, dynamic])}.map(list => list.map(s => import.meta.resolve(s)));\n`
+    );
+  }
+  files.set(`${folder}${name}`, {
+    kind: 'graph',
+    file: { type: 'application/json', body: JSON.stringify({ files: imports }) },
+  });
 };
 
 const pathOf = (url: string) => new URL(url).pathname;
@@ -136,6 +159,8 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
   for (const entry of entries) {
     const host = hostOf(entry.url);
     const files = site(host);
+    const folder = new URL('.', entry.url).pathname;
+    const imports: Graph['files'] = {};
     // As published: the provider adds `url`, the step `remoteEntryUrl`.
     const {
       url: _url,
@@ -158,29 +183,34 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
     for (const shared of entry.shared) {
       // A chunk declared as a pseudo-external is still a chunk file: served below, with `kind: 'chunk'`.
       if (isV4ChunkPseudoExternal(shared)) continue;
-      for (const [pkg, file] of Object.entries(shared.entries))
-        files.set(`/${file}`, {
+      const eager = sharedChunks(shared).map(specifierOf);
+      for (const [pkg, file] of Object.entries(shared.entries)) {
+        files.set(`${folder}${file}`, {
           kind: 'external',
           file: externalModule(
             host,
             shared.packageName,
             shared.version ?? '0.0.0',
             pkg,
-            sharedChunks(shared).map(specifierOf),
+            eager,
             peersOf(shared)
           ),
         });
+        imports[file] = { static: [...eager, ...peersOf(shared)] };
+      }
     }
 
-    for (const exposed of entry.exposes)
-      files.set(`/${exposed.outFileName}`, {
+    for (const exposed of entry.exposes) {
+      const eager = (exposedChunks[exposed.key] ?? []).map(specifierOf);
+      files.set(`${folder}${exposed.outFileName}`, {
         kind: 'module',
-        file: exposedModule(
-          entry,
-          (exposedChunks[exposed.key] ?? []).map(specifierOf),
-          lazy.map(specifierOf)
-        ),
+        file: exposedModule(entry, eager, lazy.map(specifierOf)),
       });
+      imports[exposed.outFileName] = {
+        static: [...eager, ...specifiersOf(entry)],
+        dynamic: lazy.map(specifierOf),
+      };
+    }
 
     // A chunk carries `__id` like an external does, so `nf.resolve` can report which origin a chunk
     // specifier resolved to — the question the per-origin chunk mapping exists to answer.
@@ -193,19 +223,24 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
         .filter(isV4ChunkPseudoExternal)
         .flatMap(shared => Object.values(shared.entries)),
     ]);
-    for (const chunk of chunkFiles)
-      files.set(`/${chunk}`, {
+    for (const chunk of chunkFiles) {
+      files.set(`${folder}${chunk}`, {
         kind: 'chunk',
         file: js(
           `export const __chunk = true;\nexport const __id = ${JSON.stringify(`${host}|${chunk}`)};\n`
         ),
       });
+      imports[chunk] = {};
+    }
+    if (entry.importGraph) addImportGraph(files, folder, entry.importGraph, imports);
 
     files.set(pathOf(entry.url), {
       kind: 'entry',
       file: {
         type: 'application/json',
-        body: JSON.stringify(withServedIntegrity(recordedDocumentOf(entry) ?? document, files)),
+        body: JSON.stringify(
+          withServedIntegrity(recordedDocumentOf(entry) ?? document, files, folder)
+        ),
       },
     });
   }
@@ -278,7 +313,8 @@ export const startServer = async (boot: string, quickstart: string): Promise<Har
       if (url.pathname === '/' && url.searchParams.has('quickstart'))
         return send(quickstartPage(), 'page');
       if (url.pathname === '/quickstart.mjs') return send(js(quickstart), 'page');
-      if (url.pathname === '/')
+      // `/shell/` is a page with a folder of its own, for relative urls.
+      if (url.pathname === '/' || url.pathname === '/shell/')
         return send(
           page(url.searchParams.get('shim') === '1', url.searchParams.get('overrides') !== '0'),
           'page'

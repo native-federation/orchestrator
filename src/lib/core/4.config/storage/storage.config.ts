@@ -63,18 +63,19 @@ const guardWrites = (storage: StorageEntryHandler, log: LogHandler): StorageEntr
 export const createStorageConfig = (
   override: StorageOptions,
   log: LogHandler,
-  enableDevtools = true
+  enableDevtools = true,
+  exposeState = true
 ): StorageConfig => {
   const creator = override.storage ?? globalThisStorageEntry;
   const namespace = override.storageNamespace ?? '__NATIVE_FEDERATION__';
   const storage = guardWrites(creator(namespace), log);
-  if (enableDevtools) {
-    publishStorageInfo({
-      type: creator.type ?? 'custom',
-      namespace,
-      storage,
-      exposeGetter: override.exposeStorageGetter ?? true,
-    });
-  }
-  return { storage, clearStorage: override.clearStorage ?? false };
+  const publishImportGraph = enableDevtools
+    ? publishStorageInfo({
+        type: creator.type ?? 'custom',
+        namespace,
+        storage,
+        exposeGetter: exposeState && (override.exposeStorageGetter ?? true),
+      })
+    : undefined;
+  return { storage, clearStorage: override.clearStorage ?? false, publishImportGraph };
 };

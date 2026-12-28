@@ -227,6 +227,8 @@ export type ModeOptions = {
   };
   devtools?: {
     enable?: boolean;
+    exposeState?: boolean;
+    importGraph?: boolean;
     preferDevBuilds?: boolean;
     transformRemoteEntryFn?: (entry: FetchedRemoteEntry) => FetchedRemoteEntry | Promise<FetchedRemoteEntry>;
   };
@@ -264,11 +266,13 @@ The strictness part will define how the orchestrator behaves when an unexpected 
 
 Everything in this group is for development and debugging. `devtools.enable` switches the whole group off: set it to `false` on a page that should expose no diagnostic surface.
 
-| Option                          | Default     | Description                                                                                                                                                                                                                      |
-| ------------------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| devtools.enable                 | `true`      | Publishes [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools) and allows the options below. When `false`, nothing is published and the options below are ignored, with a warning.                            |
-| devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging). |
-| devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                    |
+| Option                          | Default     | Description                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| devtools.enable                 | `true`      | Publishes [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools) and allows the options below. When `false`, nothing is published and the options below are ignored, with a warning for `preferDevBuilds` and `transformRemoteEntryFn`.                       |
+| devtools.exposeState            | `true`      | Lets tools read what the orchestrator stored: `get`, `loadImportGraph` and `importGraphState` on [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools). Set to `false` to keep the state, for example that of a custom storage, unreadable for page scripts. |
+| devtools.importGraph            | `true`      | Lets tools load [the import graph](#the-import-graph) of the page. Set to `false` to not publish `loadImportGraph` and `importGraphState`.                                                                                                                                     |
+| devtools.preferDevBuilds        | `false`     | Makes page-load init rank a build made in dev mode first after the host when it picks the basis of a shared version. See [Preferring a dev build while debugging](./version-resolver.md#preferring-a-dev-build-while-debugging).                                               |
+| devtools.transformRemoteEntryFn | `undefined` | Adjusts each fetched remoteEntry before it is resolved, unless `devtools.enable` is `false`. See [Transforming remote entries](#transforming-remote-entries).                                                                                                                  |
 
 #### Older remotes
 
@@ -355,7 +359,7 @@ type StorageOptions = {
 | storage             | `globalThisStorageEntry`  | Allows the provision of a custom storage implementation. A custom storage must store a copy on `set` and return a fresh copy from `get`, as the built-in storages do.                                                                                                                                                                              |
 | clearStorage        | `false`                   | When enabled, the initFederation function will clear the current cache/storage before initializing the remoteEntries. The cache is also cleared once, automatically, when it was written by another orchestrator version or can't be read.                                                                                                                                  |
 | storageNamespace    | `"__NATIVE_FEDERATION__"` | The namespace under which the cache will be stored.                                                                                                                                                                                                                                                                                                |
-| exposeStorageGetter | `true`                    | Publishes a read-only `get(key)` on [`globalThis.__NF_ORCHESTRATOR__`](#discovering-the-storage-from-tools) unless `devtools.enable` is `false`. Set to `false` to keep the state of a custom storage unreadable for page scripts.                                                                                                                 |
+| exposeStorageGetter | `true`                    | Deprecated: use [`devtools.exposeState`](#devtools), which switches the same functions. When either is `false`, they are not published.                                                                                                                                                                                                            |
 
 With `localStorageEntry` all tabs share what is stored: a page, also in a new tab or after a browser restart, starts from the last save of any tab. An open page keeps its own cache and doesn't see what other tabs save. The last save replaces the whole cache, so a remote that another tab loaded through `initRemoteEntry` can be missing on the next page.
 
@@ -409,7 +413,9 @@ globalThis.__NF_ORCHESTRATOR__ = {
       type: 'localStorage', // 'globalThis' | 'localStorage' | 'sessionStorage' | 'custom'
       namespace: '__NATIVE_FEDERATION__',
       keys: ['cache'],
-      get: key => {}, // a copy of the stored value; absent when exposeStorageGetter is false
+      get: key => {}, // a copy of the stored value; absent when devtools.exposeState is false
+      loadImportGraph: () => {}, // both absent when devtools.importGraph is false
+      importGraphState: () => {},
     },
   },
 };
@@ -419,6 +425,78 @@ globalThis.__NF_ORCHESTRATOR__ = {
 
 Where and how the state is stored is internal: don't read `globalThis[namespace]`, `localStorage` or `sessionStorage` directly. The keys and what they hold are not covered by semver, so any release may change them; check `version`, the orchestrator that published the namespace. Each namespace has its own, because separate orchestrator bundles on one page can publish side by side.
 
-With `devtools.enable: false` or `exposeStorageGetter: false` there is no supported way to read the state. For the built-in storages the getter exposes nothing new, but a custom storage that keeps its state in a closure becomes readable by any page script; pass `exposeStorageGetter: false` to prevent that. Publishing never fails `initFederation`: if the global can't be written, the descriptor is simply missing.
+With `devtools.enable: false` or `devtools.exposeState: false` there is no supported way to read the state. For the built-in storages the getter exposes nothing new, but a custom storage that keeps its state in a closure becomes readable by any page script; pass `devtools: { exposeState: false }` to prevent that. Publishing never fails `initFederation`: if the global can't be written, the descriptor is simply missing.
 
 A custom `StorageEntryCreator` reports `'custom'` unless you tag it with a `type` property (e.g. `myStorage.type = 'localStorage'` when it wraps localStorage). The published object is typed as `NFOrchestratorGlobal` (exported from `@softarc/native-federation-orchestrator/options`).
+
+### The import graph
+
+The import graph shows which file imports which, across all remotes, and which file each import resolves to on this page. It is meant for devtools. `initFederation` and both quickstarts include it; nothing is requested until a tool asks for the graph.
+
+To turn it off, for example in production:
+
+```typescript
+initFederation('http://example.org/manifest.json', {
+  devtools: { importGraph: !isProduction },
+});
+```
+
+`devtools.exposeState: false` and `devtools.enable: false` turn it off too. A quickstart page can't set options, so it can't turn the graph off.
+
+The descriptor gets two more functions once the first import map is given to the browser. When they are absent, the graph is not available, or not yet:
+
+```typescript
+const info = globalThis.__NF_ORCHESTRATOR__?.storage['__NATIVE_FEDERATION__'];
+
+const graph = await info?.loadImportGraph?.();
+const state = info?.importGraphState?.(); // undefined, or the 'loading', 'done' or 'failed' state of the last call
+```
+
+`loadImportGraph` reads the graph file (`nf-graph.json`) of every stored remote again on each call. It returns:
+
+```typescript
+type NFImportGraph = {
+  // by absolute URL, as requested: before redirects
+  files: Record<string, {
+    remote: string;
+    entries?: { specifier: string; packageName: string; version: string; resolvesTo: string }[];
+    exposes?: string[];
+    name?: string;
+    imports?: { static: string[]; dynamic: string[] };
+  }>;
+  // every stored remote
+  remotes: Record<string, {
+    url: string; // of its remoteEntry.json
+    version?: string;
+    missing?: { reason: string; status?: number };
+  }>;
+};
+```
+
+- **entries** are the shared packages the file holds, and **exposes** the modules it is exposed as. `resolvesTo` is the file the orchestrator maps the name to for this remote. When it is another file than this one, the remote doesn't use its own copy for that name.
+- **imports** are absolute URLs, or the name itself when nothing maps it. Without `imports` it is unknown what the file imports; two empty lists mean that it imports nothing.
+- **missing** says why a remote has no graph. The rest of the result is still there, and its files are listed without `imports`:
+
+| Reason     | Meaning                                                                       |
+| ---------- | ----------------------------------------------------------------------------- |
+| `no-graph` | The remote was built without a graph, such as with Native Federation 4        |
+| `bad-name` | The name of the graph file is not a plain file name, so it was not requested  |
+| `http`     | The server answered with an error; `status` holds its code                    |
+| `network`  | The request failed, for example because the server sent no CORS headers       |
+| `timeout`  | The graph was not there within 10 seconds, the limit for all remotes together |
+| `invalid`  | The file is not a graph, or the remote's URL can't be read                    |
+
+From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
+
+The switches above only decide what the orchestrator publishes. The graph file itself is a public file next to the remote's other files; build the remote with `features.importGraph: false` to leave it out.
+
+**Limits.** The graph shows what this orchestrator decided, and the page can differ from that:
+
+- An import map of the host itself or of a second orchestrator, and names the browser refused because it had already resolved them, are not taken into account.
+- Files are listed by the URL that was requested, not the one it redirects to. Two remotes in the same folder share their files: each file is listed under one of them.
+- A remote that is redeployed at the same URL while its stored entry is kept can have a graph that no longer matches the entry.
+- Remotes that other pages stored are listed and requested too.
+- With es-module-shims, URLs are relative to the page's URL at startup. A remote added by a relative URL after a route change that moves the base doesn't load there, and the graph doesn't show that.
+- Per namespace the last init answers. If it fails before its import map is set, the functions of the first are gone.
+- On Node.js there is no page, so there is no graph.
+- It is tested in Chromium, not in Firefox or Safari.

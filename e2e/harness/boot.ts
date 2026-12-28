@@ -135,6 +135,17 @@ const api = {
       ),
     })),
 
+  graph: (namespace: string) =>
+    globalThis.__NF_ORCHESTRATOR__!.storage[namespace]!.loadImportGraph!(),
+
+  /** Per file that ran, what the browser says its imports resolve to: `[static, dynamic]`. */
+  resolved: () =>
+    Object.fromEntries(
+      Object.entries(
+        (globalThis as { __nfResolved?: Record<string, () => string[][]> }).__nfResolved ?? {}
+      ).map(([url, imports]) => [url, imports()])
+    ),
+
   /** Every external file the page evaluated, in order, with the build it came from. */
   copies: () => (globalThis as { __nfCopies?: Array<Record<string, unknown>> }).__nfCopies ?? [],
 

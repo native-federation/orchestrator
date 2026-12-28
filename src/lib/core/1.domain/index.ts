@@ -3,6 +3,8 @@ export * from './externals/version.contract';
 
 export * from './import-map/import-map.contract';
 
+export * from './import-graph/import-graph.contract';
+
 export * from './remote/remote-info.contract';
 export * from './remote/remote-module.contract';
 

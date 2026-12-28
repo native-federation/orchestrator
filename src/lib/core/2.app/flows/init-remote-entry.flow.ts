@@ -11,7 +11,11 @@ export const createInitRemoteEntryFlow = ({
       .updateCache(remoteEntry)
       .then(flow.poolDynamicExternals)
       .then(flow.convertToImportMap)
-      .then(importMap => flow.commitChanges(importMap, { markUndecided: true }))
+      .then(importMap =>
+        flow
+          .commitChanges(importMap, { markUndecided: true })
+          .then(() => flow.exposeImportGraph(importMap))
+      )
       .catch((error: unknown) =>
         flow
           .rollbackChanges(`[dynamic-init][${remoteEntry.name}]`)

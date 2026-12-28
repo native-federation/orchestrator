@@ -303,4 +303,15 @@ describe('initNodeFederation', () => {
     expect(transform).not.toHaveBeenCalled();
     expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
+
+  it('publishes the state, but no import graph', async () => {
+    delete globalThis.__NF_ORCHESTRATOR__;
+
+    await initNodeFederation(manifestPath, { loadModuleFn: vi.fn() });
+
+    const [info] = Object.values(globalThis.__NF_ORCHESTRATOR__!.storage);
+    expect(info!.get).toEqual(expect.any(Function));
+    expect(info).not.toHaveProperty('loadImportGraph');
+    expect(info).not.toHaveProperty('importGraphState');
+  });
 });
