@@ -3,6 +3,7 @@ import { localStorageEntry, sessionStorageEntry } from 'lib/core/4.config/storag
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
+import { loadImportGraph } from 'lib/import-graph/load-import-graph';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
 /**
@@ -25,6 +26,8 @@ export type BootOptions = {
   v4?: boolean;
   /** Keep the cache in `localStorage`, which every tab shares. `writes` and `storage` only see `sessionStorage`. */
   local?: boolean;
+  /** Pass the import graph loader (`devtools.loadImportGraphFn`). */
+  graph?: boolean;
 };
 
 export type Session = {
@@ -58,6 +61,7 @@ const options = (o: BootOptions) => ({
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
   ...(o.host ? { hostRemoteEntry: o.host } : {}),
+  ...(o.graph ? { devtools: { loadImportGraphFn: loadImportGraph } } : {}),
   ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 
@@ -134,6 +138,17 @@ const api = {
         map => map.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING
       ),
     })),
+
+  graph: (namespace: string) =>
+    globalThis.__NF_ORCHESTRATOR__!.storage[namespace]!.loadImportGraph!(),
+
+  /** Per file that ran, what the browser says its imports resolve to: `[static, dynamic]`. */
+  resolved: () =>
+    Object.fromEntries(
+      Object.entries(
+        (globalThis as { __nfResolved?: Record<string, () => string[][]> }).__nfResolved ?? {}
+      ).map(([url, imports]) => [url, imports()])
+    ),
 
   /** Every external file the page evaluated, in order, with the build it came from. */
   copies: () => (globalThis as { __nfCopies?: Array<Record<string, unknown>> }).__nfCopies ?? [],
