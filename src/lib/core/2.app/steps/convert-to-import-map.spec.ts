@@ -4,7 +4,12 @@ import { RemoteEntry, SharedInfoActions } from 'lib/core/1.domain';
 import { ConfigContract } from 'lib/core/2.app/config';
 import { NFError } from 'lib/core/native-federation.error';
 import { mockConfig } from 'lib/testing/config.mock';
-import { mockRemoteEntry_MFE2 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
+import { mockAdapters } from 'lib/testing/adapters.mock';
+import type { DrivingContract } from 'lib/core/2.app/driving-ports/driving.contract';
+import {
+  mockRemoteEntry_MFE1,
+  mockRemoteEntry_MFE2,
+} from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1, mockScopeUrl_MFE2 } from 'lib/testing/domain/scope-url.mock';
 import {
   mockSharedInfoA,
@@ -22,10 +27,14 @@ import { eagerRows } from 'lib/testing/chunk-specifiers';
 describe('createConvertToImportMap', () => {
   let convertToImportMap: ForConvertingToImportMap;
   let config: ConfigContract;
+  let adapters: DrivingContract;
 
   beforeEach(() => {
     config = mockConfig();
-    convertToImportMap = createConvertToImportMap(config);
+    adapters = mockAdapters();
+    adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
+    adapters.sharedExternalsRepo.getFromScope = vi.fn(() => ({}));
+    convertToImportMap = createConvertToImportMap(config, adapters);
   });
 
   describe('Remote Entry Exposes', () => {
@@ -535,5 +544,111 @@ describe('createConvertToImportMap', () => {
         expect(importMap.scopes).toEqual({ [mockScopeUrl_MFE2()]: { ...externals, ...rows } });
       }
     );
+  });
+
+  // A browser drops a later `imports` row of a name any file already resolved.
+  describe('Shared Externals - a name another remote runs through its own scope', () => {
+    const entries = { 'dep-a': 'dep-a.js', 'dep-a/sub': 'dep-a-sub.js' };
+    const opener = () =>
+      convertToImportMap({
+        entry: mockRemoteEntry_MFE1({ exposes: [], shared: [mockSharedInfoA.v2_1_2({ entries })] }),
+        actions: { 'dep-a': { action: 'share' } },
+      });
+    const follower = (shared = [mockSharedInfoA.v2_1_2()]) =>
+      convertToImportMap({
+        entry: mockRemoteEntry_MFE2({ exposes: [], shared }),
+        actions: { 'dep-a': { action: 'skip' }, 'dep-b': { action: 'skip' } },
+      });
+    const privateSub = () => ({
+      ...mockSharedInfoA.v2_1_2({ entries: { 'dep-a/sub': 'dep-a-private.js' } }),
+      packageName: 'dep-a/sub',
+      singleton: false,
+    });
+
+    beforeEach(() => {
+      const version = { tag: '1.0.0', entries: { 'dep-a': 'dep-a.js' } };
+      adapters.scopedExternalsRepo.getAll = vi.fn(() => ({ 'team/other': { 'dep-a': version } }));
+    });
+
+    // One entrypoint in the scope and another in `imports` could run the package from two builds.
+    it('should map every entrypoint of the package it opens in both places', async () => {
+      const files = {
+        'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }),
+        'dep-a/sub': mockScopeUrl_MFE1({ file: 'dep-a-sub.js' }),
+      };
+
+      expect(await opener()).toEqual({ imports: files, scopes: { [mockScopeUrl_MFE1()]: files } });
+    });
+
+    it('should map what an earlier load opened, and only that, for a remote that follows it', async () => {
+      await opener();
+
+      // Init's map serves dep-b: a row for it would override what a page's own map says.
+      expect(await follower([mockSharedInfoA.v2_1_2(), mockSharedInfoB.v2_1_2()])).toEqual({
+        imports: {},
+        scopes: { [mockScopeUrl_MFE2()]: { 'dep-a': mockScopeUrl_MFE1({ file: 'dep-a.js' }) } },
+      });
+    });
+
+    // The page may get the name from a map we don't know, which `imports` leaves in place.
+    it('should add no rows when no scope maps the name', async () => {
+      adapters.scopedExternalsRepo.getAll = vi.fn(() => ({}));
+
+      expect((await opener()).scopes).toBeUndefined();
+      expect((await follower()).scopes).toBeUndefined();
+    });
+
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])('should keep a private entrypoint listed %s a followed package', async (_, first) => {
+      await opener();
+      const root = mockSharedInfoA.v2_1_2({ entries });
+
+      const { scopes } = await follower(first ? [privateSub(), root] : [root, privateSub()]);
+
+      expect(scopes![mockScopeUrl_MFE2()]!['dep-a/sub']).toBe(
+        mockScopeUrl_MFE2({ file: 'dep-a-private.js' })
+      );
+    });
+
+    it.each([
+      ['before', true],
+      ['after', false],
+    ])('should keep a private entrypoint listed %s the package it opens', async (_, first) => {
+      const root = mockSharedInfoA.v2_1_2({ entries });
+
+      const { scopes } = await convertToImportMap({
+        entry: mockRemoteEntry_MFE2({
+          exposes: [],
+          shared: first ? [privateSub(), root] : [root, privateSub()],
+        }),
+        actions: { 'dep-a': { action: 'share' } },
+      });
+
+      expect(scopes).toEqual({
+        [mockScopeUrl_MFE2()]: {
+          'dep-a': mockScopeUrl_MFE2({ file: 'dep-a.js' }),
+          'dep-a/sub': mockScopeUrl_MFE2({ file: 'dep-a-private.js' }),
+        },
+      });
+    });
+
+    it('should keep the file of a relative opener after a route change', async () => {
+      let base = 'http://host/shell/';
+      adapters.browser.baseUrl = () => base;
+      await convertToImportMap({
+        entry: {
+          ...mockRemoteEntry_MFE1({ exposes: [], shared: [mockSharedInfoA.v2_1_2()] }),
+          url: './mfe1/remoteEntry.json',
+        },
+        actions: { 'dep-a': { action: 'share' } },
+      });
+      base = 'http://host/shell/orders/12';
+
+      expect((await follower()).scopes).toEqual({
+        [mockScopeUrl_MFE2()]: { 'dep-a': 'http://host/shell/mfe1/dep-a.js' },
+      });
+    });
   });
 });

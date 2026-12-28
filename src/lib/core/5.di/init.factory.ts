@@ -38,7 +38,7 @@ export const createInitDrivers = ({
   getRemoteEntry: createGetRemoteEntry(config, adapters),
   updateCache: createUpdateCache(config, adapters),
   poolDynamicExternals: createPoolDynamicExternals(config, adapters),
-  convertToImportMap: createConvertToImportMap(config),
+  convertToImportMap: createConvertToImportMap(config, adapters),
 });
 
 export const INIT_FLOW_FACTORY = ({
