@@ -303,4 +303,21 @@ describe('initNodeFederation', () => {
     expect(transform).not.toHaveBeenCalled();
     expect(globalThis.__NF_ORCHESTRATOR__).toBeUndefined();
   });
+
+  it('publishes the state, but no import graph, and leaves the browser port alone', async () => {
+    delete globalThis.__NF_ORCHESTRATOR__;
+    const loadImportGraphFn = vi.fn();
+
+    const { adapters } = await initNodeFederation(manifestPath, {
+      loadModuleFn: vi.fn(),
+      devtools: { loadImportGraphFn },
+    });
+
+    const [info] = Object.values(globalThis.__NF_ORCHESTRATOR__!.storage);
+    expect(info!.get).toEqual(expect.any(Function));
+    expect(info).not.toHaveProperty('loadImportGraph');
+    expect(info).not.toHaveProperty('importGraphState');
+    expect(Object.keys(adapters.browser)).toContain('setImportMapFn');
+    expect(loadImportGraphFn).not.toHaveBeenCalled();
+  });
 });

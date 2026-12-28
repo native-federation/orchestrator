@@ -39,6 +39,7 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
       exposeState: enableDevtools && (override.devtools?.exposeState ?? true),
       preferDevBuilds: enableDevtools && (override.devtools?.preferDevBuilds ?? false),
       transformRemoteEntryFn: override.devtools?.transformRemoteEntryFn,
+      loadImportGraphFn: override.devtools?.loadImportGraphFn,
     },
     convertLegacyRemoteEntryFn: override.convertLegacyRemoteEntryFn,
   };

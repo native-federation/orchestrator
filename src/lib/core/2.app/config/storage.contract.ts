@@ -1,3 +1,5 @@
+import type { ImportGraphFunctions } from './orchestrator-global.contract';
+
 // `set` stores a copy and `get` returns a fresh one: a repository's uncommitted edits must never reach storage.
 type StorageEntry<TValue> = {
   set: (value: TValue) => StorageEntry<TValue>;
@@ -25,6 +27,8 @@ type StorageEntryHandler = <TValue>(key: string, initialValue: TValue) => Storag
 type StorageConfig = {
   storage: StorageEntryHandler;
   clearStorage: boolean;
+  // Absent when the state is not exposed.
+  exposeImportGraph?: (functions: ImportGraphFunctions) => void;
 };
 
 type StorageOptions = {

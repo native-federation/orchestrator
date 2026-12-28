@@ -4,6 +4,7 @@ import type {
 } from 'lib/core/2.app/config/orchestrator-global.contract';
 import {
   CACHE_KEY,
+  type StorageConfig,
   type StorageEntryHandler,
   type StorageKey,
   type StorageType,
@@ -46,15 +47,25 @@ const createStorageInfo = ({
 
 // Replaced (not mutated) so earlier namespaces survive while the published object stays frozen.
 // Diagnostic only: a locked-down or foreign global must never break init, so failures are swallowed.
-export const publishStorageInfo = (options: StorageInfoOptions): void => {
+const publish = (info: NFOrchestratorStorageInfo, replaced?: NFOrchestratorStorageInfo): void => {
   try {
+    const storage = globalThis.__NF_ORCHESTRATOR__?.storage;
+    // A later init in the namespace has taken over.
+    if (replaced && storage?.[info.namespace] !== replaced) return;
     globalThis.__NF_ORCHESTRATOR__ = Object.freeze<NFOrchestratorGlobal>({
-      storage: Object.freeze({
-        ...globalThis.__NF_ORCHESTRATOR__?.storage,
-        [options.namespace]: createStorageInfo(options),
-      }),
+      storage: Object.freeze({ ...storage, [info.namespace]: info }),
     });
   } catch {
     /* the global is not writable */
   }
+};
+
+export const publishStorageInfo = (
+  options: StorageInfoOptions
+): StorageConfig['exposeImportGraph'] => {
+  const info = createStorageInfo(options);
+  publish(info);
+  return options.exposeGetter
+    ? functions => publish(Object.freeze({ ...info, ...functions }), info)
+    : undefined;
 };

@@ -15,6 +15,7 @@ import { createPoolDynamicExternals } from '../2.app/steps/pooling/pool-dynamic-
 import { createConvertToImportMap } from '../2.app/steps/convert-to-import-map';
 import type { DrivingContract } from '../2.app/driving-ports/driving.contract';
 import type { ConfigContract } from '../2.app/config/config.contract';
+import { withImportGraph } from '../3.adapters/browser/with-import-graph';
 import { withTransformedRemoteEntries } from '../3.adapters/remote-entry/with-transformed-remote-entries';
 
 export const createInitDrivers = ({
@@ -47,7 +48,7 @@ export const INIT_FLOW_FACTORY = ({
   adapters: DrivingContract;
 }): FLOW_FACTORY<InitDriversContract> => {
   const { enable, transformRemoteEntryFn } = config.devtools;
-  const ports =
+  const transformed =
     enable !== false && transformRemoteEntryFn
       ? {
           ...adapters,
@@ -57,6 +58,8 @@ export const INIT_FLOW_FACTORY = ({
           ),
         }
       : adapters;
+  // Here and not in createDriving: only now the host has replaced the adapters it wants to.
+  const ports = withImportGraph(config, transformed);
 
   return {
     flow: createInitDrivers({ config, adapters: ports }),

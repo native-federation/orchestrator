@@ -255,6 +255,23 @@ describe('createConfigHandlers: publishing the descriptor', () => {
     expect(globalThis.__NF_ORCHESTRATOR__!.storage['__NATIVE_FEDERATION__']).toBeDefined();
   });
 
+  it('hides the state when either option is false, whatever the other says', () => {
+    createConfigHandlers({
+      storageNamespace: 'new-false',
+      exposeStorageGetter: true,
+      devtools: { exposeState: false },
+    });
+    createConfigHandlers({
+      storageNamespace: 'old-false',
+      exposeStorageGetter: false,
+      devtools: { exposeState: true },
+    });
+
+    const { storage } = globalThis.__NF_ORCHESTRATOR__!;
+    expect(storage['new-false']!.get).toBeUndefined();
+    expect(storage['old-false']!.get).toBeUndefined();
+  });
+
   it('does not publish with devtools.enable: false', () => {
     createConfigHandlers({ devtools: { enable: false } });
 

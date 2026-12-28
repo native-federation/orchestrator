@@ -69,13 +69,13 @@ export const createStorageConfig = (
   const creator = override.storage ?? globalThisStorageEntry;
   const namespace = override.storageNamespace ?? '__NATIVE_FEDERATION__';
   const storage = guardWrites(creator(namespace), log);
-  if (enableDevtools) {
-    publishStorageInfo({
-      type: creator.type ?? 'custom',
-      namespace,
-      storage,
-      exposeGetter: exposeState && (override.exposeStorageGetter ?? true),
-    });
-  }
-  return { storage, clearStorage: override.clearStorage ?? false };
+  const exposeImportGraph = enableDevtools
+    ? publishStorageInfo({
+        type: creator.type ?? 'custom',
+        namespace,
+        storage,
+        exposeGetter: exposeState && (override.exposeStorageGetter ?? true),
+      })
+    : undefined;
+  return { storage, clearStorage: override.clearStorage ?? false, exposeImportGraph };
 };
