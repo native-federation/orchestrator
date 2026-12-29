@@ -396,11 +396,8 @@ version ships `@angular/core` while a compatible, deduped remote on another tag 
 
 Serving those two specifiers from two **different builds** is a **tear**. It is harmless for most libraries but
 breaks packages whose secondary entrypoints share module-singleton state with the primary. A remote at init never
-resolves its own imports of one package to two builds, with one exception: a host whose build ships a secondary
-entrypoint without its root (see
-[When the host's build lacks an entrypoint](#when-the-hosts-build-lacks-an-entrypoint)).
-mfe-b above runs both specifiers from its own build: its copies move to `scope` rows at 20.1.0, and mfe-a's build
-keeps serving everyone else. The same holds within one version: a copy of the shared tag that ships an
+resolves its own imports of one package to two builds. mfe-b above runs both specifiers from its own build: its
+copies move to `scope` rows at 20.1.0, and mfe-a's build keeps serving everyone else. The same holds within one version: a copy of the shared tag that ships an
 entrypoint the serving copy lacks runs its package from its own build too. So does a remote whose external named
 by a secondary specifier is scoped, say because its `strictVersion` range rejects that external's tag: it runs the
 primary from its own build as well, even where the serving build ships both. A shared file of another package can
@@ -451,19 +448,14 @@ with `sessionStorage`, in a new tab), not on a warm page.
 The host's files can import a specifier its build never declared: an entrypoint the build skipped, or one a
 shared package loads through a dynamic `import()` that the build's unused-dependency pruning does not see. Init
 reads only what builds declare, never what their files import, so it cannot tell this from an entrypoint nobody
-needs. Whether the host's import of it resolves depends on the shape:
+needs. The host's import of it does not resolve, in either shape:
 
 - **The host lacks a secondary entrypoint a remote ships** (`@fw/core/rxjs-interop` beside the host's
   `@fw/core`). The global map leaves the specifier unmapped, and the remote that ships it runs the package —
   pooled, its whole family — from its own build.
-- **The host ships a secondary entrypoint without its root** (`@fw/core/rxjs-interop`, no `@fw/core`). Pooled,
-  the root stays unmapped and the host's import of it unresolved; the remotes run the root off the map. Unpooled,
-  a copy without the root never serves the package, so a remote that ships the root serves it. When that build also
-  ships the host's secondary, the map takes the secondary from it too: the host runs the whole package from one
-  build that isn't its own. When it doesn't, the host's secondary moves to the host's own scope. In the
-  global scope its import of the root binds the remote's, so the host runs the package from two builds; in a
-  named shareScope or the `strict` scope the root is mapped only in the remote's scope, and the host's import of
-  it does not resolve.
+- **The host ships a secondary entrypoint without its root** (`@fw/core/rxjs-interop`, no `@fw/core`). The host's
+  build still serves the package, so the root stays unmapped. A remote that ships the root runs the package —
+  pooled, its whole family — from its own build.
 
 Neither is repaired at runtime; the fix is in the host's build:
 
