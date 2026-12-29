@@ -420,7 +420,7 @@ await initFederation(manifest, {
 
 A remote that is redeployed at the same URL can be hidden by an old `remoteEntry.json` in a cache. In order of preference:
 
-1. **Give each build its own URL**, for example with the version in the path. Nothing can go stale, and the entries can be cached forever.
+1. **Give each build its own URL**, for example with the version in the path. A new build is then never hidden by an old entry, and the entries can be cached forever. The manifest that lists the URLs still has to be fresh.
 2. **Let the server say so**: serve `remoteEntry.json` and the manifest with `Cache-Control: no-cache` and an `ETag`. The browser then asks each time, and downloads the file only when it changed. This also works for remotes that are deployed without the host.
 3. **Set a `cacheTag`** when you can't change the URLs or headers. It adds `?cacheTag=<value>` to the requests, so a new value gets past the HTTP cache. It only helps if the value changes when a remote does, and only once the new build is live.
 
@@ -428,7 +428,7 @@ A remote that is redeployed at the same URL can be hidden by an old `remoteEntry
 await initFederation(manifest, {
   profile: {
     cacheTag: 'v1.2.3', // every remoteEntry.json, also with initRemoteEntry
-    overrideCachedRemotesIfURLMatches: true, // also for stored remotes, see below
+    overrideCachedRemotesIfURLMatches: true, // also for stored remotes in the manifest, see below
   },
   hostRemoteEntry: {
     url: './remoteEntry.json',
@@ -437,7 +437,7 @@ await initFederation(manifest, {
 });
 ```
 
-- **Stored remotes**: with `localStorage` or `sessionStorage`, a stored remote at the same URL isn't requested at all, so a new tag alone changes nothing. Set `overrideCachedRemotesIfURLMatches: true` to request the entries again on each init. As long as the tag stays the same, the browser can still answer from its HTTP cache.
+- **Stored remotes**: with `localStorage` or `sessionStorage`, a stored remote at the same URL isn't requested at all, so a new tag alone changes nothing. Set `overrideCachedRemotesIfURLMatches: true` to request the entries of the host and the remotes in the manifest again on each init (not with `overrideCachedRemotes: 'never'`). As long as the tag stays the same, the browser can still answer from its HTTP cache. A stored remote that only `initRemoteEntry` loads keeps its stored build, even when you pass a new URL: list it in the manifest, or clear the storage.
 - **The manifest** gets no tag. Its URL is yours: add a query yourself (`manifest.json?v=2`), or serve it with `no-cache`.
 - **CDNs**: a CDN that ignores the query string also ignores the tag, and a server that rejects unknown parameters or uses signed URLs may refuse the request.
 

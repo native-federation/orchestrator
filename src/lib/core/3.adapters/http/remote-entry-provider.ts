@@ -16,10 +16,10 @@ const createRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntrie
     return response;
   };
 
-  const formatError = (remoteEntryUrl: string) => (err: unknown) => {
+  const formatError = (requestUrl: string) => (err: unknown) => {
     if (err instanceof NFError) throw err;
     const msg = err instanceof Error ? err.message : String(err);
-    throw new NFError(`Fetch of '${remoteEntryUrl}' returned ${msg}`);
+    throw new NFError(`Fetch of '${requestUrl}' returned ${msg}`);
   };
 
   return {
@@ -31,11 +31,12 @@ const createRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntrie
         return JSON.parse(new TextDecoder().decode(bytes)) as RawRemoteEntry;
       };
 
-      return fetch(withCacheTag(remoteEntryUrl, opts.cacheTag))
+      const requestUrl = withCacheTag(remoteEntryUrl, opts.cacheTag);
+      return fetch(requestUrl)
         .then(ensureOk)
         .then(parse)
         .then(raw => normalizeRemoteEntry(raw, remoteEntryUrl, config))
-        .catch(formatError(remoteEntryUrl));
+        .catch(formatError(requestUrl));
     },
   };
 };

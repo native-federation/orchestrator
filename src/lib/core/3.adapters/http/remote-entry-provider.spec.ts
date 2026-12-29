@@ -87,6 +87,19 @@ describe('createRemoteEntryProvider', () => {
       );
     });
 
+    // A server can refuse only the tagged request, so the message has to name that one.
+    it('should name the requested url, cacheTag included, when the fetch fails', async () => {
+      mockFetchAPI(mockFederationInfo_MFE1(), { success: false });
+
+      await expect(
+        remoteEntryProvider.provide('http://bad.service/remoteEntry.json', { cacheTag: 'v1' })
+      ).rejects.toEqual(
+        new NFError(
+          "Fetch of 'http://bad.service/remoteEntry.json?cacheTag=v1' returned 404 - Not Found"
+        )
+      );
+    });
+
     it('should reject with NFError when JSON parsing fails', async () => {
       global.fetch = vi.fn(() => {
         return Promise.resolve({

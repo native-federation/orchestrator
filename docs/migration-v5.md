@@ -98,6 +98,12 @@ The last row doesn't fully replace a map. Only packages that the host's remoteEn
 
 `initNodeFederation` rejects the old forms, and `hostInstances` without a `hostRemoteEntry`. The type `HostInstancesAuto` is gone. See [Sharing the host's loaded instances](./node.md#sharing-the-hosts-loaded-instances-dev).
 
+## The `cacheTag` no longer affects where files load from
+
+The tag is now added only to the request for a remoteEntry.json. In 4.x it was also part of the URL that the remote's files are resolved against. This changes nothing for an entry URL with a file name, such as `.../remoteEntry.json`.
+
+It matters for an entry URL that ends in a name without a dot, such as `https://example.org/remotes/entry`. That last part counts as a folder, so the files are expected in `https://example.org/remotes/entry/`. In 4.x a tag with a dot in it, such as `v1.2.3`, happened to make them load from `https://example.org/remotes/`. Give the entry URL a file name with an extension to keep that.
+
 ## The event registry is removed
 
 The event registry (`@softarc/native-federation-orchestrator/registry`, `init-registry.mjs` and `window.__NF_REGISTRY__`) is gone. Its replacement is the page-wide bus of [`@softarc/native-federation-communication`](https://github.com/native-federation/communication).
