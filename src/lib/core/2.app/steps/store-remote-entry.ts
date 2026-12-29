@@ -2,7 +2,7 @@ import {
   type RemoteEntry,
   type RemoteName,
   type SharedExternal,
-  type DenseSharedInfo,
+  type SharedInfo,
   type SharedVersion,
   type SharedVersionMeta,
 } from 'lib/core/1.domain';
@@ -15,7 +15,7 @@ import * as _path from 'lib/utils/path';
 
 function eagerChunksOf(
   { chunks }: RemoteEntry,
-  { packageName, preload }: DenseSharedInfo
+  { packageName, preload }: SharedInfo
 ): string[] | undefined {
   if (!preload) return undefined;
   // Every row: a 4.x build can split one package over two bundles.
@@ -51,7 +51,7 @@ export function createRemoveCachedRemoteEntries(
 
 export type SharedExternalHandler = (
   remoteEntry: RemoteEntry,
-  external: DenseSharedInfo,
+  external: SharedInfo,
   ctx: SharedExternalContext
 ) => void;
 
@@ -131,11 +131,7 @@ export function createStoreRemoteEntry(
     });
   }
 
-  function addScopedExternal(
-    remoteEntry: RemoteEntry,
-    sharedInfo: DenseSharedInfo,
-    tag: string
-  ): void {
+  function addScopedExternal(remoteEntry: RemoteEntry, sharedInfo: SharedInfo, tag: string): void {
     const { packageName, entries } = sharedInfo;
     ports.scopedExternalsRepo.addExternal(remoteEntry.name, packageName, {
       tag,
@@ -145,7 +141,7 @@ export function createStoreRemoteEntry(
     });
   }
 
-  function resolveVersion(remoteEntry: RemoteEntry, external: DenseSharedInfo): string | null {
+  function resolveVersion(remoteEntry: RemoteEntry, external: SharedInfo): string | null {
     if (external.version && ports.versionCheck.isValidSemver(external.version)) {
       return external.version;
     }
@@ -165,7 +161,7 @@ export function createStoreRemoteEntry(
 
   function sharedExternalContext(
     remoteEntry: RemoteEntry,
-    sharedInfo: DenseSharedInfo,
+    sharedInfo: SharedInfo,
     tag: string
   ): SharedExternalContext {
     const scopeType = ports.sharedExternalsRepo.scopeType(sharedInfo.shareScope);

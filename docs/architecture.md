@@ -158,7 +158,7 @@ The remoteEntry.json file contains comprehensive metadata about a micro frontend
 ```mermaid
 classDiagram
     FederationInfo *-- ExposesInfo
-    FederationInfo *-- DenseSharedInfo
+    FederationInfo *-- SharedInfo
     FederationInfo *-- BundleChunks
 
     class FederationInfo {
@@ -166,7 +166,7 @@ classDiagram
         name: string
         version?: string
         exposes: ExposesInfo[]
-        shared: DenseSharedInfo[]
+        shared: SharedInfo[]
         chunks?: Map<.string, BundleChunks>
         integrity?: Map<.string, string>
         chunkImports?: Map<.string, string>
@@ -185,7 +185,7 @@ classDiagram
         element?: string
         dev?: object
     }
-    class DenseSharedInfo{
+    class SharedInfo{
         singleton: boolean
         strictVersion: boolean
         requiredVersion: string

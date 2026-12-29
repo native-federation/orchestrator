@@ -2,12 +2,7 @@ import type { ForPoolingDynamicExternals } from '../../driver-ports/init/for-poo
 import { createPoolDynamicExternals } from './pool-dynamic-externals';
 import type { ConfigContract } from 'lib/core/2.app/config';
 import { mockConfig } from 'lib/testing/config.mock';
-import type {
-  DenseSharedInfo,
-  RemoteEntry,
-  SharedExternal,
-  SharedVersion,
-} from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry, SharedExternal, SharedVersion } from 'lib/core/1.domain';
 import type { LoadActions } from 'lib/core/1.domain/remote-entry/load-actions.contract';
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockVersionRemote } from 'lib/testing/domain/externals/version.mock';
@@ -60,7 +55,7 @@ const committed = (
 const shared = (
   name: string,
   opt: { pool?: string; shareScope?: string; entries?: string[] } = {}
-): DenseSharedInfo =>
+): SharedInfo =>
   mockSharedInfo(name, {
     requiredVersion: '^17.0.0',
     singleton: true,
@@ -69,7 +64,7 @@ const shared = (
     ...(opt.entries && { entries: Object.fromEntries(opt.entries.map(e => [e, `${e}.js`])) }),
   });
 
-const entryWith = (...externals: DenseSharedInfo[]): RemoteEntry => ({
+const entryWith = (...externals: SharedInfo[]): RemoteEntry => ({
   $version: 'v5',
   name: 'mfe',
   url: 'http://mfe/remoteEntry.json',

@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 import { eagerRows } from 'lib/testing/chunk-specifiers';
@@ -21,8 +21,8 @@ describe('stored shape', () => {
     packageName: string,
     version: string,
     requiredVersion: string,
-    o: Partial<DenseSharedInfo> = {}
-  ): DenseSharedInfo => ({
+    o: Partial<SharedInfo> = {}
+  ): SharedInfo => ({
     packageName,
     version,
     requiredVersion,
@@ -36,7 +36,7 @@ describe('stored shape', () => {
   const entry = (
     name: string,
     extra: Partial<RemoteEntry>,
-    ...sharedInfo: DenseSharedInfo[]
+    ...sharedInfo: SharedInfo[]
   ): RemoteEntry => ({
     $version: 'v5',
     name,

@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry, SharedExternal } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { mockVersionRemote } from '../domain/externals/version.mock';
 import { withBareChunks, eagerRows } from 'lib/testing/chunk-specifiers';
@@ -22,7 +22,7 @@ const info = (
   packageName: string,
   entries: string[],
   { version = '1.0.0' }: { version?: string } = {}
-): DenseSharedInfo => ({
+): SharedInfo => ({
   packageName,
   version,
   requiredVersion: `^${version}`,
@@ -33,7 +33,7 @@ const info = (
 
 const entry = (
   name: string,
-  shared: DenseSharedInfo[],
+  shared: SharedInfo[],
   eager: Record<string, string[]> = {}
 ): RemoteEntry => ({
   $version: 'v5',
@@ -383,7 +383,7 @@ describe('pageTears', () => {
   // `sort` importing `t` crosses packages. Scoping `t` alone for r leaves the global `sort` binding the shell's
   // `t`: the double instance a shared `pool` label (or core's `.package()`, one record) prevents.
   it('names a consumer-scope leak between nested declared libraries', () => {
-    const declared = (version?: string): DenseSharedInfo[] => [
+    const declared = (version?: string): SharedInfo[] => [
       info('@s/c/t', ['@s/c/t'], { version }),
       info('@s/c/t/sort', ['@s/c/t/sort'], { version }),
     ];

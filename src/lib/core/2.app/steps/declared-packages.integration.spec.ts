@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { pageTears, type ImportsOf } from 'lib/testing/pooling/page-graph';
 import { npmPackageOf, packageOfIn } from 'lib/core/1.domain/externals/specifier';
@@ -19,7 +19,7 @@ const file = (s: string) => `${s.replace(/^@/, '').replace(/\//g, '_')}.js`;
 const lib = (
   name: string,
   o: { with?: string[]; pool?: string; npm?: boolean; version?: string; strict?: string } = {}
-): DenseSharedInfo => ({
+): SharedInfo => ({
   packageName: o.npm ? npmPackageOf(name) : name,
   version: o.strict ?? o.version ?? '1.0.0',
   requiredVersion: o.strict ? `~${o.strict}` : '^1.0.0',
@@ -29,7 +29,7 @@ const lib = (
   entries: Object.fromEntries([name, ...(o.with ?? [])].map(s => [s, file(s)])),
 });
 
-const entry = (name: string, ...shared: DenseSharedInfo[]): RemoteEntry => ({
+const entry = (name: string, ...shared: SharedInfo[]): RemoteEntry => ({
   $version: 'v5',
   name,
   url: `${url(name)}remoteEntry.json`,
@@ -80,7 +80,7 @@ describe('dense libraries deeper than an npm name', () => {
 
   it("extends a pool label to the library it is on, not to the library's npm name", async () => {
     const p = fresh(['shell']);
-    const labelled = (name: string, ...shared: DenseSharedInfo[]) =>
+    const labelled = (name: string, ...shared: SharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     const map = await p.runInit([
       labelled('shell', lib('@s/c/t', { pool: 'ui' })),
@@ -133,7 +133,7 @@ describe('dense libraries deeper than an npm name', () => {
     // late ships `@s/c/t/x` alone: the map serves `@s/c/t` from the shell, so taking x from late's own build
     // beside the shell's root would split the library. Its npm name `@s/c` must not decide that gap.
     const p = fresh(['shell']);
-    const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
+    const pooled = (name: string, ...shared: SharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     await p.runInit([pooled('shell', lib('@s/c/t', { pool: 'ui' }))]);
     await p.runDynamic(
@@ -427,12 +427,8 @@ describe('dense records that share a specifier', () => {
 
   // A pooled scope where the shell serves `t` and mfe serves `u`, and a build that declares nothing loads both.
   // Its record merges them into `@s/c`, so the map serves late's one package from two builds.
-  const pooledLoad = (
-    late: DenseSharedInfo[],
-    mfe: { version?: string } = {},
-    assertNoTear = true
-  ) => {
-    const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
+  const pooledLoad = (late: SharedInfo[], mfe: { version?: string } = {}, assertNoTear = true) => {
+    const pooled = (name: string, ...shared: SharedInfo[]) =>
       entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
     return pages(
       [
@@ -554,8 +550,8 @@ describe('dense records that share a specifier', () => {
   // what that gives; `pages` checks every file against tears. The tag oracle is off: it reads mfe's own two tags
   // as a split.
   describe('a pooled package that a merge places at two tags in one build', () => {
-    const run = (other: DenseSharedInfo) => {
-      const pooled = (name: string, ...shared: DenseSharedInfo[]) =>
+    const run = (other: SharedInfo) => {
+      const pooled = (name: string, ...shared: SharedInfo[]) =>
         entry(name, lib('@s/fw', { pool: 'ui' }), ...shared);
       return pages(
         [
@@ -686,13 +682,13 @@ describe('dense records that share a specifier', () => {
 // so without the flag the name hands it to mfe2.
 describe('devtools.preferDevBuilds', () => {
   const X = '@s/x';
-  const devLib = (name: string, o: { shareScope?: string } = {}): DenseSharedInfo => ({
+  const devLib = (name: string, o: { shareScope?: string } = {}): SharedInfo => ({
     ...lib(name, { version: '0.0.0' }),
     requiredVersion: '0.0.0',
     ...o,
     dev: { entryPoint: '/workspace/projects/x/src/public-api.ts' },
   });
-  const staticLib = (name: string, o: { shareScope?: string } = {}): DenseSharedInfo => ({
+  const staticLib = (name: string, o: { shareScope?: string } = {}): SharedInfo => ({
     ...lib(name, { version: '0.0.0' }),
     requiredVersion: '0.0.0',
     ...o,

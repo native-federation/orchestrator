@@ -1,7 +1,7 @@
 import type { SharedVersionAction } from '../externals/version.contract';
 import type { RemoteEntryUrl } from './manifest.contract';
 import type {
-  DenseSharedInfo,
+  SharedInfo,
   ExposesInfo,
   FederationInfo as WireFederationInfo,
 } from '@softarc/native-federation/domain';
@@ -35,6 +35,6 @@ export {
   FetchedRemoteEntry,
   FederationInfo,
   ExposesInfo,
-  DenseSharedInfo,
+  SharedInfo,
   SharedInfoActions,
 };

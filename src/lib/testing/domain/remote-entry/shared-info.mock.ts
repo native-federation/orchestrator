@@ -1,4 +1,4 @@
-import type { DenseSharedInfo } from 'lib/core/1.domain';
+import type { SharedInfo } from 'lib/core/1.domain';
 
 /* --------------------------------------
  *  SHARED INFO
@@ -17,7 +17,7 @@ export const mockSharedInfo = (
     pool?: string;
     entries?: Record<string, string>;
   }
-): DenseSharedInfo => {
+): SharedInfo => {
   const common = {
     packageName,
     singleton: options.singleton ?? false,

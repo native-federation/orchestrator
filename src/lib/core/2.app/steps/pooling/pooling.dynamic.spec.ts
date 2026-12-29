@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry, shareScope } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry, shareScope } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
@@ -22,7 +22,7 @@ describe('pooling (dynamic)', () => {
     version: string,
     requiredVersion: string,
     o: { strict?: boolean; entrypoints?: string[]; pool?: string | null } = {}
-  ): DenseSharedInfo =>
+  ): SharedInfo =>
     ({
       packageName,
       version,
@@ -36,9 +36,9 @@ describe('pooling (dynamic)', () => {
           `${s.slice(1).replace(/\//g, '_')}.js`,
         ])
       ),
-    }) as DenseSharedInfo;
+    }) as SharedInfo;
 
-  const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+  const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
     ({
       name,
       url: `http://${name}/remoteEntry.json`,
@@ -117,7 +117,7 @@ describe('pooling (dynamic)', () => {
       shared('@fw/common', version, '^17.0.0'),
     ];
     // The committed build ships `@fw/core/sub` and `@fw/common/sub` without either root.
-    const entrypointOnly = (info: DenseSharedInfo): DenseSharedInfo => ({
+    const entrypointOnly = (info: SharedInfo): SharedInfo => ({
       ...info,
       entries: {
         [`${info.packageName}/sub`]: info.entries[info.packageName]!.replace('.js', '_sub.js'),
@@ -157,7 +157,7 @@ describe('pooling (dynamic)', () => {
     // A named scope has no `imports` to inherit, but the rule is the same: the committed build lacks
     // `@fw/core/new`, so each load runs the family from its own build rather than an override naming two.
     it('runs the family of a named-scope load the map serves only in part from its own build', async () => {
-      const team = (infos: DenseSharedInfo[]) => infos.map(i => ({ ...i, shareScope: 'team' }));
+      const team = (infos: SharedInfo[]) => infos.map(i => ({ ...i, shareScope: 'team' }));
       const page = portfolio(
         {},
         { storage: 'nf-pooling-dynamic-team', realRepositories: true, scope: 'team' }

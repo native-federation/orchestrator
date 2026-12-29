@@ -13,7 +13,7 @@ import type { ConfigContract } from '../config/config.contract';
 import type { DrivingContract } from '../driving-ports/driving.contract';
 import type { InitDriversContract } from '../driver-ports/init/drivers.contract';
 import type { InitRemoteEntryFlow } from '../driver-ports/init/flow.contract';
-import { GLOBAL_SCOPE, type DenseSharedInfo, type RemoteEntry } from 'lib/core/1.domain';
+import { GLOBAL_SCOPE, type SharedInfo, type RemoteEntry } from 'lib/core/1.domain';
 import type { LoadRemoteModule } from 'lib/core/init-federation.contract';
 
 // A dynamic load that fails must leave the page as if it never ran, against the real repositories: they
@@ -25,8 +25,8 @@ const shared = (
   packageName: string,
   version: string | undefined,
   requiredVersion: string,
-  o: Partial<DenseSharedInfo> = {}
-): DenseSharedInfo =>
+  o: Partial<SharedInfo> = {}
+): SharedInfo =>
   ({
     packageName,
     version,
@@ -35,9 +35,9 @@ const shared = (
     strictVersion: true,
     entries: { [packageName]: `${packageName}-${version}.js` },
     ...o,
-  }) as DenseSharedInfo;
+  }) as SharedInfo;
 
-const entry = (name: string, deps: DenseSharedInfo[], o: Partial<RemoteEntry> = {}): RemoteEntry =>
+const entry = (name: string, deps: SharedInfo[], o: Partial<RemoteEntry> = {}): RemoteEntry =>
   ({
     name,
     url: `http://${name}/remoteEntry.json`,
@@ -75,7 +75,7 @@ const corrected = () =>
 
 // Every refusal sits on the last external, after one that joins a shared version, one that adds a new
 // external and a scoped one, so each kind of write has had its chance to land.
-const refusedOn = (last: DenseSharedInfo) => () =>
+const refusedOn = (last: SharedInfo) => () =>
   entry(
     'r1',
     [

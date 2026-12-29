@@ -1,7 +1,7 @@
 import type { ForUpdatingCache } from '../driver-ports/init/for-updating-cache';
 import {
   type RemoteEntry,
-  type DenseSharedInfo,
+  type SharedInfo,
   type ExternalName,
   type RemoteName,
   type SharedVersionAction,
@@ -27,7 +27,7 @@ import { NFError } from 'lib/core/native-federation.error';
 import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { createStoreRemoteEntry, type SharedExternalContext } from './store-remote-entry';
 
-type Pending = { external: DenseSharedInfo; ctx: SharedExternalContext };
+type Pending = { external: SharedInfo; ctx: SharedExternalContext };
 
 type CommittedClaims = Map<Specifier, Claim>;
 
@@ -312,7 +312,7 @@ export function createUpdateCache(
   // A named scope has no `imports` to inherit: each entrypoint maps to the file the committed map serves it from.
   function overrideFrom(
     remoteEntry: RemoteEntry,
-    external: DenseSharedInfo,
+    external: SharedInfo,
     files: Map<Specifier, SharedVersionMeta>
   ): Record<string, string> {
     return Object.fromEntries(
@@ -325,7 +325,7 @@ export function createUpdateCache(
 
   function providerScopeUrl(
     remoteEntry: RemoteEntry,
-    external: DenseSharedInfo,
+    external: SharedInfo,
     providerName: string
   ): string {
     return ports.remoteInfoRepo

@@ -1,6 +1,6 @@
 import type { ConfigContract } from 'lib/core/2.app/config';
 import type {
-  DenseSharedInfo,
+  SharedInfo,
   RemoteEntry,
   SharedExternal,
   SharedVersion,
@@ -321,7 +321,7 @@ describe('createDecideServingBuilds', () => {
       version: string,
       strictVersion: boolean,
       specifiers = [name]
-    ): DenseSharedInfo => ({
+    ): SharedInfo => ({
       packageName: name,
       version,
       requiredVersion: `^${version}`,
@@ -329,7 +329,7 @@ describe('createDecideServingBuilds', () => {
       strictVersion,
       entries: Object.fromEntries(specifiers.map(s => [s, `${s.replace('/', '_')}.js`])),
     });
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+    const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
       ({
         name,
         url: `http://${name}/remoteEntry.json`,
@@ -408,7 +408,7 @@ describe('createDecideServingBuilds', () => {
   // build the host's copy does not cover, runs from its own scope. 4.x stored the host's flat fw/testing as an
   // external of its own that r's fw served, so the host's copy fell back to a scope row instead.
   describe('a host that ships only a secondary of a package', () => {
-    const shared = (name: string, version: string): DenseSharedInfo =>
+    const shared = (name: string, version: string): SharedInfo =>
       ({
         packageName: name,
         version,
@@ -416,8 +416,8 @@ describe('createDecideServingBuilds', () => {
         singleton: true,
         strictVersion: false,
         entries: { [name]: `${name.replace('/', '_')}.js` },
-      }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+      }) as SharedInfo;
+    const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
       ({
         name,
         url: `http://${name}/remoteEntry.json`,
@@ -472,7 +472,7 @@ describe('createDecideServingBuilds', () => {
   // The strict share scope keeps every tag apart, so no build serves a package there. One serving
   // build would skip the other remote's copy, or throw under strictVersion + strictExternalCompatibility.
   describe('the strict share scope', () => {
-    const shared = (version: string, strictVersion: boolean): DenseSharedInfo =>
+    const shared = (version: string, strictVersion: boolean): SharedInfo =>
       ({
         packageName: '@fw/core',
         version,
@@ -481,8 +481,8 @@ describe('createDecideServingBuilds', () => {
         strictVersion,
         shareScope: 'strict',
         entries: { '@fw/core': `${version}/fw_core.js` },
-      }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+      }) as SharedInfo;
+    const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
       ({
         name,
         url: `http://${name}/remoteEntry.json`,
@@ -701,7 +701,7 @@ describe('createDecideServingBuilds', () => {
   // `cached` writes after deciding are committed with it.
   it('decides nothing on the first warm init after a cold one', async () => {
     const p = portfolio({}, { storage: 'nf-dsb-first-warm', realRepositories: true });
-    const pkg = (name: string, version: string): DenseSharedInfo =>
+    const pkg = (name: string, version: string): SharedInfo =>
       ({
         packageName: name,
         version,
@@ -709,7 +709,7 @@ describe('createDecideServingBuilds', () => {
         singleton: true,
         strictVersion: false,
         entries: { [name]: `${name}.js` },
-      }) as DenseSharedInfo;
+      }) as SharedInfo;
     const entries = ['a', 'b'].map(
       (name, i) =>
         ({

@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
@@ -49,7 +49,7 @@ describe('a converted native-federation-core#169 remote', () => {
     ...(pool ? { pool } : {}),
   });
 
-  const dense = (packageName: string, specifiers: string[], pool?: string): DenseSharedInfo => ({
+  const dense = (packageName: string, specifiers: string[], pool?: string): SharedInfo => ({
     packageName,
     version: '17.1.1',
     requiredVersion: '^17.1.0',
@@ -106,7 +106,7 @@ describe('a v5 entry that lists one package at two tags', () => {
     exposes: [],
     shared: [record(COMMON, '17.1.1', [COMMON]), record(COMMON, '17.1.0', [HTTP])],
   });
-  const record = (packageName: string, version: string, specifiers: string[]): DenseSharedInfo => ({
+  const record = (packageName: string, version: string, specifiers: string[]): SharedInfo => ({
     packageName,
     version,
     requiredVersion: '^17.1.0',

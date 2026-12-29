@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry, SharedVersion } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry, SharedVersion } from 'lib/core/1.domain';
 import type { RawRemoteEntry } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { mockConfig } from 'lib/testing/config.mock';
@@ -7,7 +7,7 @@ import { CHUNK_PREFIX, isChunkRecord } from 'lib/testing/pooling/generate-portfo
 import { preloadRows } from 'lib/testing/chunk-specifiers';
 
 // One internal chunk per record with `preload`.
-const ownChunks = (shared: DenseSharedInfo[]) =>
+const ownChunks = (shared: SharedInfo[]) =>
   preloadRows(shared, s => [`chunk-browser-${s.packageName.slice(1).replace(/\//g, '_')}.js`]);
 
 /**
@@ -632,7 +632,7 @@ describe('pooling regressions', () => {
     version: string,
     requiredVersion: string,
     strictVersion = true
-  ): DenseSharedInfo =>
+  ): SharedInfo =>
     ({
       packageName,
       version,
@@ -641,9 +641,9 @@ describe('pooling regressions', () => {
       strictVersion,
       pool: 'fw',
       entries: { [packageName]: `${packageName.slice(1).replace('/', '_')}.js` },
-    }) as DenseSharedInfo;
+    }) as SharedInfo;
 
-  const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+  const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
     ({
       name,
       url: `http://${name.split('/')[1]}/remoteEntry.json`,
@@ -836,7 +836,7 @@ describe('pooling regressions', () => {
     requiredVersion: string,
     pool: string,
     specifiers = [packageName]
-  ): DenseSharedInfo =>
+  ): SharedInfo =>
     ({
       packageName,
       version,
@@ -845,7 +845,7 @@ describe('pooling regressions', () => {
       strictVersion: false,
       pool,
       entries: Object.fromEntries(specifiers.map(s => [s, `${s.slice(1).replace('/', '_')}.js`])),
-    }) as DenseSharedInfo;
+    }) as SharedInfo;
 
   /**
    * A flat and a dense build of one entrypoint, on reload. mfe-a ships `@ui/kit` and `@ui/kit/sub` as two
@@ -1287,7 +1287,7 @@ describe('pooling regressions', () => {
     const shared = (
       packageName: string,
       o: { entrypoints?: string[]; flat?: boolean; version?: string; range?: string } = {}
-    ): DenseSharedInfo =>
+    ): SharedInfo =>
       ({
         packageName,
         version: o.version ?? '17.0.0',
@@ -1302,9 +1302,9 @@ describe('pooling regressions', () => {
             `${s.slice(1).replace(/\//g, '_')}.js`,
           ])
         ),
-      }) as DenseSharedInfo;
+      }) as SharedInfo;
 
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+    const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry => ({
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
@@ -1413,7 +1413,7 @@ describe('pooling regressions', () => {
         {},
         { storage: 'nf-regression-flat-chunking', realRepositories: true, hosts: ['host'] }
       );
-      const chunk = (remote: string): DenseSharedInfo => ({
+      const chunk = (remote: string): SharedInfo => ({
         packageName: `${CHUNK_PREFIX}/chunk-${remote}`,
         version: '0.0.0',
         requiredVersion: '0.0.0',
@@ -1650,7 +1650,7 @@ describe('pooling regressions', () => {
     const ELEMENTS = '@fw/elements';
 
     const file = (s: string) => `${s.slice(1).replace(/\//g, '_')}.js`;
-    const shared = (packageName: string, version = '17.2.0', range = '~17.2.0'): DenseSharedInfo =>
+    const shared = (packageName: string, version = '17.2.0', range = '~17.2.0'): SharedInfo =>
       ({
         packageName,
         version,
@@ -1662,8 +1662,8 @@ describe('pooling regressions', () => {
         entries: Object.fromEntries(
           [packageName, ...(packageName === CORE ? [INTEROP] : [])].map(s => [s, file(s)])
         ),
-      }) as DenseSharedInfo;
-    const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+      }) as SharedInfo;
+    const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry => ({
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,
@@ -1791,7 +1791,7 @@ describe('pooling regressions', () => {
   // Each scoped record is stored under its package name, a root-less one too: a v5 build ships one record per
   // package, so no second record of it needs a key of its own.
   it('stores a scoped record under its package name', async () => {
-    const scoped = (packageName: string, entries: Record<string, string>): DenseSharedInfo => ({
+    const scoped = (packageName: string, entries: Record<string, string>): SharedInfo => ({
       packageName,
       version: '1.0.0',
       requiredVersion: '^1.0.0',
@@ -1799,7 +1799,7 @@ describe('pooling regressions', () => {
       strictVersion: false,
       entries,
     });
-    const entry = (name: string, shared: DenseSharedInfo[]): RemoteEntry => ({
+    const entry = (name: string, shared: SharedInfo[]): RemoteEntry => ({
       $version: 'v5',
       name,
       url: `http://${name}/remoteEntry.json`,

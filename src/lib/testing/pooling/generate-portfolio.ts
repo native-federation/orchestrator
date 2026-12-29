@@ -1,5 +1,5 @@
 import fc from 'fast-check';
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { ImportsOf } from './page-graph';
 import { preloadRows } from 'lib/testing/chunk-specifiers';
 
@@ -444,7 +444,7 @@ export function toRemoteEntry(
 ): RemoteEntry {
   const name = remoteName(index);
   const shareScope = spec.shareScope ?? portfolioScope;
-  const shared: DenseSharedInfo[] = [];
+  const shared: SharedInfo[] = [];
   const shipped = spec.pools.flatMap((pool, p) => (pool ? [p] : []));
   const relabelled =
     spec.relabel && shipped.length > 0 ? shipped[spec.relabel.pool % shipped.length] : -1;
@@ -463,7 +463,7 @@ export function toRemoteEntry(
       return to === 'alias' ? `p${p}-alias` : `p${to % spec.pools.length}`;
     };
     // A build that declares nothing groups siblings by npm name, as core's name rule does.
-    let npmGroup: DenseSharedInfo | undefined;
+    let npmGroup: SharedInfo | undefined;
     members.forEach((shape, m) => {
       if (shape === null) return;
       const pkg = memberName(p, m, spec.siblings);
@@ -507,9 +507,9 @@ export function toRemoteEntry(
   }
 
   // A chunk's name is its content's: one package at one tag builds the same chunk.
-  const chunkOf = (info: DenseSharedInfo) =>
+  const chunkOf = (info: SharedInfo) =>
     `chunk-${info.packageName.replace(/^@/, '').replace(/\//g, '_')}-${info.version}`;
-  const chunkKey = (info: DenseSharedInfo) => `${CHUNK_PREFIX}/${chunkOf(info)}`;
+  const chunkKey = (info: SharedInfo) => `${CHUNK_PREFIX}/${chunkOf(info)}`;
   if (spec.chunks === 'dense') for (const info of shared) info.preload = true;
   const chunkImports = Object.fromEntries(
     shared.flatMap(info => [

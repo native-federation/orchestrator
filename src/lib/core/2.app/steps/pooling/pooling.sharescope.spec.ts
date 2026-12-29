@@ -1,6 +1,6 @@
 import {
   GLOBAL_SCOPE,
-  type DenseSharedInfo,
+  type SharedInfo,
   type RemoteEntry,
   type SharedVersion,
 } from 'lib/core/1.domain';
@@ -148,8 +148,8 @@ describe('flat and dense builds of one pool in a share scope', () => {
           : [packageName]
         ).map(s => [s, `${s.replace(/\//g, '_')}.js`])
       ),
-    }) as DenseSharedInfo;
-  const entry = (name: string, ...info: DenseSharedInfo[]) =>
+    }) as SharedInfo;
+  const entry = (name: string, ...info: SharedInfo[]) =>
     ({
       name,
       url: `http://${name}/remoteEntry.json`,
@@ -221,8 +221,8 @@ describe('a load into a pool of flat and dense builds, and the page after it', (
       pool: 'fw',
       ...(shareScope && { shareScope }),
       entries: Object.fromEntries(entries.map(s => [s, `${s.replace(/\//g, '_')}.js`])),
-    }) as DenseSharedInfo;
-  const entry = (name: string, ...info: DenseSharedInfo[]) =>
+    }) as SharedInfo;
+  const entry = (name: string, ...info: SharedInfo[]) =>
     ({
       name,
       url: `http://${name}/remoteEntry.json`,
