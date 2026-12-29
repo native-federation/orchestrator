@@ -7,6 +7,7 @@ import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for
 import { resolveHostInstances } from './resolve-host-instances';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 import { mockConfig } from 'lib/testing/config.mock';
+import { NFError } from 'lib/core/native-federation.error';
 
 const shared = (packageName: string, singleton: boolean): DenseSharedInfo =>
   ({
@@ -57,17 +58,37 @@ describe('resolveHostInstances', () => {
     await expect(resolveHostInstances(undefined, deps)).resolves.toBeUndefined();
   });
 
-  it('passes an explicit map through unchanged, without touching the remoteEntry', async () => {
-    const ns = { Component: class {} };
-    const { deps, provide } = makeDeps([]);
+  // The forms of 4.x: a JavaScript caller gets no type error for them.
+  it.each([
+    ['all', 'all'],
+    ['a map of instances', { '@angular/core': { Component: class {} } }],
+    ['a filter without load', { include: ['@angular/'] }],
+    ['an empty object', {}],
+  ])('rejects %s before reading the remoteEntry', async (_, option) => {
+    const { deps, provide } = makeDeps([shared('@angular/core', true)]);
 
-    const result = await resolveHostInstances({ '@angular/core': ns }, deps);
+    const error = await resolveHostInstances(option as never, deps).catch((e: unknown) => e);
 
-    expect(result).toEqual({ '@angular/core': ns });
+    expect(error).toBeInstanceOf(NFError);
+    expect((error as Error).message).toContain("hostInstances needs a 'load' function");
     expect(provide).not.toHaveBeenCalled();
   });
 
-  it('in auto mode, derives every shared singleton and imports each in the host realm', async () => {
+  // Ignoring a leftover filter would bridge more than the host asked for.
+  it.each(['include', 'exclude'])('rejects a leftover %s next to load', async filter => {
+    const { deps, provide } = makeDeps([shared('@angular/core', true)]);
+    const load = vi.fn(async (s: string) => ({ name: s }));
+
+    const error = await resolveHostInstances({ load, [filter]: ['@angular/'] }, deps).catch(
+      (e: unknown) => e
+    );
+
+    expect(error).toBeInstanceOf(NFError);
+    expect((error as Error).message).toContain("no longer supports 'include' and 'exclude'");
+    expect(provide).not.toHaveBeenCalled();
+  });
+
+  it('loads every shared singleton of the host remoteEntry', async () => {
     const core = { Component: 1 };
     const common = { NgIf: 1 };
     const { deps } = makeDeps([
@@ -85,28 +106,41 @@ describe('resolveHostInstances', () => {
     expect(load).not.toHaveBeenCalledWith('only-scoped');
   });
 
-  it('include filters by exact or prefix match', async () => {
-    const { deps } = makeDeps([
-      shared('@angular/core', true),
-      shared('@angular/common', true),
-      shared('rxjs', true),
-      shared('lodash', true),
-    ]);
-    const load = vi.fn(async (s: string) => ({ name: s }));
+  // Compare the keys: toEqual ignores a key whose value is undefined.
+  it('leaves out a specifier load returns undefined for, without a warning', async () => {
+    const modules: Record<string, object> = { rxjs: { of: 1 } };
+    const { deps, log } = makeDeps([dense('rxjs', true, ['rxjs', 'rxjs/operators'])]);
 
-    const result = await resolveHostInstances({ include: ['@angular/', 'rxjs'], load }, deps);
+    const result = await resolveHostInstances({ load: s => modules[s] }, deps);
 
-    expect(Object.keys(result!).sort()).toEqual(['@angular/common', '@angular/core', 'rxjs']);
-    expect(result!['lodash']).toBeUndefined();
+    expect(Object.keys(result!)).toEqual(['rxjs']);
+    expect(log.warn).not.toHaveBeenCalled();
   });
 
-  it('exclude drops matches', async () => {
-    const { deps } = makeDeps([shared('@angular/core', true), shared('zone.js', true)]);
-    const load = vi.fn(async (s: string) => ({ name: s }));
+  it.each([null, 42, 'text', true])(
+    'skips a specifier load returns %j for and warns',
+    async value => {
+      const { deps, log } = makeDeps([shared('@angular/core', true), shared('broken', true)]);
+      const load = (s: string) => (s === 'broken' ? (value as never) : { name: s });
 
-    const result = await resolveHostInstances({ exclude: ['zone.js'], load }, deps);
+      const result = await resolveHostInstances({ load }, deps);
 
-    expect(Object.keys(result!)).toEqual(['@angular/core']);
+      expect(Object.keys(result!)).toEqual(['@angular/core']);
+      expect(log.warn).toHaveBeenCalledExactlyOnceWith(
+        0,
+        expect.stringContaining("could not load 'broken'")
+      );
+    }
+  );
+
+  // A CommonJS package loaded through require() can be a function.
+  it('bridges a function', async () => {
+    const lodash = Object.assign(() => undefined, { map: 1 });
+    const { deps } = makeDeps([shared('lodash', true)]);
+
+    const result = await resolveHostInstances({ load: () => lodash }, deps);
+
+    expect(result!['lodash']).toBe(lodash);
   });
 
   it('deduplicates repeated package names', async () => {
@@ -132,14 +166,15 @@ describe('resolveHostInstances', () => {
     expect(log.warn).toHaveBeenCalledWith(0, expect.stringContaining("could not load 'broken'"));
   });
 
-  it('warns and returns undefined when auto mode has no hostRemoteEntry', async () => {
-    const { deps, log, provide } = makeDeps([], false);
+  it('rejects without a hostRemoteEntry', async () => {
+    const { deps } = makeDeps([], false);
+    const load = vi.fn();
 
-    const result = await resolveHostInstances('all', deps);
+    const error = await resolveHostInstances({ load }, deps).catch((e: unknown) => e);
 
-    expect(result).toBeUndefined();
-    expect(provide).not.toHaveBeenCalled();
-    expect(log.warn).toHaveBeenCalledWith(0, expect.stringContaining('needs a hostRemoteEntry'));
+    expect(error).toBeInstanceOf(NFError);
+    expect((error as Error).message).toContain('hostInstances needs a hostRemoteEntry');
+    expect(load).not.toHaveBeenCalled();
   });
 
   it('passes the host remoteEntry integrity through to the provider', async () => {
@@ -153,8 +188,9 @@ describe('resolveHostInstances', () => {
 
     expect(provide).toHaveBeenCalledWith('file:///remoteEntry.json', { integrity: 'sha384-abc' });
   });
+
   // A remote bound to the host's rxjs-interop file but the app's own core runs two Angular cores (NG0203).
-  it("bridges every entrypoint of a dense singleton record under 'all'", async () => {
+  it('bridges every entrypoint of a dense singleton record', async () => {
     const { deps } = makeDeps([
       dense('@angular/core', true, ['@angular/core', '@angular/core/rxjs-interop']),
     ]);
@@ -163,17 +199,6 @@ describe('resolveHostInstances', () => {
     const result = await resolveHostInstances({ load }, deps);
 
     expect(Object.keys(result!)).toEqual(['@angular/core', '@angular/core/rxjs-interop']);
-  });
-
-  it('filters the entrypoints of a dense record one by one, with a prefix include', async () => {
-    const { deps } = makeDeps([
-      dense('@angular/core', true, ['@angular/core', '@angular/core/rxjs-interop']),
-    ]);
-    const load = vi.fn(async (s: string) => ({ name: s }));
-
-    const result = await resolveHostInstances({ include: ['@angular/core/rxjs'], load }, deps);
-
-    expect(Object.keys(result!)).toEqual(['@angular/core/rxjs-interop']);
   });
 
   it('bridges no entrypoint of a dense record that is not a singleton', async () => {

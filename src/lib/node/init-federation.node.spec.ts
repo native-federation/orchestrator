@@ -279,7 +279,7 @@ describe('initNodeFederation', () => {
   it('rejects when devtools.transformRemoteEntryFn returns nothing for the hostInstances read', async () => {
     const error = await initNodeFederation(manifestPath, {
       hostRemoteEntry: pathToFileURL(hostEntryPath).href,
-      hostInstances: 'all',
+      hostInstances: { load: vi.fn() },
       loadModuleFn: vi.fn(),
       devtools: { transformRemoteEntryFn: (() => undefined) as never },
     }).catch((e: unknown) => e);
@@ -295,7 +295,7 @@ describe('initNodeFederation', () => {
 
     await initNodeFederation(manifestPath, {
       hostRemoteEntry: pathToFileURL(hostEntryPath).href,
-      hostInstances: 'all',
+      hostInstances: { load: vi.fn() },
       loadModuleFn: vi.fn(),
       devtools: { enable: false, transformRemoteEntryFn: transform },
     });

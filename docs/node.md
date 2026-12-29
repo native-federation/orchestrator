@@ -192,57 +192,54 @@ import map. Remotes, meanwhile, resolve `@angular/core` through the import map t
 whatever their `remoteEntry.json` declares. That's **two copies of the framework
 in one process**, which breaks singletons (Angular DI, reflection metadata, …).
 
-The `hostInstances` option bridges that gap — it takes three forms:
-
-**Auto-derive from the host remoteEntry.** Pass `'all'` and the orchestrator
-reads the host's shared singletons straight out of its `remoteEntry.json`,
-imports each in the host realm, and bridges them. This runs before the import
-map exists, so with the default `load` each `import()` resolves to whatever
-`node_modules` holds. Use it only when the host itself runs from that
-`node_modules` (unbundled dev), never in a production or `--import` preload:
+The `hostInstances` option bridges that gap. The orchestrator reads the shared
+singletons from the host's `remoteEntry.json`, asks your `load` function for the
+host's instance of each, and gives those to the remotes:
 
 ```js
 await initNodeFederation('./dist/browser/federation.manifest.json', {
   hostRemoteEntry: './dist/browser/remoteEntry.json',
-  hostInstances: 'all',
+  hostInstances: { load: specifier => import(specifier) },
 });
 ```
 
-**Auto-derive, filtered.** Restrict it to the specifiers you actually want to
-bridge with `include` / `exclude` (exact or prefix match):
+Define `load` in the host's own entry: an `import()` resolves from the file it is
+written in, so only there it finds the copy the host runs. It runs before the import
+map exists and gets whatever `node_modules` holds, so use it only when the host
+itself runs from that `node_modules`, never in a production or `--import` preload.
 
-```js
-hostInstances: { include: ['@angular/', 'rxjs', 'zone.js', 'tslib'] },
-// or
-hostInstances: { exclude: ['some-dep-you-want-scoped'] },
-```
-
-Each derived specifier is loaded with `import(specifier)` from this library. Under
-a bundler-driven dev server (e.g. Vite SSR) that may not be the realm holding the
-host's running instance; pass a `load` defined in your own host entry so the import
-resolves through the host's module graph. Such a `load` only differs from the
-default when that entry is bundled:
-
-```js
-hostInstances: { include: ['@angular/'], load: specifier => import(specifier) },
-```
-
-**Explicit map.** Hand over the namespace your host already runs — useful when
-an instance comes from somewhere other than a plain `import`:
+Return `undefined` for a package you don't want to bridge. It then resolves through
+the import map:
 
 ```js
 hostInstances: {
-  '@angular/core': await import('@angular/core'),
-  '@angular/common': await import('@angular/common'),
+  load: specifier => (specifier.startsWith('@angular/') ? import(specifier) : undefined),
 },
 ```
+
+If a package is bundled into the host itself, `import(specifier)` loads a second copy.
+Hand over the instances the host already holds instead:
+
+```js
+import * as core from '@angular/core';
+import * as common from '@angular/common';
+
+const modules = { '@angular/core': core, '@angular/common': common };
+// …
+hostInstances: { load: specifier => modules[specifier] },
+```
+
+Only packages that the host's `remoteEntry.json` lists as shared singletons are
+bridged. Without a `load` function or a `hostRemoteEntry`, `initNodeFederation`
+rejects.
 
 How it works: each namespace is published on `globalThis.__NF_HOST_INSTANCES__`,
 and the loader synthesizes a tiny re-export module (`nf-host:<specifier>`) for
 each bridged specifier. A bridged specifier **wins over the import map** —
 `initNodeFederation` waits for the loader to acknowledge the bridge before it
-resolves any remote import. A specifier that can't be loaded in auto mode is
-skipped with a warning rather than aborting init.
+resolves any remote import. When `load` fails, or returns something that isn't an
+object or a function, that specifier is skipped with a warning and resolves through
+the import map.
 
 > **This is an escape hatch, not part of the sharing model.** `hostInstances`
 > bypasses the version resolver, the import map, and integrity checks entirely,
