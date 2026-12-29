@@ -1,3 +1,4 @@
+import { NFError } from 'lib/core/native-federation.error';
 import type { HostOptions } from 'lib/core/2.app/config/host.contract';
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
 import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for-providing-remote-entries.port';
@@ -5,34 +6,14 @@ import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for
 /** Specifier → module namespace object to bridge into remotes (the host's own instances). */
 export type HostInstanceMap = Record<string, object>;
 
-/**
- * Auto-derive the bridged specifiers from the host remoteEntry's shared
- * singletons instead of listing them by hand. Each derived specifier is loaded
- * in the host realm (so the captured instance is the host's) and published.
- */
-export type HostInstancesAuto = {
-  /** Only bridge specifiers matching one of these (exact or prefix, e.g. `'@angular/'`). */
-  include?: string[];
-  /** Never bridge specifiers matching one of these (exact or prefix). */
-  exclude?: string[];
+export type HostInstancesOption = {
   /**
-   * How to load each instance. Default: `(s) => import(s)`.
+   * Returns the host's instance of a shared singleton, or `undefined` to leave it to the import map.
    *
-   * The default resolves wherever this library runs. Under a bundler-driven dev
-   * server (e.g. Vite SSR) that may NOT be the realm holding the host's running
-   * instance — pass a `load` defined in your own host entry so the import
-   * resolves through the host's module graph and captures the real instance.
+   * Define it in the host's own entry: an `import()` resolves from the file it is written in.
    */
-  load?: (specifier: string) => Promise<object>;
+  load: (specifier: string) => object | undefined | Promise<object | undefined>;
 };
-
-export type HostInstancesOption =
-  /** Explicit map of specifier → already-loaded namespace. */
-  | HostInstanceMap
-  /** Auto-derive every shared singleton from the host remoteEntry. */
-  | 'all'
-  /** Auto-derive, filtered. */
-  | HostInstancesAuto;
 
 type Deps = {
   remoteEntryProvider: ForProvidingRemoteEntries;
@@ -40,64 +21,55 @@ type Deps = {
   log: LogHandler;
 };
 
-/** A pattern matches a specifier on exact equality or as a prefix. */
-const matches = (specifier: string, patterns: string[]): boolean =>
-  patterns.some(p => specifier === p || specifier.startsWith(p));
-
-/** Distinguish the auto forms (`'all'` / filter object) from an explicit map. */
-const isAuto = (option: HostInstancesOption): option is 'all' | HostInstancesAuto =>
-  option === 'all' ||
-  (typeof option === 'object' &&
-    option !== null &&
-    ('include' in option || 'exclude' in option || 'load' in option));
+// JavaScript callers get no type error, and the default logger would hide a warning.
+const assertSupported = (option: HostInstancesOption): void => {
+  if (typeof option.load !== 'function') {
+    throw new NFError(
+      "hostInstances needs a 'load' function from the host's own entry, e.g. { load: s => import(s) }. 'all' and a map of instances were removed in 5.0, see docs/migration-v5.md."
+    );
+  }
+  if ('include' in option || 'exclude' in option) {
+    throw new NFError(
+      "hostInstances no longer supports 'include' and 'exclude': return undefined from 'load' for a package you don't want to bridge."
+    );
+  }
+};
 
 /**
- * Turn the `hostInstances` option into a concrete `{ specifier: namespace }` map.
+ * Load the host's instance of each shared singleton in its remoteEntry.
  *
- * - Explicit map → returned as-is.
- * - `'all'` / `{ include, exclude }` → read the host remoteEntry's shared
- *   singletons, apply the filter, and import each in the host realm.
- *
- * A specifier that fails to load is skipped with a warning rather than aborting
- * init — the remote falls back to import-map resolution for it (which is the
- * pre-bridge behaviour).
+ * A specifier that fails to load is skipped with a warning rather than aborting init: the remote falls
+ * back to the import map for it.
  */
 export const resolveHostInstances = async (
   option: HostInstancesOption | undefined,
   deps: Deps
 ): Promise<HostInstanceMap | undefined> => {
   if (!option) return undefined;
-  if (!isAuto(option)) return option;
-
-  const auto: HostInstancesAuto = option === 'all' ? {} : option;
+  assertSupported(option);
 
   const { hostRemoteEntry } = deps;
   if (!hostRemoteEntry) {
-    deps.log.warn(
-      0,
-      '[native-federation] hostInstances auto mode needs a hostRemoteEntry to derive shared singletons from; skipping.'
+    throw new NFError(
+      'hostInstances needs a hostRemoteEntry: it bridges the shared singletons that entry lists.'
     );
-    return undefined;
   }
 
   const url = typeof hostRemoteEntry === 'string' ? hostRemoteEntry : hostRemoteEntry.url;
   const integrity = typeof hostRemoteEntry === 'string' ? undefined : hostRemoteEntry.integrity;
   const entry = await deps.remoteEntryProvider.provide(url, { integrity });
 
-  const load = auto.load ?? ((specifier: string) => import(specifier));
-
-  const specifiers = [
-    ...new Set(
-      (entry.shared ?? []).filter(s => s.singleton).flatMap(s => Object.keys(s.entries))
-    ),
-  ]
-    .filter(s => (auto.include ? matches(s, auto.include) : true))
-    .filter(s => (auto.exclude ? !matches(s, auto.exclude) : true));
+  const specifiers = new Set(
+    (entry.shared ?? []).filter(s => s.singleton).flatMap(s => Object.keys(s.entries))
+  );
 
   const map: HostInstanceMap = {};
   for (const specifier of specifiers) {
     try {
-      map[specifier] = (await load(specifier)) as object;
+      const instance = await option.load(specifier);
+      if (instance === undefined) continue;
+      if (Object(instance) !== instance) throw new Error(`load returned ${instance}`);
+      map[specifier] = instance;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       deps.log.warn(

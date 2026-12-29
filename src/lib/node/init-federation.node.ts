@@ -19,7 +19,7 @@ import { useNodeImportMap } from './use-node';
 import { resolveHostInstances, type HostInstancesOption } from './resolve-host-instances';
 import { normalizeHostRemoteEntry } from './utils/to-url';
 
-export type { HostInstancesOption, HostInstancesAuto } from './resolve-host-instances';
+export type { HostInstancesOption } from './resolve-host-instances';
 
 export type InitNodeFederationOptions = NFOptions & {
   /**
@@ -28,19 +28,11 @@ export type InitNodeFederationOptions = NFOptions & {
    * The host's instances are published on `globalThis.__NF_HOST_INSTANCES__`
    * and the node loader synthesizes a re-export module for each specifier
    * instead of resolving it through the import map, so remotes share the host's
-   * singletons. Three forms:
+   * singletons, e.g. `{ load: s => import(s) }`. Needs `hostRemoteEntry`: `load` is called for each
+   * shared singleton that entry lists.
    *
-   * - **Explicit map** — the namespace your host already runs, e.g.
-   *   `{ '@angular/core': await import('@angular/core') }`.
-   * - **`'all'`** — auto-derive every shared singleton from the host remoteEntry
-   *   and import each in the host realm. Needs `hostRemoteEntry`.
-   * - **`{ include, exclude, load }`** — auto-derive, filtered by exact/prefix match,
-   *   e.g. `{ include: ['@angular/', 'rxjs', 'zone.js'] }`. A `load` such as
-   *   `s => import(s)` only differs from the default when your host entry is bundled (e.g. Vite).
-   *
-   * An `import()` in an explicit map and the default `load` both run before the import map exists, so
-   * they get whatever `node_modules` holds: use them only when the host itself runs from there
-   * (unbundled dev), never in a production or `--import` preload.
+   * `load` runs before the import map exists, so an `import()` in it gets whatever `node_modules` holds:
+   * use it only when the host itself runs from there (dev), never in a production or `--import` preload.
    *
    * Bypasses the version resolver, the import map and integrity checks. Exports are value snapshots, not
    * live bindings, so not for packages that reassign their exports after init. Omit in production: the

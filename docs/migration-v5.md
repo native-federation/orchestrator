@@ -12,6 +12,7 @@ This page lists what changes and what you have to do. Most hosts need one step o
 | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | load `quickstart.mjs`                                                                                                                     | Nothing: it reads remotes built with Native Federation 4 and 5. If every remote is built with Native Federation 5, you may load `quickstart-v5.mjs` instead (the same script without the converter). |
 | call `initFederation` or `initNodeFederation` and run remotes built with Native Federation 4                                              | Pass `convertLegacyRemoteEntryFn: convertV4RemoteEntry`, see [Reading remotes built with Native Federation 4](#reading-remotes-built-with-native-federation-4).                                      |
+| pass `hostInstances` to `initNodeFederation`                                                                                              | Pass only a `load` function, see [`hostInstances` has one form](#hostinstances-has-one-form).                                                                                                        |
 | listen for `orch.init-ready` on `__NF_REGISTRY__`, or use `init-registry.mjs` or `/registry`                                              | Switch to the communication bus, see [The event registry is removed](#the-event-registry-is-removed).                                                                                                |
 | pass `profile.enableDebugging`, `strict.strictEntryPointCoverage`, `profile.scopeUncoveredEntrypoints` or `feature.convertFlatSharedInfo` | Remove or replace them, see [Removed options](#removed-options).                                                                                                                                     |
 | import types from `/sdk` or `/options`, or replace an adapter                                                                             | Check [Type changes](#type-changes-on-sdk-and-options).                                                                                                                                              |
@@ -81,6 +82,21 @@ The converted entry is stored, so a page that reads it from the cache doesn't co
 | `feature.convertFlatSharedInfo` (and the `feature` group) | Nothing: remotes built with Native Federation 5 publish one record per package, and the converter groups older remotes by npm name.     |
 
 TypeScript flags these options. A JavaScript caller that still passes one gets no warning: the option is ignored. In particular, `profile.enableDebugging: true` no longer prefers dev builds; set `devtools.preferDevBuilds: true` instead.
+
+## `hostInstances` has one form
+
+On node, `hostInstances` is now always `{ load }`, with `load` defined in the host's own entry. When the orchestrator did the `import()` itself, it could find another copy in `node_modules` than the one the host runs.
+
+| 4.x                                             | 5.0                                                                  |
+| ----------------------------------------------- | -------------------------------------------------------------------- |
+| `'all'`                                         | `{ load: s => import(s) }`                                           |
+| `{ include: ['@angular/'] }`                    | `{ load: s => (s.startsWith('@angular/') ? import(s) : undefined) }` |
+| `{ exclude: ['rxjs'] }`                         | `{ load: s => (s.startsWith('rxjs') ? undefined : import(s)) }`      |
+| a map `modules` of specifier to loaded instance | `{ load: s => modules[s] }`                                          |
+
+The last row doesn't fully replace a map. Only packages that the host's remoteEntry lists as shared singletons are bridged, while a map also worked for other packages and without a `hostRemoteEntry`. Share such a package as a singleton in the host's federation config.
+
+`initNodeFederation` rejects the old forms, and `hostInstances` without a `hostRemoteEntry`. The type `HostInstancesAuto` is gone. See [Sharing the host's loaded instances](./node.md#sharing-the-hosts-loaded-instances-dev).
 
 ## The event registry is removed
 
