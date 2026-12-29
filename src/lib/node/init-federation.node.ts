@@ -11,6 +11,7 @@ import { createNoopSSE } from './adapters/noop-sse';
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 
 import { createConfigHandlers } from 'lib/core/5.di/config.factory';
+import { resolveCacheTag } from 'lib/core/2.app/config/resolve-cache-tag';
 import { createInitFlow } from 'lib/core/2.app/flows/init.flow';
 import { createInitRemoteEntryFlow } from 'lib/core/2.app/flows/init-remote-entry.flow';
 import { INIT_FLOW_FACTORY } from 'lib/core/5.di/init.factory';
@@ -77,6 +78,9 @@ const initNodeFederation = (
     const instances = await resolveHostInstances(options.hostInstances, {
       remoteEntryProvider: adapters.remoteEntryProvider,
       hostRemoteEntry,
+      cacheTag: config.hostRemoteEntry
+        ? resolveCacheTag(config, config.hostRemoteEntry.name)
+        : undefined,
       log: config.log,
     });
     if (!instances || Object.keys(instances).length === 0) return;

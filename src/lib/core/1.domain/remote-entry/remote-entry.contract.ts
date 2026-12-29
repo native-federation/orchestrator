@@ -13,7 +13,7 @@ type FederationInfo = Omit<WireFederationInfo, '$version'> & { $version: 'v5' };
 
 type RemoteEntry = FederationInfo & {
   url: RemoteEntryUrl;
-  // As given, for the warm match: `url` may carry a cacheTag or a transform's rewrite.
+  // As given, for the warm match: `url` may carry a transform's rewrite.
   remoteEntryUrl: RemoteEntryUrl;
   host?: boolean;
   override?: boolean;

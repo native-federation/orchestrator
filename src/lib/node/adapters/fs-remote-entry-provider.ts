@@ -1,7 +1,10 @@
 import type { RawRemoteEntry } from 'lib/core/1.domain/remote-entry/remote-entry.contract';
 import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
-import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for-providing-remote-entries.port';
+import type {
+  ForProvidingRemoteEntries,
+  ProvideRemoteEntryOptions,
+} from 'lib/core/2.app/driving-ports/for-providing-remote-entries.port';
 import { NFError } from 'lib/core/native-federation.error';
 import { verifyIntegrity } from 'lib/utils/integrity';
 import { readSourceBytes } from 'lib/node/utils/read-source';
@@ -14,9 +17,9 @@ const createFsRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntr
   };
 
   return {
-    provide: async function (remoteEntryUrl: string, opts: { integrity?: string } = {}) {
+    provide: async function (remoteEntryUrl: string, opts: ProvideRemoteEntryOptions = {}) {
       try {
-        const bytes = await readSourceBytes(remoteEntryUrl);
+        const bytes = await readSourceBytes(remoteEntryUrl, opts.cacheTag);
         if (opts.integrity) await verifyIntegrity(bytes, opts.integrity);
         const raw = JSON.parse(new TextDecoder().decode(bytes)) as RawRemoteEntry;
         return normalizeRemoteEntry(raw, remoteEntryUrl, config);

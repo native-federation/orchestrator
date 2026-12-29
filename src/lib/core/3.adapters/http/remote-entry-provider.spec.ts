@@ -55,6 +55,17 @@ describe('createRemoteEntryProvider', () => {
       expect(result).toEqual(fetched);
     });
 
+    // Files are resolved against `url`, so a tag in it would end up in their paths.
+    it('should fetch with the cacheTag but keep it out of the entry url', async () => {
+      mockFetchAPI(mockFederationInfo_MFE1(), { success: true });
+      const url = `${mockScopeUrl_MFE1()}remoteEntry.json`;
+
+      const result = await remoteEntryProvider.provide(url, { cacheTag: 'feature/a' });
+
+      expect(fetch).toHaveBeenCalledWith(`${url}?cacheTag=feature%2Fa`);
+      expect(result.url).toBe(url);
+    });
+
     it('passes the $version gate NFError through unwrapped', async () => {
       const { $version: _, ...legacy } = mockFederationInfo_MFE1();
       mockFetchAPI(legacy as Partial<RemoteEntry>, { success: true });
@@ -73,6 +84,19 @@ describe('createRemoteEntryProvider', () => {
         remoteEntryProvider.provide('http://bad.service/remoteEntry.js')
       ).rejects.toEqual(
         new NFError("Fetch of 'http://bad.service/remoteEntry.js' returned 404 - Not Found")
+      );
+    });
+
+    // A server can refuse only the tagged request, so the message has to name that one.
+    it('should name the requested url, cacheTag included, when the fetch fails', async () => {
+      mockFetchAPI(mockFederationInfo_MFE1(), { success: false });
+
+      await expect(
+        remoteEntryProvider.provide('http://bad.service/remoteEntry.json', { cacheTag: 'v1' })
+      ).rejects.toEqual(
+        new NFError(
+          "Fetch of 'http://bad.service/remoteEntry.json?cacheTag=v1' returned 404 - Not Found"
+        )
       );
     });
 

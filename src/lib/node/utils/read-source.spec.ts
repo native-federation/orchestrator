@@ -44,6 +44,17 @@ describe('readSourceBytes', () => {
       expect(fetch).toHaveBeenCalledWith('https://example.com/x.json');
     });
 
+    it('adds the cacheTag to the request', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
+      } as unknown as Response);
+
+      await readSourceBytes('http://example.com/x.json', 'v1');
+
+      expect(fetch).toHaveBeenCalledWith('http://example.com/x.json?cacheTag=v1');
+    });
+
     it('throws NFError on non-ok response', async () => {
       global.fetch = vi.fn().mockResolvedValue({
         ok: false,
@@ -58,6 +69,18 @@ describe('readSourceBytes', () => {
   });
 
   describe('file URLs and paths', () => {
+    // A tag in a plain path would be part of the file name (ENOENT).
+    it.each(['./dist/x.json', 'file:///dist/x.json'])(
+      'reads %s without the cacheTag',
+      async input => {
+        readFile.mockResolvedValue(Buffer.from('{}'));
+
+        await readSourceBytes(input, 'v1');
+
+        expect(readFile).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/dist\/x\.json$/));
+      }
+    );
+
     it('reads a file:// URL via fs.readFile after converting to path', async () => {
       const payload = Buffer.from('{"a":1}');
       readFile.mockResolvedValue(payload);
