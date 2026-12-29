@@ -22,7 +22,7 @@ importers:
         specifier: ^4.10.0
         version: 4.12.0
       '@types/node':
-        specifier: ^24.19.2
+        specifier: ^24.19.4
         version: 24.19.4
       '@types/semver':
         specifier: ^7.7.0
