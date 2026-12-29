@@ -46,13 +46,15 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
   let config: LoggingConfig & ModeConfig;
   let adapters: DrivingContract;
   let stored: SharedExternal;
+  // One per page, as in the flow: it remembers what earlier loads opened.
+  let toImportMap: ReturnType<typeof createConvertToImportMap>;
 
   // The committed map: mfe1 alone was resolved at init, so `imports` holds its `dep-a` and nothing else.
   const init = (): Promise<ImportMap> => createGenerateImportMap(config, adapters)();
 
   // What `init-remote-entry.flow` runs for a remote loaded at runtime, minus pooling.
   const join = (entry: RemoteEntry): Promise<ImportMap> =>
-    createUpdateCache(config, adapters)(entry).then(createConvertToImportMap(config));
+    createUpdateCache(config, adapters)(entry).then(toImportMap);
 
   const withSub = (version: 'v2_1_1' | 'v2_1_2') =>
     mockSharedInfoA[version]({ entries: { 'dep-a': 'dep-a.js', 'dep-a/sub': 'dep-a-sub.js' } });
@@ -60,6 +62,7 @@ describe('entrypoint coverage on the dynamic path (integration)', () => {
   beforeEach(() => {
     config = mockConfig();
     adapters = mockAdapters();
+    toImportMap = createConvertToImportMap(config, adapters);
 
     adapters.versionCheck.isValidSemver = vi.fn(() => true);
     adapters.versionCheck.compare = vi.fn(() => 0);
