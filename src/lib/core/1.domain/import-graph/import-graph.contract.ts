@@ -40,11 +40,11 @@ export type NFGraphEntry = {
   resolvesTo: string;
 };
 
+/** `packageName`, `version` and `shareScope`: only when `build` is `package`, as far as its entries agree. */
 export type NFGraphBundle = {
   /** The build's own name for it, unique within the remote. */
   name: string;
   build: NFGraphBuild;
-  /** These three only when `build` is `package`, as far as the entries of the bundle agree. */
   packageName?: string;
   version?: string;
   shareScope?: string;

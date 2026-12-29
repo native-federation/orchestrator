@@ -408,6 +408,32 @@ describe('bundles', () => {
     ]);
   });
 
+  it('reads the entries of every file of a bundle, in any order', () => {
+    const bundles = { 'x-1': { build: 'package', files: ['c.js', 'x.js', 'sub.js'] } };
+    const sub = { tag: '1.1.0', remotes: [copy('a', { 'x/sub': 'sub.js' })] };
+    const page = sharedAs({ team: { x: [...x('1.0.0'), sub] } });
+
+    // The two files disagree on the version only.
+    expect(bundlesOf({ bundles }, page, ['c.js', 'x.js', 'sub.js'])['c.js']).toEqual([
+      { name: 'x-1', build: 'package', packageName: 'x', shareScope: 'team' },
+    ]);
+  });
+
+  it('takes no package from a file of another remote', () => {
+    const bundles = { 'x-1': { build: 'package', files: ['b/x.js', 'c.js'] } };
+    const { files } = build(
+      pageOf(
+        { a: {}, b: { graph: null } },
+        { team: { x: [{ tag: '1.0.0', remotes: [copy('b', { x: 'x.js' })] }] } },
+        { b: 'http://a/b/' }
+      ),
+      { 'http://a/nf-graph.json': ok({ files: { 'c.js': {} }, bundles }) }
+    );
+
+    expect(files['http://a/b/x.js']!.entries).toHaveLength(1);
+    expect(files['http://a/c.js']!.bundles).toStrictEqual([{ name: 'x-1', build: 'package' }]);
+  });
+
   // The page can skip a package, such as one with an invalid version.
   it('names no package that the page does not store', () => {
     const [bundle] = bundlesOf(inPackage)['c.js']!;
