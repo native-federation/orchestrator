@@ -391,18 +391,18 @@ await initFederation(manifest, {
     latestSharedExternal: true, // Always use latest dependency versions
     overrideCachedRemotes: 'never', // Skip re-fetching known micro frontends
     overrideCachedRemotesIfURLMatches: false,
-    cacheTag: 'v1.2.3', // Bust HTTP caches for every remoteEntry.json request
+    cacheTag: 'v1.2.3', // Get past the HTTP cache for every remoteEntry.json request
   },
 });
 ```
 
-The `profile.cacheTag` appends a `?cacheTag=<value>` query param to **every** remoteEntry.json request, so changing it forces the browser to re-download all remotes. The host's own `hostRemoteEntry.cacheTag` (see below) takes precedence for the host remoteEntry when both are set. The `hostRemoteEntry.cacheTag` is only used for the host remoteEntry: when `profile.cacheTag` is not set, the other remoteEntry requests, including a dynamic init, get no `cacheTag`.
+The `profile.cacheTag` is explained in [Keeping remote entries fresh](#keeping-remote-entries-fresh).
 
 **Optimize your orchestrator**: Different applications can have different tolerance for risk. A strict mode setup fails fast when dependency versions are incompatible, The errors will still be runtime so be aware! The caching profile optimizes for performance by skipping already downloaded micro frontends. This can be useful but will cause the orchestrator to miss recently deployed versions of the remotes since it only takes from cache.
 
 ### Host Remote Entry
 
-Host remote entry configuration allows you to control over which versions of shared dependencies are used globally. The dependency versions of the hostRemoteEntry have a higher precedence than the versions defined in the remote remoteEntries. The cacheTag allows the orchestrator to treat the hostRemoteEntry as a different file, thus redownloading a new version if the cacheTag changed.
+Host remote entry configuration allows you to control over which versions of shared dependencies are used globally. The dependency versions of the hostRemoteEntry have a higher precedence than the versions defined in the remote remoteEntries. The `cacheTag` replaces `profile.cacheTag` for this file, see [Keeping remote entries fresh](#keeping-remote-entries-fresh).
 
 ```javascript
 await initFederation(manifest, {
@@ -415,6 +415,31 @@ await initFederation(manifest, {
 ```
 
 **Why Host Configuration Matters**: Without a host configuration, the library automatically chooses dependency versions based on compatibility algorithms. With a host configuration, you can explicitly control critical dependencies like React or Angular versions. This is essential when you need to ensure all micro frontends use the same version of a core library, regardless of what individual teams specify in their configurations.
+
+### Keeping remote entries fresh
+
+A remote that is redeployed at the same URL can be hidden by an old `remoteEntry.json` in a cache. In order of preference:
+
+1. **Give each build its own URL**, for example with the version in the path. Nothing can go stale, and the entries can be cached forever.
+2. **Let the server say so**: serve `remoteEntry.json` and the manifest with `Cache-Control: no-cache` and an `ETag`. The browser then asks each time, and downloads the file only when it changed. This also works for remotes that are deployed without the host.
+3. **Set a `cacheTag`** when you can't change the URLs or headers. It adds `?cacheTag=<value>` to the requests, so a new value gets past the HTTP cache. It only helps if the value changes when a remote does, and only once the new build is live.
+
+```javascript
+await initFederation(manifest, {
+  profile: {
+    cacheTag: 'v1.2.3', // every remoteEntry.json, also with initRemoteEntry
+    overrideCachedRemotesIfURLMatches: true, // also for stored remotes, see below
+  },
+  hostRemoteEntry: {
+    url: './remoteEntry.json',
+    cacheTag: 'host-v5', // optional: another tag for the host's own entry
+  },
+});
+```
+
+- **Stored remotes**: with `localStorage` or `sessionStorage`, a stored remote at the same URL isn't requested at all, so a new tag alone changes nothing. Set `overrideCachedRemotesIfURLMatches: true` to request the entries again on each init. As long as the tag stays the same, the browser can still answer from its HTTP cache.
+- **The manifest** gets no tag. Its URL is yours: add a query yourself (`manifest.json?v=2`), or serve it with `no-cache`.
+- **CDNs**: a CDN that ignores the query string also ignores the tag, and a server that rejects unknown parameters or uses signed URLs may refuse the request.
 
 ## Bundling the Orchestrator
 

@@ -130,6 +130,7 @@ The import map's `integrity` block now also lists files the map has no entry for
 | `commit`, `rollback` on the three repository ports           | `DrivingContract.cache` (`ForCacheStorage`): one `commit` and `rollback` for the repositories it built; a repository you replace is no longer committed or rolled back by it, so it needs its own `ForCacheStorage` |
 | `StorageKey` (`/options`): the five keys of 4.x              | `'cache'`                                 |
 | `ForProvidingRemoteEntries.provide` resolves a `RemoteEntry` | resolves a `FetchedRemoteEntry`: the orchestrator adds `remoteEntryUrl` |
+| `ForProvidingRemoteEntries.provide` gets a URL that includes the `cacheTag` | gets the URL as given, and the tag as `opts.cacheTag`: add it to the request, not to the entry's `url` |
 
 A remote loaded with `initRemoteEntry` that serves its own pooled packages because a build already on the page resolves one of them to another version or file is now stored with `poolCause: 'conflict'`. Orchestrator 4 stored `'uncovered'`. What such a remote runs does not change.
 

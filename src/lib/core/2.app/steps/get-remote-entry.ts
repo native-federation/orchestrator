@@ -10,7 +10,7 @@ import { Optional } from 'lib/utils/optional';
 import type { RemoteEntry } from 'lib/core/1.domain';
 import type { HostConfig } from '../config/host.contract';
 import * as _path from 'lib/utils/path';
-import { resolveCacheTag, withCacheTag } from './with-cache-tag';
+import { resolveCacheTag } from '../config/resolve-cache-tag';
 
 const normalizeRemoteRef = (remote?: RemoteRef): { name?: RemoteName; integrity?: string } => {
   if (!remote) return {};
@@ -37,12 +37,13 @@ export function createGetRemoteEntry(
     if (!!remoteName && ports.remoteInfoRepo.contains(remoteName))
       return warnInitialized(remoteName, remoteEntryUrl);
 
-    const fetchUrl = withCacheTag(remoteEntryUrl, resolveCacheTag(config, remoteName));
+    const cacheTag = resolveCacheTag(config, remoteName);
 
     try {
-      const remoteEntry = integrity
-        ? await ports.remoteEntryProvider.provide(fetchUrl, { integrity })
-        : await ports.remoteEntryProvider.provide(fetchUrl);
+      const remoteEntry = await ports.remoteEntryProvider.provide(remoteEntryUrl, {
+        integrity,
+        cacheTag,
+      });
 
       config.log.debug(
         7,

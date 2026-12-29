@@ -274,6 +274,27 @@ describe('initNodeFederation', () => {
     expect(mockNodeLoader.setHostInstances).toHaveBeenCalledWith({ rxjs: ['loaded'] });
   });
 
+  it('fetches the host entry for hostInstances with the same cacheTag as init', async () => {
+    const fetched: string[] = [];
+    const hostUrl = 'http://host.test/remoteEntry.json';
+    vi.stubGlobal('fetch', async (url: string) => {
+      fetched.push(url);
+      return new Response(JSON.stringify({ $version: 'v5', name: 'h', exposes: [], shared: [] }));
+    });
+
+    await initNodeFederation(
+      {},
+      {
+        hostRemoteEntry: { url: hostUrl, cacheTag: 'host-tag' },
+        hostInstances: { load: vi.fn() },
+        profile: { cacheTag: 'profile-tag' },
+        loadModuleFn: vi.fn(),
+      }
+    ).finally(() => vi.unstubAllGlobals());
+
+    expect(fetched).toEqual([`${hostUrl}?cacheTag=host-tag`, `${hostUrl}?cacheTag=host-tag`]);
+  });
+
   // The host entry read for hostInstances has no catch and must use the same (transformed) provider as init:
   // a transform that only mutates then rejects init with the decorator's error, not a TypeError on `undefined.shared`.
   it('rejects when devtools.transformRemoteEntryFn returns nothing for the hostInstances read', async () => {

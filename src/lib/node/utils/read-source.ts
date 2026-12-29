@@ -1,15 +1,16 @@
 import * as fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { NFError } from 'lib/core/native-federation.error';
+import { withCacheTag } from 'lib/utils/with-cache-tag';
 
 const isHttpUrl = (input: string): boolean =>
   input.startsWith('http://') || input.startsWith('https://');
 
 const isFileUrl = (input: string): boolean => input.startsWith('file://');
 
-export const readSourceBytes = async (input: string): Promise<ArrayBuffer> => {
+export const readSourceBytes = async (input: string, cacheTag?: string): Promise<ArrayBuffer> => {
   if (isHttpUrl(input)) {
-    const response = await fetch(input);
+    const response = await fetch(withCacheTag(input, cacheTag));
     if (!response.ok) {
       throw new NFError(`${response.status} - ${response.statusText}`);
     }

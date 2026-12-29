@@ -62,10 +62,12 @@ describe('createGetRemoteEntries', () => {
 
       expect(adapters.manifestProvider.provide).toHaveBeenCalledWith(mockManifest());
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        {}
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE2()}remoteEntry.json`
+        `${mockScopeUrl_MFE2()}remoteEntry.json`,
+        {}
       );
 
       expect(actual).toEqual([mockRemoteEntry_MFE1(), mockRemoteEntry_MFE2()]);
@@ -102,16 +104,18 @@ describe('createGetRemoteEntries', () => {
       expect(actual).toEqual([mockRemoteEntry_MFE1(), mockRemoteEntry_MFE2()]);
     });
 
-    it('should add a profile cacheTag query param when fetching remotes', async () => {
+    it('should fetch the remotes with the profile cacheTag', async () => {
       config.profile.cacheTag = '123abc';
 
       await getRemoteEntries(mockManifest());
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=123abc`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        { cacheTag: '123abc' }
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE2()}remoteEntry.json?cacheTag=123abc`
+        `${mockScopeUrl_MFE2()}remoteEntry.json`,
+        { cacheTag: '123abc' }
       );
     });
   });
@@ -158,7 +162,8 @@ describe('createGetRemoteEntries', () => {
       const actual = await getRemoteEntries(mockManifest());
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_HOST()}remoteEntry.json?cacheTag=123abc`
+        `${mockScopeUrl_HOST()}remoteEntry.json`,
+        { cacheTag: '123abc' }
       );
 
       expect(actual).toEqual([
@@ -179,10 +184,12 @@ describe('createGetRemoteEntries', () => {
       await getRemoteEntries(mockManifest());
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_HOST()}remoteEntry.json?cacheTag=host-tag`
+        `${mockScopeUrl_HOST()}remoteEntry.json`,
+        { cacheTag: 'host-tag' }
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json?cacheTag=profile-tag`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        { cacheTag: 'profile-tag' }
       );
     });
 
@@ -197,13 +204,16 @@ describe('createGetRemoteEntries', () => {
       await getRemoteEntries(mockManifest());
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_HOST()}remoteEntry.json?cacheTag=host-tag`
+        `${mockScopeUrl_HOST()}remoteEntry.json`,
+        { cacheTag: 'host-tag' }
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        {}
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE2()}remoteEntry.json`
+        `${mockScopeUrl_MFE2()}remoteEntry.json`,
+        {}
       );
     });
 
@@ -244,7 +254,8 @@ describe('createGetRemoteEntries', () => {
         `Overriding existing remote 'team/mfe1' with '${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}'.`
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`
+        `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`,
+        {}
       );
     });
 
@@ -314,7 +325,8 @@ describe('createGetRemoteEntries', () => {
         `Overriding existing remote 'team/mfe1' with '${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}'.`
       );
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`
+        `${mockScopeUrl_MFE1({ folder: 'v2', file: 'remoteEntry.json' })}`,
+        {}
       );
     });
   });
@@ -569,13 +581,14 @@ describe('createGetRemoteEntries', () => {
       );
     });
 
-    it('should not pass an opts arg when manifest entry has no integrity', async () => {
+    it('should pass no integrity when the manifest entry has none', async () => {
       await getRemoteEntries({
         'team/mfe1': `${mockScopeUrl_MFE1()}remoteEntry.json`,
       });
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        {}
       );
     });
 

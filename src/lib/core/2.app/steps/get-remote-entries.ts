@@ -13,7 +13,7 @@ import type { ModeConfig } from '../config/mode.contract';
 import type { HostConfig } from '../config/host.contract';
 import * as _path from 'lib/utils/path';
 import { createRemoveCachedRemoteEntries } from './store-remote-entry';
-import { resolveCacheTag, withCacheTag } from './with-cache-tag';
+import { resolveCacheTag } from '../config/resolve-cache-tag';
 
 export function createGetRemoteEntries(
   config: LoggingConfig & ModeConfig & HostConfig,
@@ -137,12 +137,13 @@ export function createGetRemoteEntries(
 
     if (skip) return false;
 
-    const fetchUrl = withCacheTag(remoteEntryUrl, resolveCacheTag(config, remoteName));
+    const cacheTag = resolveCacheTag(config, remoteName);
 
     try {
-      const remoteEntry = integrity
-        ? await ports.remoteEntryProvider.provide(fetchUrl, { integrity })
-        : await ports.remoteEntryProvider.provide(fetchUrl);
+      const remoteEntry = await ports.remoteEntryProvider.provide(remoteEntryUrl, {
+        integrity,
+        cacheTag,
+      });
 
       config.log.debug(
         1,

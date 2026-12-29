@@ -18,6 +18,7 @@ export type HostInstancesOption = {
 type Deps = {
   remoteEntryProvider: ForProvidingRemoteEntries;
   hostRemoteEntry: HostOptions['hostRemoteEntry'];
+  cacheTag?: string;
   log: LogHandler;
 };
 
@@ -57,7 +58,7 @@ export const resolveHostInstances = async (
 
   const url = typeof hostRemoteEntry === 'string' ? hostRemoteEntry : hostRemoteEntry.url;
   const integrity = typeof hostRemoteEntry === 'string' ? undefined : hostRemoteEntry.integrity;
-  const entry = await deps.remoteEntryProvider.provide(url, { integrity });
+  const entry = await deps.remoteEntryProvider.provide(url, { integrity, cacheTag: deps.cacheTag });
 
   const specifiers = new Set(
     (entry.shared ?? []).filter(s => s.singleton).flatMap(s => Object.keys(s.entries))

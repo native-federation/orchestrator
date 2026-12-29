@@ -34,6 +34,22 @@ describe('createFsRemoteEntryProvider', () => {
     expect(result.url).toBe('http://r/remoteEntry.json');
   });
 
+  it('reads with the cacheTag but keeps it out of the entry url', async () => {
+    readBytes.mockResolvedValue(
+      new TextEncoder().encode(
+        JSON.stringify({ $version: 'v5', name: 'r', exposes: [], shared: [] })
+      ).buffer
+    );
+
+    const result = await createFsRemoteEntryProvider(mockConfig()).provide(
+      'http://r/remoteEntry.json',
+      { cacheTag: 'v1' }
+    );
+
+    expect(readBytes).toHaveBeenCalledWith('http://r/remoteEntry.json', 'v1');
+    expect(result.url).toBe('http://r/remoteEntry.json');
+  });
+
   it('sets url to the source URL, over a url in the payload', async () => {
     readBytes.mockResolvedValue(
       new TextEncoder().encode(

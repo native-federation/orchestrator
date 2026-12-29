@@ -55,6 +55,17 @@ describe('createRemoteEntryProvider', () => {
       expect(result).toEqual(fetched);
     });
 
+    // Files are resolved against `url`, so a tag in it would end up in their paths.
+    it('should fetch with the cacheTag but keep it out of the entry url', async () => {
+      mockFetchAPI(mockFederationInfo_MFE1(), { success: true });
+      const url = `${mockScopeUrl_MFE1()}remoteEntry.json`;
+
+      const result = await remoteEntryProvider.provide(url, { cacheTag: 'feature/a' });
+
+      expect(fetch).toHaveBeenCalledWith(`${url}?cacheTag=feature%2Fa`);
+      expect(result.url).toBe(url);
+    });
+
     it('passes the $version gate NFError through unwrapped', async () => {
       const { $version: _, ...legacy } = mockFederationInfo_MFE1();
       mockFetchAPI(legacy as Partial<RemoteEntry>, { success: true });

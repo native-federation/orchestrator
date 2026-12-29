@@ -8,6 +8,7 @@ import {
 } from 'lib/testing/domain/remote-entry/remote-entry.mock';
 import { mockScopeUrl_MFE1 } from 'lib/testing/domain/scope-url.mock';
 import { parseCache } from './3.adapters/storage/cache.store';
+import type { ImportMap } from 'lib/core/1.domain';
 import { onWebStorage, restamp } from 'lib/testing/stored-state';
 
 describe('initFederation (storage commits)', () => {
@@ -151,6 +152,36 @@ describe('initFederation (storage commits)', () => {
       await initListing(`listed-as-${label}`, file, profile);
 
       expect(fetches).toBe(0);
+    }
+  );
+
+  // An entry URL without a file name: a tag in it would be taken for a folder.
+  it.each(['remoteEntry.json', ''])(
+    'should commit the same import map with and without a cacheTag for an entry at "%s"',
+    async file => {
+      servingMfe1();
+      const commit = async (cacheTag?: string) => {
+        const setImportMapFn = vi.fn(async (importMap: ImportMap) => importMap);
+        await initFederation(
+          { 'team/mfe1': `${mockScopeUrl_MFE1()}${file}` },
+          {
+            storageNamespace: `tag-${file}-${cacheTag}`,
+            setImportMapFn,
+            loadModuleFn: async () => ({}),
+            profile: { cacheTag },
+          }
+        );
+        return setImportMapFn.mock.calls;
+      };
+      const untagged = await commit();
+
+      const tagged = await commit('feature/a');
+
+      expect(globalThis.fetch).toHaveBeenLastCalledWith(
+        `${mockScopeUrl_MFE1()}${file}?cacheTag=feature%2Fa`
+      );
+      expect(JSON.stringify(tagged)).toContain(mockScopeUrl_MFE1());
+      expect(tagged).toEqual(untagged);
     }
   );
 

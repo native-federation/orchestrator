@@ -38,7 +38,8 @@ describe('createGetRemoteEntry', () => {
       const result = await getRemoteEntry(`${mockScopeUrl_MFE1()}remoteEntry.json`, 'team/mfe1');
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        mockScopeUrl_MFE1({ file: 'remoteEntry.json' })
+        mockScopeUrl_MFE1({ file: 'remoteEntry.json' }),
+        {}
       );
 
       expect(result.get()).toEqual(mockRemoteEntry_MFE1());
@@ -47,35 +48,35 @@ describe('createGetRemoteEntry', () => {
     describe('cacheTag', () => {
       const entryUrl = `${mockScopeUrl_MFE1()}remoteEntry.json`;
 
-      it('should add the profile cacheTag to the fetched url', async () => {
+      it('should fetch with the profile cacheTag', async () => {
         config.profile.cacheTag = 'profile-tag';
 
         await getRemoteEntry(entryUrl, 'team/mfe1');
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-          `${entryUrl}?cacheTag=profile-tag`
-        );
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(`${entryUrl}`, {
+          cacheTag: 'profile-tag',
+        });
       });
 
-      it('should add the profile cacheTag when the remote is given without a name', async () => {
+      it('should fetch with the profile cacheTag when the remote is given without a name', async () => {
         config.profile.cacheTag = 'profile-tag';
 
         await getRemoteEntry(entryUrl);
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-          `${entryUrl}?cacheTag=profile-tag`
-        );
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(`${entryUrl}`, {
+          cacheTag: 'profile-tag',
+        });
       });
 
-      it('should add the host cacheTag when the remote is the host', async () => {
+      it('should fetch with the host cacheTag when the remote is the host', async () => {
         config.profile.cacheTag = 'profile-tag';
         config.hostRemoteEntry = { name: 'team/mfe1', url: entryUrl, cacheTag: 'host-tag' };
 
         await getRemoteEntry(entryUrl, 'team/mfe1');
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-          `${entryUrl}?cacheTag=host-tag`
-        );
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(`${entryUrl}`, {
+          cacheTag: 'host-tag',
+        });
       });
 
       it('should not add the host cacheTag to another remote', async () => {
@@ -87,18 +88,18 @@ describe('createGetRemoteEntry', () => {
 
         await getRemoteEntry(entryUrl, 'team/mfe1');
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(entryUrl);
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(entryUrl, {});
       });
 
-      it('should pass integrity along with the tagged url', async () => {
+      it('should pass integrity along with the cacheTag', async () => {
         config.profile.cacheTag = 'profile-tag';
 
         await getRemoteEntry(entryUrl, { name: 'team/mfe1', integrity: 'sha384-AAA' });
 
-        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-          `${entryUrl}?cacheTag=profile-tag`,
-          { integrity: 'sha384-AAA' }
-        );
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(`${entryUrl}`, {
+          integrity: 'sha384-AAA',
+          cacheTag: 'profile-tag',
+        });
       });
     });
 
@@ -278,11 +279,12 @@ describe('createGetRemoteEntry', () => {
       );
     });
 
-    it('should not pass an opts arg when remote has no integrity', async () => {
+    it('should pass no integrity when the remote has none', async () => {
       await getRemoteEntry(`${mockScopeUrl_MFE1()}remoteEntry.json`, 'team/mfe1');
 
       expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(
-        `${mockScopeUrl_MFE1()}remoteEntry.json`
+        `${mockScopeUrl_MFE1()}remoteEntry.json`,
+        {}
       );
     });
 
