@@ -111,6 +111,7 @@ for (const [mode, options] of Object.entries(MODES))
               specifier: 'late',
               packageName: 'late',
               version: '3.0.0',
+              shareScope: '__GLOBAL__',
               resolvesTo: 'http://mfe6/late.js',
             },
           ],

@@ -1,7 +1,8 @@
 import type { RemoteInfo } from '../remote/remote-info.contract';
 import { buildImportGraph, graphUrlOf, type StoredPage } from './build-import-graph';
-import type { FetchedGraph } from './import-graph.contract';
+import type { FetchedGraph, NFGraphBundle } from './import-graph.contract';
 
+type StoredCopies = { tag: unknown; remotes: object[]; pool?: string }[];
 type Stub = {
   graph?: unknown;
   version?: unknown;
@@ -11,7 +12,7 @@ type Stub = {
 
 const pageOf = (
   remotes: Record<string, Stub>,
-  shared: Record<string, Record<string, object[]>> = {},
+  shared: Record<string, Record<string, StoredCopies>> = {},
   folders: Record<string, string> = {}
 ): StoredPage => {
   const folderOf = (name: string) => folders[name] ?? `http://${name}/`;
@@ -35,7 +36,11 @@ const pageOf = (
       Object.entries(shared).map(([scope, externals]) => [
         scope,
         Object.fromEntries(
-          Object.entries(externals).map(([name, versions]) => [name, { dirty: false, versions }])
+          Object.entries(externals).map(([name, copies]) => {
+            const poolName = copies.find(({ pool }) => pool)?.pool;
+            const versions = copies.map(({ tag, remotes }) => ({ tag, remotes }));
+            return [name, { dirty: false, ...(poolName ? { poolName } : {}), versions }];
+          })
         ),
       ])
     ),
@@ -74,10 +79,17 @@ describe('rows from the stored state', () => {
       )
     );
 
-    const entry = (specifier: string, packageName: string, version: string, folder: string) => ({
+    const entry = (
+      specifier: string,
+      packageName: string,
+      version: string,
+      folder: string,
+      shareScope?: string
+    ) => ({
       specifier,
       packageName,
       version,
+      ...(shareScope ? { shareScope } : {}),
       resolvesTo: `<${specifier} from ${folder}>`,
     });
     expect(files).toEqual({
@@ -87,11 +99,17 @@ describe('rows from the stored state', () => {
         remote: 'a',
         entries: [entry('own/sub', 'own', '1.0.0', 'http://a/')],
       },
-      'http://a/core.js': { remote: 'a', entries: [entry('core', 'core', '2.0.0', 'http://a/')] },
-      'http://b/core.js': { remote: 'b', entries: [entry('core', 'core', '1.0.0', 'http://b/')] },
+      'http://a/core.js': {
+        remote: 'a',
+        entries: [entry('core', 'core', '2.0.0', 'http://a/', '__GLOBAL__')],
+      },
+      'http://b/core.js': {
+        remote: 'b',
+        entries: [entry('core', 'core', '1.0.0', 'http://b/', '__GLOBAL__')],
+      },
       'http://b/named.js': {
         remote: 'b',
-        entries: [entry('named', 'named', '3.0.0', 'http://b/')],
+        entries: [entry('named', 'named', '3.0.0', 'http://b/', 'team')],
       },
     });
     expect(remotes).toEqual({
@@ -100,7 +118,7 @@ describe('rows from the stored state', () => {
     });
   });
 
-  it('lists a specifier once per package, and one file under two packages', () => {
+  it('lists a specifier once per package, version and share scope', () => {
     const { files } = build(
       pageOf(
         { a: { graph: null } },
@@ -109,6 +127,7 @@ describe('rows from the stored state', () => {
             lib: [
               { tag: '1.0.0', remotes: [copy('a', { 'lib/a': 'lib_a.js' })] },
               { tag: '1.0.0', remotes: [copy('a', { 'lib/a': 'lib_a.js' })] },
+              { tag: '1.2.0', remotes: [copy('a', { 'lib/a': 'lib_a.js' })] },
             ],
             'lib/a': [{ tag: '1.1.0', remotes: [copy('a', { 'lib/a': 'lib_a.js' })] }],
           },
@@ -118,11 +137,58 @@ describe('rows from the stored state', () => {
     );
 
     expect(
-      files['http://a/lib_a.js']!.entries!.map(e => [e.specifier, e.packageName, e.version])
+      files['http://a/lib_a.js']!.entries!.map(e => [
+        e.specifier,
+        e.packageName,
+        e.version,
+        e.shareScope,
+      ])
     ).toEqual([
-      ['lib/a', 'lib', '1.0.0'],
-      ['lib/a', 'lib/a', '1.1.0'],
+      ['lib/a', 'lib', '1.0.0', '__GLOBAL__'],
+      ['lib/a', 'lib', '1.2.0', '__GLOBAL__'],
+      ['lib/a', 'lib/a', '1.1.0', '__GLOBAL__'],
+      ['lib/a', 'lib', '1.0.0', 'team'],
     ]);
+  });
+
+  // The pool belongs to the package in its scope, whichever remote gave the label.
+  it('gives every copy the pool of its package in that scope', () => {
+    const { files } = build(
+      pageOf(
+        { a: { graph: null }, b: { graph: null } },
+        {
+          __GLOBAL__: {
+            ui: [
+              {
+                tag: '1.0.0',
+                pool: 'design',
+                remotes: [
+                  { ...copy('a', { ui: 'ui.js' }), pool: 'label' },
+                  copy('b', { ui: 'ui.js' }),
+                ],
+              },
+            ],
+          },
+          team: { ui: [{ tag: '1.0.0', remotes: [copy('b', { ui: 'ui.js' })] }] },
+        }
+      )
+    );
+
+    const poolsOf = (url: string) => files[url]!.entries!.map(e => [e.shareScope, e.pool]);
+    expect(poolsOf('http://a/ui.js')).toEqual([['__GLOBAL__', 'design']]);
+    expect(poolsOf('http://b/ui.js')).toEqual([
+      ['__GLOBAL__', 'design'],
+      ['team', undefined],
+    ]);
+    expect(files['http://b/ui.js']!.entries![1]).not.toHaveProperty('pool');
+  });
+
+  it('lists an exposed module once', () => {
+    const page = pageOf({ a: { graph: null } });
+    const x = { moduleName: './x', file: 'x.js' };
+    page.remotes['a']!.exposes = [x, x];
+
+    expect(build(page).files['http://a/x.js']!.exposes).toEqual(['./x']);
   });
 
   it('gives a version as text', () => {
@@ -238,28 +304,137 @@ describe('rows from the graphs', () => {
 });
 
 describe('bundles', () => {
-  const FILES = { 'x.js': {}, 'c.js': {} };
-  const bundlesOf = (graph: object) => {
-    const graphs = { 'http://a/nf-graph.json': ok({ files: FILES, ...graph }) };
-    const { files, remotes } = build(pageOf({ a: {} }), graphs);
+  const bundlesOf = (
+    graph: object,
+    page = pageOf({ a: {} }),
+    names = ['x.js', 'c.js']
+  ): Record<string, NFGraphBundle[] | undefined> => {
+    const rows = Object.fromEntries(names.map(name => [name, {}]));
+    const graphs = { 'http://a/nf-graph.json': ok({ files: rows, ...graph }) };
+    const { files, remotes } = build(page, graphs);
     // Whatever `bundles` holds, the files are there.
-    expect(Object.keys(files)).toEqual(['http://a/x.js', 'http://a/c.js']);
-    expect(remotes['a']).not.toHaveProperty('missing');
-    return remotes['a']!;
+    expect(Object.keys(files).sort()).toEqual(names.map(name => `http://a/${name}`).sort());
+    expect(remotes['a']).toEqual({ url: 'http://a/remoteEntry.json' });
+    return Object.fromEntries(
+      names.map(name => {
+        const file = files[`http://a/${name}`]!;
+        expect(file.imports).toEqual({ static: [], dynamic: [] });
+        // Absent, not empty or undefined.
+        expect('bundles' in file).toBe(file.bundles !== undefined && file.bundles.length > 0);
+        return [name, file.bundles];
+      })
+    );
   };
+  const inPackage = { bundles: { 'x-1': { build: 'package', files: ['x.js', 'c.js'] } } };
+  const sharedAs = (shared: Record<string, Record<string, StoredCopies>>) =>
+    pageOf({ a: {} }, shared);
+  const x = (tag: string) => [{ tag, remotes: [copy('a', { x: 'x.js' })] }];
 
-  it('says what was built together, a file of two bundles in both, and picks the fields it knows', () => {
-    const { bundles } = bundlesOf({
-      bundles: {
-        'ui-1': { build: 'pool', files: ['x.js', 'c.js'], size: 3 },
-        exposed: { build: 'a-later-kind', files: ['c.js'] },
+  it('gives a file its bundles, one of two bundles both, and picks the fields it knows', () => {
+    const bundles = {
+      'ui-1': { build: 'pool', files: ['x.js', 'c.js', 'c.js'], size: 3 },
+      later: { build: 'a-later-kind', files: ['c.js'] },
+    };
+
+    expect(bundlesOf({ bundles })).toEqual({
+      'x.js': [{ name: 'ui-1', build: 'pool' }],
+      'c.js': [
+        { name: 'ui-1', build: 'pool' },
+        { name: 'later', build: 'a-later-kind' },
+      ],
+    });
+  });
+
+  it('gives no bundles to a file that is in none', () => {
+    const bundles = { 'x-1': { build: 'pool', files: ['x.js'] } };
+
+    expect(bundlesOf({ bundles })['c.js']).toBeUndefined();
+  });
+
+  it('adds no file that only a bundle names', () => {
+    const bundles = { 'x-1': { build: 'pool', files: ['x.js', 'c.js', 'gone.js'] } };
+
+    expect(bundlesOf({ bundles })['c.js']).toEqual([{ name: 'x-1', build: 'pool' }]);
+  });
+
+  it('gives a chunk the package, version and share scope its bundle was built for', () => {
+    const want = { name: 'x-1', build: 'package', packageName: 'x', version: '1.0.0' };
+
+    expect(bundlesOf(inPackage, sharedAs({ team: { x: x('1.0.0') } }))['c.js']).toEqual([
+      { ...want, shareScope: 'team' },
+    ]);
+  });
+
+  it('gives a chunk of a package that is not shared no share scope', () => {
+    const page = pageOf({ a: { scoped: { x: { tag: '1.0.0', entries: { x: 'x.js' } } } } });
+    const [bundle] = bundlesOf(inPackage, page)['c.js']!;
+
+    expect(bundle).toStrictEqual({
+      name: 'x-1',
+      build: 'package',
+      packageName: 'x',
+      version: '1.0.0',
+    });
+  });
+
+  it.each(['pool', 'all', 'exposed', 'a-later-kind'])(
+    'names no package for a chunk of a bundle of kind %s',
+    build => {
+      const bundles = { 'b-1': { build, files: ['x.js', 'c.js'] } };
+      const page = sharedAs({ __GLOBAL__: { x: x('1.0.0') } });
+
+      expect(bundlesOf({ bundles }, page)['c.js']).toEqual([{ name: 'b-1', build }]);
+    }
+  );
+
+  // Two CommonJS packages: the bundler's own helper code is the same chunk in both.
+  it('gives a file of two bundles the package of each', () => {
+    const bundles = {
+      'x-1': { build: 'package', files: ['x.js', 'c.js'] },
+      'y-1': { build: 'package', files: ['y.js', 'c.js'] },
+    };
+    const y = [{ tag: '2.0.0', remotes: [copy('a', { y: 'y.js' })] }];
+    const page = sharedAs({ __GLOBAL__: { x: x('1.0.0') }, team: { y } });
+
+    expect(bundlesOf({ bundles }, page, ['x.js', 'y.js', 'c.js'])['c.js']).toEqual([
+      {
+        name: 'x-1',
+        build: 'package',
+        packageName: 'x',
+        version: '1.0.0',
+        shareScope: '__GLOBAL__',
       },
-    });
+      { name: 'y-1', build: 'package', packageName: 'y', version: '2.0.0', shareScope: 'team' },
+    ]);
+  });
 
-    expect(bundles).toEqual({
-      'ui-1': { build: 'pool', files: ['http://a/x.js', 'http://a/c.js'] },
-      exposed: { build: 'a-later-kind', files: ['http://a/c.js'] },
-    });
+  // The page can skip a package, such as one with an invalid version.
+  it('names no package that the page does not store', () => {
+    const [bundle] = bundlesOf(inPackage)['c.js']!;
+
+    expect(bundle).toStrictEqual({ name: 'x-1', build: 'package' });
+  });
+
+  it.each([
+    [
+      'share scopes',
+      { __GLOBAL__: { x: x('1.0.0') }, team: { x: x('1.0.0') } },
+      { packageName: 'x', version: '1.0.0' },
+    ],
+    [
+      'versions',
+      { __GLOBAL__: { x: [...x('1.0.0'), ...x('1.1.0')] } },
+      { packageName: 'x', shareScope: '__GLOBAL__' },
+    ],
+    [
+      'packages',
+      { __GLOBAL__: { x: x('1.0.0'), 'x-too': x('1.0.0') } },
+      { version: '1.0.0', shareScope: '__GLOBAL__' },
+    ],
+  ])('leaves out what the entries of a bundle disagree on: two %s', (_, shared, known) => {
+    const [bundle] = bundlesOf(inPackage, sharedAs(shared))['c.js']!;
+
+    expect(bundle).toStrictEqual({ name: 'x-1', build: 'package', ...known });
   });
 
   it.each([
@@ -275,26 +450,32 @@ describe('bundles', () => {
     ['text as files', { bundles: { bad: { build: 'pool', files: 'x.js' } } }],
     ['an object as files', { bundles: { bad: { build: 'pool', files: { flatMap: 1 } } } }],
   ])('leaves out the bundles, not the files, with %s', (_, graph) => {
-    expect(bundlesOf(graph)).not.toHaveProperty('bundles');
+    expect(bundlesOf(graph)).toEqual({ 'x.js': undefined, 'c.js': undefined });
   });
 
   it('skips a file name that leaves the folder', () => {
     const files = ['../b/x.js', '%2e%2e', 'http://b/x.js', '', null, 7, ['x.js'], 'x.js'];
 
-    expect(bundlesOf({ bundles: { m: { build: 'package', files } } }).bundles).toEqual({
-      m: { build: 'package', files: ['http://a/x.js'] },
+    expect(bundlesOf({ bundles: { m: { build: 'pool', files } } })).toEqual({
+      'x.js': [{ name: 'm', build: 'pool' }],
+      'c.js': undefined,
     });
   });
 
-  it('lists a bundle named __proto__ like any other', () => {
-    const { bundles } = bundlesOf(
-      JSON.parse('{"bundles":{"__proto__":{"build":"pool","files":["x.js"]}}}')
-    );
+  it('lists a bundle and a package named __proto__ like any other', () => {
+    const graph = JSON.parse(
+      '{"bundles":{"__proto__":{"build":"package","files":["x.js","c.js"]}}}'
+    ) as object;
+    const page = sharedAs({ __GLOBAL__: Object.fromEntries([['__proto__', x('1.0.0')]]) });
+    const [bundle] = bundlesOf(graph, page)['c.js']!;
 
-    expect(Object.entries(bundles!)).toEqual([
-      ['__proto__', { build: 'pool', files: ['http://a/x.js'] }],
-    ]);
-    expect(Object.getPrototypeOf(bundles)).toBe(Object.prototype);
+    expect(bundle).toStrictEqual({
+      name: '__proto__',
+      build: 'package',
+      packageName: '__proto__',
+      version: '1.0.0',
+      shareScope: '__GLOBAL__',
+    });
   });
 });
 

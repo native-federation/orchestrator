@@ -19,6 +19,8 @@ export { createFederationResult, createStateDump } from './core/5.di/federation-
 
 export {
   NFGraphBuild,
+  NFGraphBundle,
+  NFGraphEntry,
   NFGraphFile,
   NFGraphRemote,
   NFImportGraph,

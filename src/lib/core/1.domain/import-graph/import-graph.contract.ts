@@ -26,20 +26,38 @@ export type NFGraphRemote = {
   version?: string;
   /** Why it has no graph; absent when its graph was read. */
   missing?: { reason: NFMissingReason; status?: number };
-  /** What was built together, by the build's own names. Absent: unknown, as in the graphs of older builds. */
-  bundles?: Record<string, { build: NFGraphBuild; files: FileUrl[] }>;
+};
+
+export type NFGraphEntry = {
+  specifier: string;
+  packageName: string;
+  version: string;
+  /** `__GLOBAL__` is the default scope. Absent: not shared. */
+  shareScope?: string;
+  /** The pool of the package in that scope, also when this remote gave no label. Absent: none. */
+  pool?: string;
+  /** The file this orchestrator maps the name to for this remote, or the specifier when nothing maps it. */
+  resolvesTo: string;
+};
+
+export type NFGraphBundle = {
+  /** The build's own name for it, unique within the remote. */
+  name: string;
+  build: NFGraphBuild;
+  /** These three only when `build` is `package`, as far as the entries of the bundle agree. */
+  packageName?: string;
+  version?: string;
+  shareScope?: string;
 };
 
 export type NFGraphFile = {
   remote: RemoteName;
-  entries?: {
-    specifier: string;
-    packageName: string;
-    version: string;
-    /** The file this orchestrator maps the name to for this remote, or the specifier when nothing maps it. */
-    resolvesTo: string;
-  }[];
+  /** Absent: none known to this page. */
+  entries?: NFGraphEntry[];
+  /** Absent: none known to this page. */
   exposes?: string[];
+  /** The bundles that hold the file, usually one. Absent: unknown, as in the graphs of older builds. */
+  bundles?: NFGraphBundle[];
   name?: string;
   /** Absent: unknown. Two empty lists: it imports nothing. */
   imports?: { static: string[]; dynamic: string[] };
