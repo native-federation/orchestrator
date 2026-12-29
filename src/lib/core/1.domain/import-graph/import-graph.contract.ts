@@ -12,6 +12,14 @@ export type NFMissingReason =
   // Open, so a new reason in a minor breaks no exhaustive switch.
   | (string & {});
 
+export type NFGraphBuild =
+  | 'package'
+  | 'pool'
+  | 'all'
+  | 'exposed'
+  // Open, for the same reason.
+  | (string & {});
+
 export type NFGraphRemote = {
   /** The absolute url of its remoteEntry.json. */
   url: string;
@@ -20,16 +28,36 @@ export type NFGraphRemote = {
   missing?: { reason: NFMissingReason; status?: number };
 };
 
+export type NFGraphEntry = {
+  specifier: string;
+  packageName: string;
+  version: string;
+  /** `__GLOBAL__` is the default scope. Absent: not shared. */
+  shareScope?: string;
+  /** The pool of the package in that scope, also when this remote gave no label. Absent: none. */
+  pool?: string;
+  /** The file this orchestrator maps the name to for this remote, or the specifier when nothing maps it. */
+  resolvesTo: string;
+};
+
+/** `packageName`, `version` and `shareScope`: only when `build` is `package`, as far as its entries agree. */
+export type NFGraphBundle = {
+  /** The build's own name for it, unique within the remote. */
+  name: string;
+  build: NFGraphBuild;
+  packageName?: string;
+  version?: string;
+  shareScope?: string;
+};
+
 export type NFGraphFile = {
   remote: RemoteName;
-  entries?: {
-    specifier: string;
-    packageName: string;
-    version: string;
-    /** The file this orchestrator maps the name to for this remote, or the specifier when nothing maps it. */
-    resolvesTo: string;
-  }[];
+  /** Absent: none known to this page. */
+  entries?: NFGraphEntry[];
+  /** Absent: none known to this page. */
   exposes?: string[];
+  /** The bundles that hold the file, usually one. Absent: unknown, as in the graphs of older builds. */
+  bundles?: NFGraphBundle[];
   name?: string;
   /** Absent: unknown. Two empty lists: it imports nothing. */
   imports?: { static: string[]; dynamic: string[] };

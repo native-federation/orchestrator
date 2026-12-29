@@ -459,8 +459,22 @@ type NFImportGraph = {
   // by absolute URL, as requested: before redirects
   files: Record<string, {
     remote: string;
-    entries?: { specifier: string; packageName: string; version: string; resolvesTo: string }[];
+    entries?: {
+      specifier: string;
+      packageName: string;
+      version: string;
+      shareScope?: string;
+      pool?: string;
+      resolvesTo: string;
+    }[];
     exposes?: string[];
+    bundles?: {
+      name: string;
+      build: string;
+      packageName?: string;
+      version?: string;
+      shareScope?: string;
+    }[];
     name?: string;
     imports?: { static: string[]; dynamic: string[] };
   }>;
@@ -473,9 +487,17 @@ type NFImportGraph = {
 };
 ```
 
-- **entries** are the shared packages the file holds, and **exposes** the modules it is exposed as. `resolvesTo` is the file the orchestrator maps the name to for this remote. When it is another file than this one, the remote doesn't use its own copy for that name.
-- **imports** are absolute URLs, or the name itself when nothing maps it. Without `imports` it is unknown what the file imports; two empty lists mean that it imports nothing.
-- **missing** says why a remote has no graph. The rest of the result is still there, and its files are listed without `imports`:
+- **entries** are the names of packages that the file is listed under, one row per name, package, version and share scope, so a name can be listed more than once. `resolvesTo` is the file the orchestrator maps the name to for this remote. When it is another file than this one, that file's `remote` says whose copy is used.
+  - `shareScope` is `__GLOBAL__` for the default scope. Without it, the package is not shared.
+  - `pool` is the pool the package is in within that share scope. It belongs to the package, so a remote that didn't set the label has it too. After a runtime load, a package that left its last pool keeps the old name until the next init. It is about sharing on this page, not about the build: see `bundles` for that.
+- **exposes** are the modules the file is exposed as.
+- **bundles** say what the file was built with: files of one remote with the same bundle `name` were built together. A file is usually in one bundle, but two bundles can write the same file. `build` is `package`, `pool` or `all`, as the option in the remote's `federation.config`, or `exposed` for the one build of all exposed modules.
+  - Only when `build` is `package`, `packageName`, `version` and `shareScope` say which package it was built for, also on its chunks. They come from the entries of the bundle, and one on which those disagree is left out.
+  - Without `packageName` there, this page doesn't know which package it is. With a `packageName` but no `version`, the entries have more than one version. With a `packageName` but no `shareScope`, the package is not shared, or its entries differ in that: see the entries.
+- **imports** are absolute URLs, or the name itself when nothing maps it. Two empty lists mean that the file imports nothing.
+- Without `imports` or `bundles`, they are unknown: remotes built with an older version have no `bundles`, and remotes without a graph have neither. Without `entries` or `exposes`, this page knows of none.
+- A chunk is a file without `entries` and `exposes`. An entry file of a package that this page skipped, for example for its invalid version, looks the same.
+- **missing** says why a remote has no graph. The rest of the result is still there, and its files are listed without `imports` and `bundles`:
 
 | Reason     | Meaning                                                                       |
 | ---------- | ----------------------------------------------------------------------------- |
@@ -486,7 +508,7 @@ type NFImportGraph = {
 | `timeout`  | The graph was not there within 10 seconds, the limit for all remotes together |
 | `invalid`  | The file is not a graph, or the remote's URL can't be read                    |
 
-From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons and lists, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
+From 5.0.0 on, both functions and what they return are covered by semver. A minor release may add optional fields, reasons, lists and kinds of `build`, but no new `status`. What `get` returns is not covered. All names in the result are written by the remotes, so show them as text, never as HTML.
 
 The switches above only decide what the orchestrator publishes. The graph file itself is a public file next to the remote's other files; build the remote with `features.importGraph: false` to leave it out.
 
