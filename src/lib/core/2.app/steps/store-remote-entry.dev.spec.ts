@@ -1,4 +1,4 @@
-import type { RemoteEntry, DenseSharedInfo } from 'lib/core/1.domain';
+import type { RemoteEntry, SharedInfo } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
@@ -25,7 +25,7 @@ describe('store-remote-entry: dev mark', () => {
           strictVersion: false,
           entries: { lib: 'lib.js' },
           ...(dev ? { dev: { entryPoint: '/home/dev/projects/lib/src/index.ts' } } : {}),
-        } as DenseSharedInfo,
+        } as SharedInfo,
       ],
     }) as RemoteEntry;
 

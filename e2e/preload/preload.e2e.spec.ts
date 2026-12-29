@@ -7,7 +7,7 @@ import {
   SCOPE,
   EXPOSED,
 } from '../harness/portfolio';
-import type { DenseSharedInfo } from 'lib/core/1.domain';
+import type { SharedInfo } from 'lib/core/1.domain';
 
 /**
  * Preloading in a real browser: what the library hands `preloadInDOM`, checked against what the browser then
@@ -17,7 +17,7 @@ import type { DenseSharedInfo } from 'lib/core/1.domain';
  */
 
 // A shared copy that opted into preloading; it brings its own eager chunks.
-const preloaded = (shared: DenseSharedInfo): DenseSharedInfo =>
+const preloaded = (shared: SharedInfo): SharedInfo =>
   Object.assign(shared, { preload: true as const });
 
 const count = (nf: Federation, url: string) => nf.requests().filter(u => u === url).length;

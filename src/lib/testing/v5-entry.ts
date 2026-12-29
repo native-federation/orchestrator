@@ -1,6 +1,6 @@
 import type {
   BundleChunks,
-  DenseSharedInfo,
+  SharedInfo,
   ExposesInfo,
   FederationInfo,
 } from '@softarc/native-federation/domain';
@@ -97,7 +97,7 @@ const SHARED_KEYS = {
   preload: true,
   dev: true,
   entries: true,
-} satisfies Record<keyof DenseSharedInfo, true>;
+} satisfies Record<keyof SharedInfo, true>;
 
 const EXPOSES_KEYS = {
   key: true,

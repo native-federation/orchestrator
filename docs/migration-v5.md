@@ -125,7 +125,7 @@ The import map's `integrity` block now also lists files the map has no entry for
 
 | 4.x                                                          | 5.0                                       |
 | ------------------------------------------------------------ | ----------------------------------------- |
-| `SharedInfo`, `RemoteSharedInfo`                             | `DenseSharedInfo`, one record per package |
+| `SharedInfo`, `DenseSharedInfo`, `RemoteSharedInfo`          | `SharedInfo`, one record per package      |
 | `ScopedVersion.bundle`, `SharedVersionMeta.bundle`           | `eagerChunks`: the chunk files to preload |
 | `SharedVersionMeta.dense`                                    | removed                                   |
 | `RemoteInfo.integrity`: `RemoteIntegrity`, a hash per file   | `HashRow[]`: a list of `{ packages?, hashes }`, `hashes` being `[file, hash, file, hash, …]` |

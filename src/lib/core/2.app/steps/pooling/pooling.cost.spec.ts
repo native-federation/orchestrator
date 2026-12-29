@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 // The portfolio's oracles build the pool graph too, after the flow resolves, so only in-flow builds count.
@@ -32,7 +32,7 @@ vi.mock('lib/core/2.app/flows/init.flow', async importOriginal => {
   };
 });
 
-const shared = (packageName: string, version: string): DenseSharedInfo =>
+const shared = (packageName: string, version: string): SharedInfo =>
   ({
     packageName,
     version,
@@ -41,7 +41,7 @@ const shared = (packageName: string, version: string): DenseSharedInfo =>
     strictVersion: true,
     pool: 'fw',
     entries: { [packageName]: `${packageName.slice(1).replace('/', '_')}.js` },
-  }) as DenseSharedInfo;
+  }) as SharedInfo;
 
 const entry = (name: string, url: string, version: string): RemoteEntry =>
   ({

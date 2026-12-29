@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 import type { ImportGraph as Graph } from '@softarc/native-federation/domain';
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { chunkSpecifierOf, eagerChunksOf } from 'lib/testing/chunk-specifiers';
 import { checkV5Entry } from 'lib/testing/v5-entry';
 import {
@@ -174,7 +174,7 @@ export const compile = (entries: RemoteEntry[]): Portfolio => {
 
     const specifierOf = chunkSpecifierOf(entry);
     // A converted fixture says what its files import only in its rows.
-    const sharedChunks = (shared: DenseSharedInfo) => [
+    const sharedChunks = (shared: SharedInfo) => [
       ...new Set([...chunksOf(shared), ...eagerChunksOf(entry, shared.packageName)]),
     ];
     const exposedChunks = entry.chunks?.['exposed']?.exposes ?? {};

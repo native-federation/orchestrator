@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, ImportMap, RemoteEntry } from 'lib/core/1.domain';
 import { npmPackageOf } from 'lib/core/1.domain/externals/specifier';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 import { withBareChunks, preloadRows } from 'lib/testing/chunk-specifiers';
@@ -42,7 +42,7 @@ const file = (s: string) => `${s.replace(/^@/, '').replace(/\//g, '_')}.js`;
 
 // One package at 17.0.0 (`~17.0.0`) in the `fw` pool unless `pool: false`; `chunked` gives its files one
 // internal chunk of their own.
-const shared = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo => {
+const shared = (packageName: string, opts: SharedOpts = {}): SharedInfo => {
   return {
     packageName,
     version: opts.version ?? '17.0.0',
@@ -58,7 +58,7 @@ const shared = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo => 
 
 // A flat-chunking build's internals, as the chunk pseudo-external it ships (under the generator's prefix, which
 // the page oracle reads as a chunk record).
-const flatChunk = (remote: string): DenseSharedInfo => ({
+const flatChunk = (remote: string): SharedInfo => ({
   packageName: `${CHUNK_PREFIX}/chunk-${remote}`,
   version: '0.0.0',
   requiredVersion: '0.0.0',
@@ -71,13 +71,13 @@ const at = (version: string) => ({ version, range: `~${version}` });
 
 // The v5 shape of a build that ships entrypoints of a package without its root: one record named by the npm
 // package, listing only those entrypoints (as core 5 builds it, and the v4 converter rewrites a flat secondary).
-const listing = (specifiers: string[], opts: SharedOpts = {}): DenseSharedInfo => ({
+const listing = (specifiers: string[], opts: SharedOpts = {}): SharedInfo => ({
   ...shared(npmPackageOf(specifiers[0]!), opts),
   entries: Object.fromEntries(specifiers.map(s => [s, file(s)])),
 });
 
 // Names stay lower case: they become URL hosts, which a browser lowercases.
-const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry => ({
+const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry => ({
   $version: 'v5',
   name,
   url: `http://${name}/remoteEntry.json`,
@@ -626,10 +626,10 @@ describe('a remote runs every specifier of a package from one build', () => {
 // b is the remote that stitched before; a and b keep their names, as the basis tie goes to the name.
 describe('the strict scope runs a package at one tag from one build', () => {
   const STRICT = 'strict';
-  const s = (packageName: string, opts: SharedOpts = {}): DenseSharedInfo =>
+  const s = (packageName: string, opts: SharedOpts = {}): SharedInfo =>
     shared(packageName, { pool: false, shareScope: STRICT, ...opts });
   // A dense copy without its root, as ignoreUnusedDeps leaves one nothing imports the root of.
-  const rootless = (...entrypoints: string[]): DenseSharedInfo => ({
+  const rootless = (...entrypoints: string[]): SharedInfo => ({
     ...s(CORE),
     entries: Object.fromEntries(entrypoints.map(e => [e, file(e)])),
   });

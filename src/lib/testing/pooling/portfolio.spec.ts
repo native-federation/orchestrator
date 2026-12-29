@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio, publishesChunks } from './portfolio';
 import { CHUNK_PREFIX } from './generate-portfolio';
 import { eagerRows } from 'lib/testing/chunk-specifiers';
@@ -9,7 +9,7 @@ import { eagerRows } from 'lib/testing/chunk-specifiers';
  * constructor's `scopeUrls` (which such fixtures pass as `{}`); reading the latter checked no remote at all.
  */
 describe('portfolio harness', () => {
-  const shared = (packageName: string, version: string): DenseSharedInfo =>
+  const shared = (packageName: string, version: string): SharedInfo =>
     ({
       packageName,
       version,
@@ -18,9 +18,9 @@ describe('portfolio harness', () => {
       strictVersion: false,
       pool: 'fw',
       entries: { [packageName]: `${packageName.slice(1).replace('/', '_')}.js` },
-    }) as DenseSharedInfo;
+    }) as SharedInfo;
 
-  const entry = (name: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+  const entry = (name: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
     ({
       name,
       url: `http://${name}/remoteEntry.json`,

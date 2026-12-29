@@ -1,4 +1,4 @@
-import type { RemoteEntry, DenseSharedInfo } from 'lib/core/1.domain';
+import type { RemoteEntry, SharedInfo } from 'lib/core/1.domain';
 import { eagerRows } from 'lib/testing/chunk-specifiers';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
@@ -9,7 +9,7 @@ import { portfolio } from 'lib/testing/pooling/portfolio';
 describe('store-remote-entry: preload fields', () => {
   let storage = 0;
 
-  const shared = (opts: Partial<DenseSharedInfo> = {}): DenseSharedInfo => ({
+  const shared = (opts: Partial<SharedInfo> = {}): SharedInfo => ({
     packageName: 'lib',
     version: '1.0.0',
     requiredVersion: '^1.0.0',
@@ -23,7 +23,7 @@ describe('store-remote-entry: preload fields', () => {
 
   const entry = (
     name: string,
-    lib: Partial<DenseSharedInfo>,
+    lib: Partial<SharedInfo>,
     rows: RemoteEntry['chunks'] = {}
   ): RemoteEntry => ({
     $version: 'v5',
@@ -81,7 +81,7 @@ describe('store-remote-entry: preload fields', () => {
     ]);
   });
 
-  const storedChunks = async (lib: Partial<DenseSharedInfo>, rows: RemoteEntry['chunks']) => {
+  const storedChunks = async (lib: Partial<SharedInfo>, rows: RemoteEntry['chunks']) => {
     const p = fresh();
     await p.runInit([entry('a', lib, rows)]);
     p.reload();

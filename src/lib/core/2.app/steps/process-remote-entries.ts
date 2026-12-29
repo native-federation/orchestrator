@@ -1,5 +1,5 @@
 import type { ForProcessingRemoteEntries } from '../driver-ports/init/for-processing-remote-entries.port';
-import type { RemoteEntry, RemoteName, DenseSharedInfo } from 'lib/core/1.domain';
+import type { RemoteEntry, RemoteName, SharedInfo } from 'lib/core/1.domain';
 import { addRemoteToVersion } from 'lib/core/1.domain/externals/basis';
 import { findVersionForTag } from 'lib/core/1.domain/externals/rows';
 import type { DrivingContract } from '../driving-ports/driving.contract';
@@ -68,7 +68,7 @@ export function createProcessRemoteEntries(
 
   function addSharedExternal(
     remoteEntry: RemoteEntry,
-    _sharedInfo: DenseSharedInfo,
+    _sharedInfo: SharedInfo,
     {
       tag,
       remote,

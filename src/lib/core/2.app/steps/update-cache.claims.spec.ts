@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { portfolio } from 'lib/testing/pooling/portfolio';
 
 /**
@@ -18,7 +18,7 @@ const flat = (
   version: string,
   range: string,
   o: { strict?: boolean; with?: string[]; pool?: string; shareScope?: string } = {}
-): DenseSharedInfo =>
+): SharedInfo =>
   ({
     packageName: name,
     version,
@@ -28,15 +28,15 @@ const flat = (
     ...(o.pool ? { pool: o.pool } : {}),
     ...(o.shareScope ? { shareScope: o.shareScope } : {}),
     entries: Object.fromEntries([name, ...(o.with ?? [])].map(s => [s, file(s)])),
-  }) as DenseSharedInfo;
+  }) as SharedInfo;
 
 // The npm-named record of a build that ships only some subpaths of `name`, not its root.
-const only = (s: DenseSharedInfo, ...subpaths: string[]): DenseSharedInfo => ({
+const only = (s: SharedInfo, ...subpaths: string[]): SharedInfo => ({
   ...s,
   entries: Object.fromEntries(subpaths.map(x => [x, file(x)])),
 });
 
-const entry = (name: string, ...shared: DenseSharedInfo[]): RemoteEntry =>
+const entry = (name: string, ...shared: SharedInfo[]): RemoteEntry =>
   ({ name, url: `http://${name}/remoteEntry.json`, exposes: [], shared }) as unknown as RemoteEntry;
 
 type Shape = {

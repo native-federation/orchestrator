@@ -1,7 +1,7 @@
 /**
  * @vitest-environment node
  */
-import type { DenseSharedInfo, FederationInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, FederationInfo, RemoteEntry } from 'lib/core/1.domain';
 import type { LogHandler } from 'lib/core/2.app/config/log.contract';
 import type { ForProvidingRemoteEntries } from 'lib/core/2.app/driving-ports/for-providing-remote-entries.port';
 import { resolveHostInstances } from './resolve-host-instances';
@@ -9,25 +9,25 @@ import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize
 import { mockConfig } from 'lib/testing/config.mock';
 import { NFError } from 'lib/core/native-federation.error';
 
-const shared = (packageName: string, singleton: boolean): DenseSharedInfo =>
+const shared = (packageName: string, singleton: boolean): SharedInfo =>
   ({
     packageName,
     singleton,
     entries: { [packageName]: `${packageName}.js` },
     requiredVersion: '*',
-  }) as DenseSharedInfo;
+  }) as SharedInfo;
 
 // A dense record, as a remote entry publishes one package with its secondary entrypoints.
-const dense = (packageName: string, singleton: boolean, specifiers: string[]): DenseSharedInfo =>
+const dense = (packageName: string, singleton: boolean, specifiers: string[]): SharedInfo =>
   ({
     packageName,
     singleton,
     entries: Object.fromEntries(specifiers.map(s => [s, `${s}.js`])),
     requiredVersion: '*',
-  }) as DenseSharedInfo;
+  }) as SharedInfo;
 
 const makeDeps = (
-  sharedInfos: DenseSharedInfo[],
+  sharedInfos: SharedInfo[],
   hostRemoteEntry: Parameters<
     typeof resolveHostInstances
   >[1]['hostRemoteEntry'] = './remoteEntry.json'

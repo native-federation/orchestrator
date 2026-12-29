@@ -1,6 +1,6 @@
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { mockExposedModule } from 'lib/testing/domain/remote-entry/exposes-info.mock';
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 import { preloadRows, withBareChunks as bareChunks } from 'lib/testing/chunk-specifiers';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 import mfe1 from '../fixtures/mfe1.remoteEntry.json';
@@ -110,14 +110,14 @@ const PEERS = Symbol('peers');
 /** The chunks a shared external's files import, kept under a symbol like `PEERS`: core lists them only for `preload`. */
 const CHUNKS = Symbol('chunks');
 
-export const chunksOf = (shared: DenseSharedInfo): string[] =>
-  (shared as DenseSharedInfo & { [CHUNKS]?: string[] })[CHUNKS] ?? [];
+export const chunksOf = (shared: SharedInfo): string[] =>
+  (shared as SharedInfo & { [CHUNKS]?: string[] })[CHUNKS] ?? [];
 
 /**
  * One shared dependency of a remote. Singleton by default, which is what a framework package is and
  * what makes an external shareable rather than scoped.
  */
-export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseSharedInfo => {
+export const dep = (pkg: string, version: string, o: DepOptions = {}): SharedInfo => {
   const entries = Object.fromEntries(
     [pkg, ...(o.entrypoints ?? []).map(e => `${pkg}${e}`)].map(name => [
       name,
@@ -138,7 +138,7 @@ export const dep = (pkg: string, version: string, o: DepOptions = {}): DenseShar
   return o.peers?.length ? Object.assign(shared, { [PEERS]: o.peers }) : shared;
 };
 
-export const remote = (name: string, scopeUrl: string, shared: DenseSharedInfo[]): RemoteEntry => {
+export const remote = (name: string, scopeUrl: string, shared: SharedInfo[]): RemoteEntry => {
   // A bare specifier survives bundling only because it was externalized, and anything externalized is in
   // the remote entry — so a build importing a peer the entry does not declare models a state no real
   // remote can reach, and any tearing it shows is the harness's rather than the rule's.
@@ -211,7 +211,7 @@ const v4ChunkName = (file: string): string | undefined => {
   return Object.keys(convertV4RemoteEntry(probe as Legacy).chunkImports ?? {})[0];
 };
 
-const isV4ChunkRecord = (shared: DenseSharedInfo): boolean => {
+const isV4ChunkRecord = (shared: SharedInfo): boolean => {
   const entries = Object.entries(shared.entries);
   return (
     entries.length === 1 &&
@@ -247,9 +247,9 @@ export const recorded = (name: FixtureName): RemoteEntry =>
 export const recordedDocumentOf = (entry: RemoteEntry): Record<string, unknown> | undefined =>
   (entry as RemoteEntry & { [RECORDED]?: Record<string, unknown> })[RECORDED];
 
-export const isV4ChunkPseudoExternal = (shared: DenseSharedInfo): boolean =>
-  (shared as DenseSharedInfo & { [CHUNK_RECORD]?: true })[CHUNK_RECORD] === true;
+export const isV4ChunkPseudoExternal = (shared: SharedInfo): boolean =>
+  (shared as SharedInfo & { [CHUNK_RECORD]?: true })[CHUNK_RECORD] === true;
 
 /** Specifiers a shared external's compiled code imports; empty unless `dep` declared `peers`. */
-export const peersOf = (shared: DenseSharedInfo): string[] =>
-  (shared as DenseSharedInfo & { [PEERS]?: string[] })[PEERS] ?? [];
+export const peersOf = (shared: SharedInfo): string[] =>
+  (shared as SharedInfo & { [PEERS]?: string[] })[PEERS] ?? [];

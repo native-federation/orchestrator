@@ -4,7 +4,7 @@ import { addIntegrity } from 'lib/core/1.domain/import-map/integrity';
 import { parseUrl } from 'lib/core/1.domain/import-map/resolve-specifier';
 import { namesMappedInScopes } from 'lib/core/1.domain/externals/scoped-names';
 import {
-  type DenseSharedInfo,
+  type SharedInfo,
   type RemoteEntry,
   type SharedExternals,
   type SharedInfoActions,
@@ -49,7 +49,7 @@ export function createConvertToImportMap(
   ): void {
     const remoteEntryScope = _path.getScope(remoteEntry.url);
 
-    const serveFromOwnScope = (external: DenseSharedInfo): void => {
+    const serveFromOwnScope = (external: SharedInfo): void => {
       Object.entries(external.entries).forEach(([packageName, fileName]) => {
         const url = _path.join(remoteEntryScope, fileName);
         addToScopes(remoteEntryScope, packageName, url, importMap);

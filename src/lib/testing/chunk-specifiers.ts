@@ -1,4 +1,4 @@
-import type { DenseSharedInfo, RemoteEntry } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry } from 'lib/core/1.domain';
 
 type Chunks = NonNullable<RemoteEntry['chunks']>;
 
@@ -12,8 +12,8 @@ export const eagerRows = (eager: Record<string, string[]>): Chunks =>
 
 /** `eagerRows` for the records with `preload`. */
 export const preloadRows = (
-  shared: DenseSharedInfo[],
-  chunksOf: (info: DenseSharedInfo) => string[]
+  shared: SharedInfo[],
+  chunksOf: (info: SharedInfo) => string[]
 ): Chunks =>
   eagerRows(
     Object.fromEntries(shared.filter(s => s.preload).map(s => [s.packageName, chunksOf(s)]))

@@ -202,7 +202,7 @@ Dependencies with `singleton: false` are always scoped to their individual remot
 
 A package can expose more than one import specifier — a primary entrypoint (`@angular/core`) and one or
 more secondary entrypoints (`@angular/core/testing`, `@angular/core/rxjs-interop`, …). Core v4.3.0 groups
-these under a single `DenseSharedInfo`, replacing the flat `outFileName` with an `entries` map from each
+these under a single `SharedInfo`, replacing the flat `outFileName` with an `entries` map from each
 specifier to its output file:
 
 ```json

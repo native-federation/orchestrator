@@ -1,5 +1,5 @@
 import type {
-  DenseSharedInfo,
+  SharedInfo,
   ImportMap,
   RemoteEntry,
   SharedVersion,
@@ -174,9 +174,9 @@ describe('pooling re-election', () => {
         strictVersion: true,
         pool: 'fw',
         entries: { [packageName]: `${packageName.slice(1).replace('/', '_')}.js` },
-      }) as DenseSharedInfo;
+      }) as SharedInfo;
 
-    const entry = (name: string, url: string, ...sharedInfo: DenseSharedInfo[]): RemoteEntry =>
+    const entry = (name: string, url: string, ...sharedInfo: SharedInfo[]): RemoteEntry =>
       ({ name, url, exposes: [], shared: sharedInfo }) as unknown as RemoteEntry;
 
     const family = (tag: string, range: string) => [
@@ -251,13 +251,13 @@ describe('pooling re-election', () => {
           entries: Object.fromEntries(
             [packageName, ...(o.entrypoints ?? [])].map(s => [s, `${s.replace(/\//g, '_')}.js`])
           ),
-        }) as DenseSharedInfo;
+        }) as SharedInfo;
 
-      const remote = (name: string, ...sharedInfo: DenseSharedInfo[]) =>
+      const remote = (name: string, ...sharedInfo: SharedInfo[]) =>
         entry(name, `http://${name}/remoteEntry.json`, ...sharedInfo);
 
       // The same remote redeployed: a new URL, so the warm page fetches it again and evicts its old copies.
-      const redeployed = (name: string, ...sharedInfo: DenseSharedInfo[]) =>
+      const redeployed = (name: string, ...sharedInfo: SharedInfo[]) =>
         entry(name, `http://${name}/v2/remoteEntry.json`, ...sharedInfo);
 
       // What a page runs and how pooling placed it: per remote and specifier the tag it runs (`outcome`),

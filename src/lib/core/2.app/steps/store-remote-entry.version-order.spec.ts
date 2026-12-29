@@ -4,7 +4,7 @@ import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockSharedInfo } from 'lib/testing/domain/remote-entry/shared-info.mock';
 import { Optional } from 'lib/utils/optional';
-import type { DenseSharedInfo, RemoteEntry, RemoteInfo } from 'lib/core/1.domain';
+import type { SharedInfo, RemoteEntry, RemoteInfo } from 'lib/core/1.domain';
 import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
 import { createCacheStore } from 'lib/core/3.adapters/storage/cache.store';
 import { createVersionCheck } from 'lib/core/3.adapters/checks/version.check';
@@ -48,7 +48,7 @@ describe('store-remote-entry: written version order', () => {
     );
   });
 
-  const dep = (version: string, shareScope?: string): DenseSharedInfo =>
+  const dep = (version: string, shareScope?: string): SharedInfo =>
     mockSharedInfo('dep-a', {
       requiredVersion: `~${version.split('.').slice(0, 2).join('.')}.0`,
       version,
@@ -57,7 +57,7 @@ describe('store-remote-entry: written version order', () => {
       shareScope,
     });
 
-  const entry = (name: keyof typeof SCOPE, shared: DenseSharedInfo[]): RemoteEntry =>
+  const entry = (name: keyof typeof SCOPE, shared: SharedInfo[]): RemoteEntry =>
     ({
       $version: 'v5',
       name,
