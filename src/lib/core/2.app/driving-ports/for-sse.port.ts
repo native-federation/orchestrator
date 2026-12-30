@@ -1,4 +1,4 @@
 export type ForSSE = {
-  watchRemoteBuilds: (endpoint: string) => void;
+  watchRemoteBuilds: (endpoint: string, loadedBuild?: number) => void;
   closeAll: () => void;
 };

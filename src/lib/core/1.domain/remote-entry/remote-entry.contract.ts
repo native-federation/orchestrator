@@ -6,10 +6,11 @@ import type {
   FederationInfo as WireFederationInfo,
 } from '@softarc/native-federation/domain';
 
-type RawRemoteEntry = WireFederationInfo;
+// `builtAt` is set by dev servers only, and core's wire type doesn't have it yet.
+type RawRemoteEntry = WireFederationInfo & { builtAt?: number };
 
 // core's wire type admits any $version; past normalizeRemoteEntry's gate an entry is v5.
-type FederationInfo = Omit<WireFederationInfo, '$version'> & { $version: 'v5' };
+type FederationInfo = Omit<RawRemoteEntry, '$version'> & { $version: 'v5' };
 
 type RemoteEntry = FederationInfo & {
   url: RemoteEntryUrl;

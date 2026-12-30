@@ -99,7 +99,8 @@ export function createGetRemoteEntry(
     if (config.sse) {
       if (entry.buildNotificationsEndpoint) {
         ports.sse.watchRemoteBuilds(
-          _path.join(_path.getScope(entry.url), entry.buildNotificationsEndpoint)
+          _path.join(_path.getScope(entry.url), entry.buildNotificationsEndpoint),
+          entry.builtAt
         );
         config.log.debug(7, `Registered SSE endpoint of remote '${entry.name}' `);
       } else {

@@ -171,6 +171,7 @@ classDiagram
         integrity?: Map<.string, string>
         chunkImports?: Map<.string, string>
         buildNotificationsEndpoint?: string
+        builtAt?: number
         importGraph?: string
     }
     class BundleChunks{
