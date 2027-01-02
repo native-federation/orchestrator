@@ -526,12 +526,10 @@ describe('createGetRemoteEntries', () => {
     });
 
     it('should throw error when manifest provider fails', async () => {
-      adapters.manifestProvider.provide = vi
-        .fn()
-        .mockRejectedValue(new NFError('Failed to fetch manifest'));
+      adapters.manifestProvider.provide = vi.fn().mockRejectedValue(new NFError('404 - Not Found'));
 
       await expect(getRemoteEntries('http://bad.manifest.url')).rejects.toEqual(
-        new NFError('Failed to fetch manifest')
+        new NFError('Failed to fetch manifest', new NFError('404 - Not Found'))
       );
 
       expect(config.log.error).toHaveBeenCalledWith(

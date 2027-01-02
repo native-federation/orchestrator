@@ -295,6 +295,33 @@ describe('initNodeFederation', () => {
     expect(fetched).toEqual([`${hostUrl}?cacheTag=host-tag`, `${hostUrl}?cacheTag=host-tag`]);
   });
 
+  // The manifest and the host entry are each read through their own provider, and both need the option.
+  it.each([
+    ['the manifest', 'http://host.test/manifest.json', 'Failed to fetch manifest'],
+    [
+      'the host entry for hostInstances',
+      {},
+      "Fetch of 'http://host.test/remoteEntry.json' timed out after 5 ms",
+    ],
+  ])('rejects when %s is never answered', async (_, manifest, message) => {
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+
+    const error = await initNodeFederation(manifest, {
+      ...(typeof manifest === 'string'
+        ? {}
+        : {
+            hostRemoteEntry: 'http://host.test/remoteEntry.json',
+            hostInstances: { load: vi.fn() },
+          }),
+      loadModuleFn: vi.fn(),
+      fetchTimeoutMs: 5,
+    })
+      .catch((e: unknown) => e)
+      .finally(() => vi.unstubAllGlobals());
+
+    expect((error as Error).message).toBe(message);
+  });
+
   // The host entry read for hostInstances has no catch and must use the same (transformed) provider as init:
   // a transform that only mutates then rejects init with the decorator's error, not a TypeError on `undefined.shared`.
   it('rejects when devtools.transformRemoteEntryFn returns nothing for the hostInstances read', async () => {

@@ -14,7 +14,7 @@ export const createDriving = (
   const adapters = {
     versionCheck: createVersionCheck(),
 
-    manifestProvider: createManifestProvider(),
+    manifestProvider: createManifestProvider(config),
 
     remoteEntryProvider: createRemoteEntryProvider(config),
 

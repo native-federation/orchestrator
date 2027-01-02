@@ -309,6 +309,15 @@ export const startServer = async (boot: string, quickstart: string): Promise<Har
       res.end(file.body);
     };
 
+    // `?stall=headers` is never answered, `?stall=body` starts an answer that never ends.
+    const stall = url.searchParams.get('stall');
+    if (stall) {
+      requests.push({ url: url.href, kind: 'entry' });
+      if (stall === 'body')
+        res.writeHead(200, { ...cors, 'content-type': 'application/json' }).write('{');
+      return;
+    }
+
     if (host === PAGE_HOST) {
       if (url.pathname === '/' && url.searchParams.has('quickstart'))
         return send(quickstartPage(), 'page');

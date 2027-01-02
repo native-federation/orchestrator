@@ -60,6 +60,7 @@ describe('DefaultConfig', () => {
           mergeManifests: true,
         },
         devtools: { enable: true, exposeState: true, importGraph: true, preferDevBuilds: false },
+        fetchTimeoutMs: 30_000,
       });
     });
   });

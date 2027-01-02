@@ -243,6 +243,7 @@ export type ModeOptions = {
     transformRemoteEntryFn?: (entry: FetchedRemoteEntry) => FetchedRemoteEntry | Promise<FetchedRemoteEntry>;
   };
   convertLegacyRemoteEntryFn?: (legacy: { $version?: string }) => FederationInfo;
+  fetchTimeoutMs?: number;
 };
 ```
 
@@ -290,6 +291,12 @@ Everything in this group is for development and debugging. `devtools.enable` swi
 | -------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | convertLegacyRemoteEntryFn | `undefined` | Converts a fetched remoteEntry whose `$version` is `'v4'` or missing into a v5 entry. Without it, such a remote fails like a remoteEntry that can't be fetched: it is skipped with a warning, or rejected with `strict.strictRemoteEntry`. Any other `$version` than `'v5'` and `'v4'` is always rejected. For remotes built with Native Federation 4, pass `convertV4RemoteEntry`: see [Remotes built with Native Federation 4](#remotes-built-with-native-federation-4). |
 
+#### Requests
+
+| Option         | Default | Description                                                                                                                                                                                                  |
+| -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| fetchTimeoutMs | `30000` | How long, in milliseconds, the request for the manifest and for each remoteEntry may take, body included. `0` switches the limit off. See [Requests that are never answered](#requests-that-are-never-answered). |
+
 #### Remotes built with Native Federation 4
 
 A remote built with Native Federation 4 publishes a remoteEntry the v5 orchestrator can't read on its own. `convertV4RemoteEntry` converts it; it ships as its own entry point, `@softarc/native-federation-orchestrator/v4`, so a page that doesn't import it doesn't download it.
@@ -309,6 +316,17 @@ initFederation('http://example.org/manifest.json', {
 - A custom remote entry provider passed to `INIT_FLOW_FACTORY` replaces the fetch that calls the option: return v5 entries from it, or call `convertV4RemoteEntry` there yourself.
 
 `/v4` and the converter in `quickstart.mjs` ship in 5.0 and for all of 5.x.
+
+#### Requests that are never answered
+
+A server can accept a request and never answer it. `fetchTimeoutMs` ends such a request, so `initFederation` does not wait for it forever. The default is a safety net: show a loading state, or lower the limit if your users can't wait that long.
+
+- It applies to each request by itself: the manifest, every remoteEntry including the host's, and the one of `initRemoteEntry`. The requests follow each other, so the waits add up: with the default, `initFederation` can take 60 seconds when first the manifest and then a remoteEntry is slow. On node with `hostInstances` that is 90 seconds, since the host entry is read once more before the manifest.
+- A remoteEntry that times out fails like one that can't be fetched: it is skipped with a warning (`initRemoteEntry` resolves), or rejected with `strict.strictRemoteEntry`. If the remote is already in storage under another URL, its stored build stays. A manifest that times out rejects `initFederation`, and so does the host entry read for `hostInstances` on node.
+- The error reads `Fetch of '<url>' timed out after <N> ms`. For the manifest it is the `cause` of `Failed to fetch manifest`.
+- The time a request waits in the browser's queue counts. Over HTTP/1.1 a browser opens about six connections per origin, so six requests that hang make the healthy remotes on that origin time out too. Slow answers add up the same way: with 20 remotes on an origin that takes 12 seconds per remoteEntry, the last ones need 36 seconds or more. Raise the limit for such an origin, or serve it over HTTP/2. Time in which the page can't run code counts as well, so a low limit can expire while a long task blocks the page.
+- `NaN`, a negative number, `Infinity` and anything above 2147483647 also mean no limit.
+- Not limited: `devtools.transformRemoteEntryFn`, the modules a remote loads (on node these have [their own limit](./node.md#how-the-loader-works) of 30 seconds), files read from disk on node, and a custom provider passed to `INIT_FLOW_FACTORY`.
 
 #### Transforming remote entries
 

@@ -51,7 +51,9 @@ describe('createRemoteEntryProvider', () => {
       const result = await remoteEntryProvider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`);
 
       const { remoteEntryUrl: _, ...fetched } = mockRemoteEntry_MFE1();
-      expect(fetch).toHaveBeenCalledWith(`${mockScopeUrl_MFE1()}remoteEntry.json`);
+      expect(fetch).toHaveBeenCalledWith(`${mockScopeUrl_MFE1()}remoteEntry.json`, {
+        signal: expect.any(AbortSignal),
+      });
       expect(result).toEqual(fetched);
     });
 
@@ -62,7 +64,9 @@ describe('createRemoteEntryProvider', () => {
 
       const result = await remoteEntryProvider.provide(url, { cacheTag: 'feature/a' });
 
-      expect(fetch).toHaveBeenCalledWith(`${url}?cacheTag=feature%2Fa`);
+      expect(fetch).toHaveBeenCalledWith(`${url}?cacheTag=feature%2Fa`, {
+        signal: expect.any(AbortSignal),
+      });
       expect(result.url).toBe(url);
     });
 
@@ -113,6 +117,19 @@ describe('createRemoteEntryProvider', () => {
         remoteEntryProvider.provide(`${mockScopeUrl_MFE1()}remoteEntry.json`)
       ).rejects.toEqual(
         new NFError("Fetch of 'http://my.service/mfe1/remoteEntry.json' returned Invalid JSON")
+      );
+    });
+
+    it('should time out on a body that never ends, naming the requested url', async () => {
+      global.fetch = vi.fn(async () => ({ ok: true, json: () => new Promise(() => {}) })) as Mock;
+      const provider = createRemoteEntryProvider({ ...mockConfig(), fetchTimeoutMs: 5 });
+
+      await expect(
+        provider.provide('http://bad.service/remoteEntry.json', { cacheTag: 'v1' })
+      ).rejects.toEqual(
+        new NFError(
+          "Fetch of 'http://bad.service/remoteEntry.json?cacheTag=v1' timed out after 5 ms"
+        )
       );
     });
   });

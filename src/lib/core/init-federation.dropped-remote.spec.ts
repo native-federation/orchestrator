@@ -169,7 +169,9 @@ describe('initFederation (a remote the manifest does not list)', () => {
     expect(JSON.stringify(page2.importMap)).not.toContain('http://r1/');
     vi.mocked(globalThis.fetch).mockClear();
     await page2.result.initRemoteEntry('http://r1/remoteEntry.json', 'r1');
-    expect(globalThis.fetch).toHaveBeenCalledWith('http://r1/remoteEntry.json');
+    expect(globalThis.fetch).toHaveBeenCalledWith('http://r1/remoteEntry.json', {
+      signal: expect.any(AbortSignal),
+    });
   });
 
   // Green before the option existed, by design: it pins that the shipped profiles merge manifests, so a page with

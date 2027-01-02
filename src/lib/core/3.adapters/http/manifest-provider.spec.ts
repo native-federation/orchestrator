@@ -2,6 +2,7 @@ import type { Mock } from 'vitest';
 import { createManifestProvider } from './manifest-provider';
 import { FederationManifest } from 'lib/core/1.domain/remote-entry/manifest.contract';
 import { ForProvidingManifest } from 'lib/core/2.app/driving-ports/for-providing-manifest.port';
+import { mockConfig } from 'lib/testing/config.mock';
 import { NFError } from 'lib/core/native-federation.error';
 
 describe('createManifestProvider', () => {
@@ -26,7 +27,7 @@ describe('createManifestProvider', () => {
 
   beforeEach(() => {
     mockFetchAPI({});
-    manifestProvider = createManifestProvider();
+    manifestProvider = createManifestProvider(mockConfig());
   });
 
   describe('initialization', () => {
@@ -58,7 +59,7 @@ describe('createManifestProvider', () => {
 
       const result = await manifestProvider.provide(manifestUrl);
 
-      expect(fetch).toHaveBeenCalledWith(manifestUrl);
+      expect(fetch).toHaveBeenCalledWith(manifestUrl, { signal: expect.any(AbortSignal) });
       expect(result).toEqual(manifest);
     });
 
@@ -83,6 +84,15 @@ describe('createManifestProvider', () => {
 
       await expect(manifestProvider.provide(manifestUrl)).rejects.toEqual(
         new NFError("Fetch of 'http://bad.service/manifest.json' returned Invalid JSON")
+      );
+    });
+
+    it('should time out on a body that never ends', async () => {
+      global.fetch = vi.fn(async () => ({ ok: true, json: () => new Promise(() => {}) })) as Mock;
+      const provider = createManifestProvider({ ...mockConfig(), fetchTimeoutMs: 5 });
+
+      await expect(provider.provide('http://bad.service/manifest.json')).rejects.toEqual(
+        new NFError("Fetch of 'http://bad.service/manifest.json' timed out after 5 ms")
       );
     });
   });

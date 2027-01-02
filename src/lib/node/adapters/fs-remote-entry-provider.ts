@@ -19,7 +19,7 @@ const createFsRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntr
   return {
     provide: async function (remoteEntryUrl: string, opts: ProvideRemoteEntryOptions = {}) {
       try {
-        const bytes = await readSourceBytes(remoteEntryUrl, opts.cacheTag);
+        const bytes = await readSourceBytes(remoteEntryUrl, config.fetchTimeoutMs, opts.cacheTag);
         if (opts.integrity) await verifyIntegrity(bytes, opts.integrity);
         const raw = JSON.parse(new TextDecoder().decode(bytes)) as RawRemoteEntry;
         return normalizeRemoteEntry(raw, remoteEntryUrl, config);

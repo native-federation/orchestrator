@@ -46,7 +46,7 @@ describe('createFsRemoteEntryProvider', () => {
       { cacheTag: 'v1' }
     );
 
-    expect(readBytes).toHaveBeenCalledWith('http://r/remoteEntry.json', 'v1');
+    expect(readBytes).toHaveBeenCalledWith('http://r/remoteEntry.json', 30_000, 'v1');
     expect(result.url).toBe('http://r/remoteEntry.json');
   });
 

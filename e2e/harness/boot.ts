@@ -23,6 +23,7 @@ export type BootOptions = {
   manifestUrl?: string;
   /** Convert remotes built with Native Federation 4 (`convertLegacyRemoteEntryFn`). */
   v4?: boolean;
+  fetchTimeoutMs?: number;
   /** Keep the cache in `localStorage`, which every tab shares. `writes` and `storage` only see `sessionStorage`. */
   local?: boolean;
 };
@@ -58,6 +59,7 @@ const options = (o: BootOptions) => ({
   ...(o.profile ? { profile: o.profile } : {}),
   ...(o.strict ? { strict: o.strict } : {}),
   ...(o.host ? { hostRemoteEntry: o.host } : {}),
+  ...(o.fetchTimeoutMs === undefined ? {} : { fetchTimeoutMs: o.fetchTimeoutMs }),
   ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 

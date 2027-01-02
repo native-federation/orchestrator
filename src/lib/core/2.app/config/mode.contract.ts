@@ -30,6 +30,7 @@ export type ModeConfig = {
   profile: ModeProfileConfig;
   devtools: ModeDevtoolsConfig;
   convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
+  fetchTimeoutMs: number;
 };
 
 export type ModeOptions = {
@@ -37,6 +38,7 @@ export type ModeOptions = {
   profile?: Partial<ModeProfileConfig>;
   devtools?: Partial<ModeDevtoolsConfig>;
   convertLegacyRemoteEntryFn?: ConvertLegacyRemoteEntry;
+  fetchTimeoutMs?: number;
 };
 
 export type TransformRemoteEntry = (
