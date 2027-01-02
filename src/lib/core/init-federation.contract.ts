@@ -1,3 +1,5 @@
+import type { RemoteEntryUrl } from './1.domain/remote-entry/manifest.contract';
+import type { RemoteName } from './1.domain/remote/remote-info.contract';
 import type { ConfigContract } from './2.app/config/config.contract';
 import type { DrivingContract } from './2.app/driving-ports/driving.contract';
 import type { DynamicInitResult } from './2.app/driver-ports/init/flow.contract';
@@ -15,12 +17,21 @@ export type LoadRemoteModuleOf<TModule> = (
   exposedModule: string
 ) => Promise<TModule>;
 
+export type FailedRemote = {
+  name: RemoteName;
+  url: RemoteEntryUrl;
+  integrity?: string;
+  host?: true;
+  error: Error;
+};
+
 export type NativeFederationResult = DynamicInitResult<{
   config: ConfigContract;
   adapters: DrivingContract;
   loadRemoteModule: LoadRemoteModule;
   load: LoadRemoteModule;
   preloadRemoteModule: PreloadRemoteModule;
+  failedRemotes: readonly FailedRemote[];
   as: <TModule = unknown>() => {
     loadRemoteModule: LoadRemoteModuleOf<TModule>;
     load: LoadRemoteModuleOf<TModule>;

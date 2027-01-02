@@ -15,6 +15,8 @@ import * as _path from 'lib/utils/path';
 import { createRemoveCachedRemoteEntries } from './store-remote-entry';
 import { resolveCacheTag } from '../config/resolve-cache-tag';
 
+type OnFailure = Parameters<ForGettingRemoteEntries>[1];
+
 export function createGetRemoteEntries(
   config: LoggingConfig & ModeConfig & HostConfig,
   ports: Pick<
@@ -41,7 +43,7 @@ export function createGetRemoteEntries(
    * @param adapters
    * @returns A list of the remoteEntry json objects
    */
-  return (remotesOrManifestUrl = {}) => {
+  return (remotesOrManifestUrl = {}, onFailure) => {
     const manifestPromise = config.manifestIntegrity
       ? ports.manifestProvider.provide(remotesOrManifestUrl, {
           integrity: config.manifestIntegrity,
@@ -57,7 +59,7 @@ export function createGetRemoteEntries(
       })
       .then(addHostRemoteEntry)
       .then(dropUnlistedRemotes)
-      .then(fetchRemoteEntries)
+      .then(manifest => fetchRemoteEntries(manifest, onFailure))
       .then(removeSkippedRemotes)
       .then(checkForSSE);
   };
@@ -107,17 +109,19 @@ export function createGetRemoteEntries(
   }
 
   async function fetchRemoteEntries(
-    manifest: FederationManifest
+    manifest: FederationManifest,
+    onFailure: OnFailure
   ): Promise<(RemoteEntry | false)[]> {
     const fetchPromises = Object.entries(manifest).map(([remoteName, descriptor]) =>
-      fetchRemoteEntry(remoteName, descriptor)
+      fetchRemoteEntry(remoteName, descriptor, onFailure)
     );
     return Promise.all(fetchPromises);
   }
 
   async function fetchRemoteEntry(
     remoteName: RemoteName,
-    descriptor: RemoteEntryDescriptor
+    descriptor: RemoteEntryDescriptor,
+    onFailure: OnFailure
   ): Promise<RemoteEntry | false> {
     const { url: remoteEntryUrl, integrity } = normalizeEntry(descriptor);
     let isOverride = false;
@@ -164,6 +168,14 @@ export function createGetRemoteEntries(
         );
       }
       config.log.warn(1, `Could not fetch remote '${remoteName}'. skipping init.`, error);
+      const isHost = !!config.hostRemoteEntry && remoteName === config.hostRemoteEntry.name;
+      onFailure?.({
+        name: remoteName,
+        url: remoteEntryUrl,
+        integrity,
+        ...(isHost ? { host: true } : {}),
+        error: error instanceof Error ? error : new NFError(String(error)),
+      });
 
       return Promise.resolve(false);
     }

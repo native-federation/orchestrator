@@ -1,7 +1,8 @@
 import type { FederationManifest } from 'lib/core/1.domain';
+import type { FailedRemote } from 'lib/core/init-federation.contract';
 import type { RemoteModuleAccess } from './for-exposing-module-loader.port';
 
-export type InitResult = RemoteModuleAccess;
+export type InitResult = RemoteModuleAccess & { failedRemotes: readonly FailedRemote[] };
 
 export type InitFlow = (remotesOrManifestUrl: string | FederationManifest) => Promise<InitResult>;
 

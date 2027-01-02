@@ -39,6 +39,8 @@ export type InitOptions = Omit<BootOptions, 'host' | 'manifestUrl'> & {
   hostEntry?: RemoteEntry;
   /** Fetchable but not listed in the manifest — the dynamic path loads these by URL. */
   unlisted?: RemoteEntry[];
+  /** Listed in the manifest but a 404, until a test passes them to `harness.add`. */
+  down?: RemoteEntry[];
   manifestFromUrl?: boolean;
   /** With `shim`: es-module-shims' `mapOverrides`, on by default. Off, a later map cannot replace a mapped key. */
   mapOverrides?: boolean;
@@ -191,6 +193,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
       const {
         hostEntry,
         unlisted,
+        down = [],
         manifestFromUrl,
         pooling = true,
         mapOverrides = true,
@@ -219,7 +222,7 @@ export const test = base.extend<{ nf: Federation }, Worker>({
         );
 
       return [
-        Object.fromEntries(remotes.map(r => [r.name, r.url])),
+        Object.fromEntries([...remotes, ...down].map(r => [r.name, r.url])),
         {
           ...bootOptions,
           ...(hostEntry ? { host: hostEntry.url } : {}),

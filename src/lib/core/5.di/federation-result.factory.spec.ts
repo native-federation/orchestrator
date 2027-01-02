@@ -29,4 +29,15 @@ describe('createFederationResult', () => {
 
     expect(result.preloadRemoteModule).toBe(preloadRemoteModule);
   });
+
+  it('defaults failedRemotes to an empty list', () => {
+    const result = createFederationResult({
+      config: mockConfig(),
+      adapters: mockAdapters(),
+      loadRemoteModule: vi.fn(),
+      initRemoteEntryFlow: vi.fn(),
+    });
+
+    expect(result.failedRemotes).toEqual([]);
+  });
 });
