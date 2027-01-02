@@ -5,6 +5,7 @@ import type { Mock } from 'vitest';
 import { createManifestProvider } from './manifest-provider';
 import { ForProvidingManifest } from 'lib/core/2.app/driving-ports/for-providing-manifest.port';
 import { NFError } from 'lib/core/native-federation.error';
+import { mockConfig } from 'lib/testing/config.mock';
 
 const sriOf = async (input: string): Promise<string> => {
   const bytes = new TextEncoder().encode(input);
@@ -31,7 +32,7 @@ describe('createManifestProvider (integrity)', () => {
   let provider: ForProvidingManifest;
 
   beforeEach(() => {
-    provider = createManifestProvider();
+    provider = createManifestProvider(mockConfig());
   });
 
   it('should pass through object manifests untouched even when integrity is given', async () => {

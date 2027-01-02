@@ -42,5 +42,6 @@ export const createModeConfig = (override: ModeOptions, log?: LogHandler): ModeC
       transformRemoteEntryFn: override.devtools?.transformRemoteEntryFn,
     },
     convertLegacyRemoteEntryFn: override.convertLegacyRemoteEntryFn,
+    fetchTimeoutMs: override.fetchTimeoutMs ?? 30_000,
   };
 };

@@ -1,9 +1,11 @@
 import type { FederationManifest } from 'lib/core/1.domain';
 import type { ForProvidingManifest } from 'lib/core/2.app/driving-ports/for-providing-manifest.port';
 import { NFError } from 'lib/core/native-federation.error';
+import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { verifyIntegrity } from 'lib/utils/integrity';
+import { withTimeout } from 'lib/utils/with-timeout';
 
-const createManifestProvider = (): ForProvidingManifest => {
+const createManifestProvider = (config: ModeConfig): ForProvidingManifest => {
   const ensureOk = (response: Response) => {
     if (!response.ok)
       return Promise.reject(new NFError(`${response.status} - ${response.statusText}`));
@@ -29,10 +31,12 @@ const createManifestProvider = (): ForProvidingManifest => {
         return JSON.parse(new TextDecoder().decode(bytes)) as FederationManifest;
       };
 
-      return fetch(remotesOrManifestUrl)
-        .then(ensureOk)
-        .then(parse)
-        .catch(formatError(remotesOrManifestUrl));
+      return withTimeout(remotesOrManifestUrl, config.fetchTimeoutMs, signal =>
+        fetch(remotesOrManifestUrl, { signal })
+          .then(ensureOk)
+          .then(parse)
+          .catch(formatError(remotesOrManifestUrl))
+      );
     },
   };
 };

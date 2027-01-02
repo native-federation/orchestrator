@@ -4,6 +4,7 @@
 import type { Mock } from 'vitest';
 import { createFsManifestProvider } from './fs-manifest-provider';
 import { NFError } from 'lib/core/native-federation.error';
+import { mockConfig } from 'lib/testing/config.mock';
 import { readSourceBytes } from 'lib/node/utils/read-source';
 import { verifyIntegrity } from 'lib/utils/integrity';
 
@@ -29,7 +30,7 @@ describe('createFsManifestProvider (integrity)', () => {
     readBytes.mockResolvedValue(bytes);
     verify.mockResolvedValue(undefined);
 
-    const result = await createFsManifestProvider().provide('/tmp/manifest.json', {
+    const result = await createFsManifestProvider(mockConfig()).provide('/tmp/manifest.json', {
       integrity: 'sha256-deadbeef',
     });
 
@@ -40,7 +41,7 @@ describe('createFsManifestProvider (integrity)', () => {
   it('skips integrity verification when no hash is supplied', async () => {
     readBytes.mockResolvedValue(new TextEncoder().encode('{}').buffer);
 
-    await createFsManifestProvider().provide('/tmp/manifest.json');
+    await createFsManifestProvider(mockConfig()).provide('/tmp/manifest.json');
 
     expect(verify).not.toHaveBeenCalled();
   });
@@ -50,7 +51,7 @@ describe('createFsManifestProvider (integrity)', () => {
     verify.mockRejectedValue(new Error('Integrity mismatch: expected X, got Y'));
 
     await expect(
-      createFsManifestProvider().provide('/tmp/m.json', { integrity: 'sha256-x' })
+      createFsManifestProvider(mockConfig()).provide('/tmp/m.json', { integrity: 'sha256-x' })
     ).rejects.toEqual(
       new NFError("Read of '/tmp/m.json' returned Integrity mismatch: expected X, got Y")
     );

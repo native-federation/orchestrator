@@ -25,9 +25,11 @@ describe('readSourceBytes', () => {
         arrayBuffer: () => Promise.resolve(expected),
       } as unknown as Response);
 
-      const result = await readSourceBytes('http://example.com/x.json');
+      const result = await readSourceBytes('http://example.com/x.json', 30_000);
 
-      expect(fetch).toHaveBeenCalledWith('http://example.com/x.json');
+      expect(fetch).toHaveBeenCalledWith('http://example.com/x.json', {
+        signal: expect.any(AbortSignal),
+      });
       expect(result).toBe(expected);
       expect(readFile).not.toHaveBeenCalled();
     });
@@ -39,9 +41,11 @@ describe('readSourceBytes', () => {
         arrayBuffer: () => Promise.resolve(expected),
       } as unknown as Response);
 
-      await readSourceBytes('https://example.com/x.json');
+      await readSourceBytes('https://example.com/x.json', 30_000);
 
-      expect(fetch).toHaveBeenCalledWith('https://example.com/x.json');
+      expect(fetch).toHaveBeenCalledWith('https://example.com/x.json', {
+        signal: expect.any(AbortSignal),
+      });
     });
 
     it('adds the cacheTag to the request', async () => {
@@ -50,9 +54,11 @@ describe('readSourceBytes', () => {
         arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)),
       } as unknown as Response);
 
-      await readSourceBytes('http://example.com/x.json', 'v1');
+      await readSourceBytes('http://example.com/x.json', 30_000, 'v1');
 
-      expect(fetch).toHaveBeenCalledWith('http://example.com/x.json?cacheTag=v1');
+      expect(fetch).toHaveBeenCalledWith('http://example.com/x.json?cacheTag=v1', {
+        signal: expect.any(AbortSignal),
+      });
     });
 
     it('throws NFError on non-ok response', async () => {
@@ -62,8 +68,19 @@ describe('readSourceBytes', () => {
         statusText: 'Service Unavailable',
       } as unknown as Response);
 
-      await expect(readSourceBytes('http://bad.example/x.json')).rejects.toEqual(
+      await expect(readSourceBytes('http://bad.example/x.json', 30_000)).rejects.toEqual(
         new NFError('503 - Service Unavailable')
+      );
+    });
+
+    it('times out on a body that never ends, naming the requested url', async () => {
+      global.fetch = vi.fn().mockResolvedValue({
+        ok: true,
+        arrayBuffer: () => new Promise(() => {}),
+      } as unknown as Response);
+
+      await expect(readSourceBytes('http://bad.example/x.json', 5, 'v1')).rejects.toEqual(
+        new NFError("Fetch of 'http://bad.example/x.json?cacheTag=v1' timed out after 5 ms")
       );
     });
   });
@@ -75,7 +92,7 @@ describe('readSourceBytes', () => {
       async input => {
         readFile.mockResolvedValue(Buffer.from('{}'));
 
-        await readSourceBytes(input, 'v1');
+        await readSourceBytes(input, 30_000, 'v1');
 
         expect(readFile).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/dist\/x\.json$/));
       }
@@ -85,7 +102,7 @@ describe('readSourceBytes', () => {
       const payload = Buffer.from('{"a":1}');
       readFile.mockResolvedValue(payload);
 
-      const result = await readSourceBytes('file:///tmp/x.json');
+      const result = await readSourceBytes('file:///tmp/x.json', 30_000);
 
       expect(readFile).toHaveBeenCalledWith('/tmp/x.json');
       expect(new Uint8Array(result)).toEqual(new Uint8Array(payload));
@@ -95,7 +112,7 @@ describe('readSourceBytes', () => {
       const payload = Buffer.from('content');
       readFile.mockResolvedValue(payload);
 
-      const result = await readSourceBytes('/etc/hosts');
+      const result = await readSourceBytes('/etc/hosts', 30_000);
 
       expect(readFile).toHaveBeenCalledWith('/etc/hosts');
       expect(new Uint8Array(result)).toEqual(new Uint8Array(payload));
@@ -105,7 +122,7 @@ describe('readSourceBytes', () => {
       const err = Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
       readFile.mockRejectedValue(err);
 
-      await expect(readSourceBytes('/missing.json')).rejects.toThrow('ENOENT');
+      await expect(readSourceBytes('/missing.json', 30_000)).rejects.toThrow('ENOENT');
     });
 
     it('returns a true slice (not the underlying buffer) so callers cannot mutate the cache', async () => {
@@ -113,7 +130,7 @@ describe('readSourceBytes', () => {
       const slice = underlying.subarray(8, 16);
       readFile.mockResolvedValue(slice);
 
-      const result = await readSourceBytes('/some/path');
+      const result = await readSourceBytes('/some/path', 30_000);
 
       expect(result.byteLength).toBe(slice.byteLength);
       expect(new Uint8Array(result)).toEqual(new Uint8Array(slice));

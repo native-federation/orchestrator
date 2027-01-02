@@ -29,4 +29,5 @@ export const mockConfig = (): ConfigContract => ({
     overrideCachedRemotesIfURLMatches: false,
   },
   devtools: { enable: true, exposeState: true, importGraph: true, preferDevBuilds: false },
+  fetchTimeoutMs: 30_000,
 });

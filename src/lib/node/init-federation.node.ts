@@ -46,7 +46,7 @@ const HOST_INSTANCES_GLOBAL = '__NF_HOST_INSTANCES__';
 
 const buildNodeAdapters = (config: ConfigContract): DrivingContract => ({
   versionCheck: createVersionCheck(),
-  manifestProvider: createFsManifestProvider(),
+  manifestProvider: createFsManifestProvider(config),
   remoteEntryProvider: createFsRemoteEntryProvider(config),
   ...createCacheStore(config),
   browser: createBrowser(config),

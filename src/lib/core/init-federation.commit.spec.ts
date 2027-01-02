@@ -178,7 +178,8 @@ describe('initFederation (storage commits)', () => {
       const tagged = await commit('feature/a');
 
       expect(globalThis.fetch).toHaveBeenLastCalledWith(
-        `${mockScopeUrl_MFE1()}${file}?cacheTag=feature%2Fa`
+        `${mockScopeUrl_MFE1()}${file}?cacheTag=feature%2Fa`,
+        { signal: expect.any(AbortSignal) }
       );
       expect(JSON.stringify(tagged)).toContain(mockScopeUrl_MFE1());
       expect(tagged).toEqual(untagged);

@@ -55,7 +55,8 @@ After that, any bare specifier matching the import map — whether produced by
 
 Both the manifest and individual `remoteEntry.json` URLs can be:
 
-- A plain http(s) URL — fetched via the global `fetch`.
+- A plain http(s) URL — fetched via the global `fetch`, for at most 30 seconds
+  (see [`fetchTimeoutMs`](./config.md#requests-that-are-never-answered)).
 - A `file://` URL — read via `fs/promises`.
 - A bare filesystem path (absolute or relative to `process.cwd()`) — read via
   `fs/promises`.

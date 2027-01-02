@@ -7,6 +7,7 @@ import { NFError } from 'lib/core/native-federation.error';
 import type { ModeConfig } from 'lib/core/2.app/config/mode.contract';
 import { verifyIntegrity } from 'lib/utils/integrity';
 import { withCacheTag } from 'lib/utils/with-cache-tag';
+import { withTimeout } from 'lib/utils/with-timeout';
 import { normalizeRemoteEntry } from 'lib/core/3.adapters/remote-entry/normalize-remote-entry';
 
 const createRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntries => {
@@ -32,11 +33,13 @@ const createRemoteEntryProvider = (config: ModeConfig): ForProvidingRemoteEntrie
       };
 
       const requestUrl = withCacheTag(remoteEntryUrl, opts.cacheTag);
-      return fetch(requestUrl)
-        .then(ensureOk)
-        .then(parse)
-        .then(raw => normalizeRemoteEntry(raw, remoteEntryUrl, config))
-        .catch(formatError(requestUrl));
+      return withTimeout(requestUrl, config.fetchTimeoutMs, signal =>
+        fetch(requestUrl, { signal })
+          .then(ensureOk)
+          .then(parse)
+          .then(raw => normalizeRemoteEntry(raw, remoteEntryUrl, config))
+          .catch(formatError(requestUrl))
+      );
     },
   };
 };

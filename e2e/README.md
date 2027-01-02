@@ -122,6 +122,11 @@ remote's lazy chunk is imported, and each chunk and preloaded file is downloaded
 maps and in es-module-shims shim mode, and once through `src/scripts/quickstart.ts`, which must emit
 `orch.init-ready` on `__NF_BUS__`.
 
+## `fetch/` — servers that never answer
+
+Uses the harness, whose server never answers `?stall=headers` and never ends its answer to `?stall=body`. With a
+short `fetchTimeoutMs`, remotes that stall either way are skipped and a healthy one loads.
+
 ## `sse/` — the build-notification stream
 
 A second, self-contained group. It exercises `createSSEHandler` rather than `initFederation`, so it

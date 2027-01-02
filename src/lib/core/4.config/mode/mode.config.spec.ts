@@ -113,6 +113,11 @@ describe('config.mode', () => {
     expect(createModeConfig({}).convertLegacyRemoteEntryFn).toBeUndefined();
   });
 
+  it('should keep a fetchTimeoutMs of 0, which switches the limit off', () => {
+    expect(createModeConfig({ fetchTimeoutMs: 0 }).fetchTimeoutMs).toBe(0);
+    expect(createModeConfig({ fetchTimeoutMs: undefined }).fetchTimeoutMs).toBe(30_000);
+  });
+
   it('should not warn when devtools are enabled or no devtools option is set', () => {
     const log = createMockLogHandler();
     createModeConfig({ devtools: { transformRemoteEntryFn: entry => entry } }, log);
