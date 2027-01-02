@@ -511,6 +511,7 @@ failedRemotes.forEach(({ name, error }) => console.warn(`${name} is missing:`, e
 
 - It has one row for each remote that failed: a timeout, a network error, an error status, an integrity mismatch, invalid JSON, an unsupported `$version` or a failing transform. It is empty when every remote loaded. The rows are in the order in which the remotes failed.
 - It describes the init and doesn't change afterwards. `hasRemote(name)` tells whether a remote is there now.
+- If init [started again without the stored cache](./config.md#starting-again-without-the-cache), it describes the second try only.
 - A stored remote whose new URL failed is listed too, while its stored build still works.
 - The [host's own remoteEntry](#host-remote-entry) is listed with `host: true`. Don't retry that one: `initRemoteEntry` can't make it the host.
 - With `strict.strictRemoteEntry` `initFederation` rejects, so there is no list.

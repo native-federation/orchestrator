@@ -135,12 +135,13 @@ The import map's `integrity` block now also lists files the map has no entry for
 | `DrivingContract.sharedChunksRepo`, `ForSharedChunksStorage` | removed: see `RemoteInfo.chunkImports`    |
 | `ForRemoteInfoStorage.getModuleChunkUrls`                    | `getModuleEagerChunkUrls`                 |
 | `PoolCause`: `'incompatible' \| 'uncovered'`                 | adds `'conflict'`                         |
-| `commit`, `rollback` on the three repository ports           | `DrivingContract.cache` (`ForCacheStorage`): one `commit` and `rollback` for the repositories it built; a repository you replace is no longer committed or rolled back by it, so it needs its own `ForCacheStorage` |
+| `commit`, `rollback` on the three repository ports           | `DrivingContract.cache` (`ForCacheStorage`): one `commit`, `rollback` and `startCold` for the repositories it built; a repository you replace is no longer covered by them, so it needs its own `ForCacheStorage` |
 | `StorageKey` (`/options`): the five keys of 4.x              | `'cache'`                                 |
 | `ForProvidingRemoteEntries.provide` resolves a `RemoteEntry` | resolves a `FetchedRemoteEntry`: the orchestrator adds `remoteEntryUrl` |
 | `ForProvidingRemoteEntries.provide` gets a URL that includes the `cacheTag` | gets the URL as given, and the tag as `opts.cacheTag`: add it to the request, not to the entry's `url` |
 | `ForGettingRemoteEntries` takes only the manifest            | gets `onFailure` as second argument: call it for a remote you skip, or pass it on, else `failedRemotes` stays empty |
 | `InitFlow` resolves the module loader                        | its result also holds `failedRemotes`     |
+| `ForBrowserTasks`                                            | adds `hasImportMap`, required: whether any init set an import map on this page. If you replace the adapter's `setImportMapFn`, replace `hasImportMap` too, or call the original `setImportMapFn` in yours |
 
 A remote loaded with `initRemoteEntry` that serves its own pooled packages because a build already on the page resolves one of them to another version or file is now stored with `poolCause: 'conflict'`. Orchestrator 4 stored `'uncovered'`. What such a remote runs does not change.
 
@@ -149,6 +150,8 @@ A remote loaded with `initRemoteEntry` that serves its own pooled packages becau
 The first page load on orchestrator 5 finds a cache written by another version and drops it, so it fetches every remoteEntry again. This only matters if you keep the cache across page loads (`localStorage` or `sessionStorage`); the default `globalThis` storage starts empty on every page anyway.
 
 The cache now has a new layout. The keys of 4.x, `remotes`, `shared-externals`, `scoped-externals`, `cache-state` and `shared-chunks`, are no longer used: a page that finds no usable cache sets each old one that holds something to `null`, which frees its space in `localStorage` or `sessionStorage`. A cache that can't be read starts the page without one instead of failing `initFederation`. A script or tool that read those keys, or `globalThis[storageNamespace]`, should use the descriptor's [`get(key)`](./config.md#discovering-the-storage-from-tools). Orchestrator 4 and the earlier 5.0.0 prereleases can't read this cache, so if bundles of different versions run on one page, give each its own `storageNamespace`.
+
+An init that fails on the stored cache now [starts again once without it](./version-resolver.md#remotes-a-manifest-no-longer-lists). Remotes that earlier pages loaded with `initRemoteEntry` are then no longer stored, so call `initRemoteEntry` on each page that needs one.
 
 A stored remote is now matched by the URL it was given (the manifest's URL or `initRemoteEntry`'s argument), compared as written but without the `cacheTag`. Orchestrator 4 compared the fetched URL's folder plus `remoteEntry.json`, so a remote listed as `entry.json` or with a query such as `?v=1`, or whose `url` a transform rewrote, was fetched again on every init under the default `overrideCachedRemotes`; it is now served from storage. In turn, two spellings of one remote's URL that differ only after the last `/` (another file name in the same folder, or a query) no longer match: a page that lists the other spelling fetches the entry again, and `initRemoteEntry` with it logs that the remote is already initialized.
 
