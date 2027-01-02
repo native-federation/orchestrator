@@ -157,8 +157,14 @@ describe('initFederation (an init that fails on a stored cache)', () => {
   });
 
   it('tries a conflicting manifest once on a page without a cache', async () => {
-    await expect(openPage({ ...v18, other: urlOf('other', 17) })).rejects.toThrow(CONFLICT);
+    const logger = { debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
+    await expect(
+      openPage({ ...v18, other: urlOf('other', 17) }, { logger, logLevel: 'warn' })
+    ).rejects.toThrow(CONFLICT);
+
+    // A second try would fetch nothing, since the first one's remotes are still in memory, but it would warn.
+    expect(logger.warn).not.toHaveBeenCalled();
     expect(fetched()).toHaveLength(2);
     expect(storedText()).toBeNull();
   });
@@ -260,6 +266,7 @@ describe('initFederation (an init that fails on a stored cache)', () => {
 
     await expect(initOnThisPage({ other: urlOf('other', 18) })).rejects.toThrow(CONFLICT);
 
+    expect(fetched()).toEqual([v17.shell, urlOf('other', 18)]);
     expect(maps).toHaveLength(1);
     expect(storedText()).toBe(before);
   });
