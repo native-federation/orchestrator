@@ -5,11 +5,24 @@ import type { LoggingConfig } from 'lib/core/2.app/config/log.contract';
 
 const RELAY_CHANNEL = 'native-federation-sse';
 const LOCK_PREFIX = 'native-federation-sse:';
+const RELOADED_PREFIX = 'native-federation-sse-reloaded:';
 
 type Subscription = {
+  loadedBuild?: number;
+  serverBuild?: number;
+  restored?: boolean;
   source?: EventSource;
   abort?: AbortController;
   releaseLock?: () => void;
+};
+
+// Only a completed build may use `endpoint`: a tab with an older version of this library reloads on
+// every message that has it.
+type RelayMessage = {
+  endpoint?: string;
+  connected?: string;
+  loaded?: string;
+  builtAt?: number;
 };
 
 const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
@@ -25,19 +38,84 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
   let relay: BroadcastChannel | undefined;
   let bound = false;
 
+  function onRelay({ data }: MessageEvent<RelayMessage | null>): void {
+    const endpoint = data?.endpoint ?? data?.connected ?? data?.loaded;
+    // The channel is per origin, not per endpoint: tabs that lazily loaded a different set of
+    // remotes hear about rebuilds they have no stake in.
+    const subscription = endpoint && subscriptions.get(endpoint);
+    if (!data || !subscription) return;
+
+    const { builtAt } = data;
+    const { serverBuild } = subscription;
+    if (data.endpoint) {
+      onCompleted(endpoint, subscription, builtAt, 'Rebuild completed in another tab');
+    } else if (data.connected) {
+      onConnected(endpoint, subscription, builtAt);
+    } else if (serverBuild && builtAt && builtAt < serverBuild) {
+      relay?.postMessage({ connected: endpoint, builtAt: serverBuild });
+    }
+  }
+
   function reload(reason: string): void {
     config.log.debug(0, `[SSE] ${reason}, reloading...`);
     config.reloadBrowserFn();
+  }
+
+  // Once per build: a cache that keeps serving an old remoteEntry.json would reload the page forever.
+  function claimReload(endpoint: string, builtAt: number): boolean {
+    try {
+      const key = RELOADED_PREFIX + endpoint;
+      if (Number(sessionStorage.getItem(key)) >= builtAt) return false;
+      sessionStorage.setItem(key, String(builtAt));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function onCompleted(
+    endpoint: string,
+    { loadedBuild }: Subscription,
+    builtAt: number | undefined,
+    reason: string
+  ): void {
+    if (loadedBuild !== undefined && builtAt !== undefined) {
+      // Not `<=`: the clock of a restarted server can be behind the loaded build.
+      if (builtAt === loadedBuild) return;
+      // Reloads either way: another frame of this tab shares the storage and may have claimed it.
+      claimReload(endpoint, builtAt);
+    }
+    reload(reason);
+  }
+
+  function onConnected(
+    endpoint: string,
+    subscription: Subscription,
+    builtAt: number | undefined
+  ): void {
+    const { loadedBuild, restored } = subscription;
+    if (loadedBuild === undefined || builtAt === undefined || builtAt <= loadedBuild) return;
+    subscription.restored = false;
+    if (claimReload(endpoint, builtAt) || restored) return reload('Missed a rebuild');
+    config.log.warn(
+      0,
+      `[SSE] This page runs an old build of '${endpoint}'. If a reload doesn't help, its remoteEntry.json comes from a cache.`
+    );
   }
 
   function openEventSource(endpoint: string, subscription: Subscription): EventSource {
     const eventSource = new EventSource(endpoint);
 
     eventSource.onmessage = function (event) {
-      const data = JSON.parse(event.data);
-      if (data.type === BuildNotificationType.COMPLETED) {
-        relay?.postMessage({ endpoint });
-        reload('Rebuild completed');
+      const { type, builtAt } = JSON.parse(event.data) as { type?: string; builtAt?: number };
+      if (builtAt !== undefined) subscription.serverBuild = builtAt;
+
+      if (type === BuildNotificationType.COMPLETED) {
+        relay?.postMessage({ endpoint, builtAt });
+        onCompleted(endpoint, subscription, builtAt, 'Rebuild completed');
+      } else if (type === 'connected') {
+        relay?.postMessage({ connected: endpoint, builtAt });
+        onConnected(endpoint, subscription, builtAt);
       }
     };
 
@@ -55,6 +133,10 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
   }
 
   function connect(endpoint: string, subscription: Subscription): void {
+    // A tab that waits for the lock hears nothing from the server; the holder answers this.
+    if (subscription.loadedBuild !== undefined)
+      relay?.postMessage({ loaded: endpoint, builtAt: subscription.loadedBuild });
+
     if (!locks) {
       subscription.source = openEventSource(endpoint, subscription);
       return;
@@ -96,8 +178,12 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
   }
 
   function onPageShow(event: PageTransitionEvent): void {
-    if (event.persisted)
-      subscriptions.forEach((subscription, endpoint) => connect(endpoint, subscription));
+    if (!event.persisted) return;
+    subscriptions.forEach((subscription, endpoint) => {
+      // A later page of this tab may have claimed the reload for the build that this one missed.
+      subscription.restored = true;
+      connect(endpoint, subscription);
+    });
   }
 
   // Bound on first use rather than at construction: this adapter is built for every app,
@@ -108,11 +194,7 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
 
     if (canRelay) {
       relay = new BroadcastChannel(RELAY_CHANNEL);
-      // The channel is per origin, not per endpoint: tabs that lazily loaded a different set of
-      // remotes hear about rebuilds they have no stake in.
-      relay.onmessage = event => {
-        if (subscriptions.has(event.data?.endpoint)) reload('Rebuild completed in another tab');
-      };
+      relay.onmessage = onRelay;
     }
 
     if (typeof window !== 'undefined') {
@@ -135,7 +217,7 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
   }
 
   return {
-    watchRemoteBuilds: function (endpoint: string) {
+    watchRemoteBuilds: function (endpoint: string, loadedBuild?: number) {
       if (subscriptions.has(endpoint)) {
         config.log.debug(0, `[SSE] Already watching '${endpoint}'`);
         return;
@@ -143,7 +225,7 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
 
       bind();
 
-      const subscription: Subscription = {};
+      const subscription: Subscription = { loadedBuild };
       subscriptions.set(endpoint, subscription);
       connect(endpoint, subscription);
     },

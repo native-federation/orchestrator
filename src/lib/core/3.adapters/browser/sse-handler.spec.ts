@@ -54,6 +54,7 @@ describe('createSSEHandler', () => {
     // Unbinds the window listeners; handlers left bound would react to later tests' events.
     sseHandler.closeAll();
     vi.restoreAllMocks();
+    sessionStorage.clear();
     delete (window as any).EventSource;
   });
 
@@ -283,6 +284,16 @@ describe('createSSEHandler', () => {
 
     const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
+    const hear = (message: object) =>
+      mockEventSource.onmessage!({ data: JSON.stringify(message) } as MessageEvent);
+
+    const listen = () => {
+      const received = vi.fn();
+      probe = new BroadcastChannel(RELAY_CHANNEL);
+      probe.onmessage = received;
+      return received;
+    };
+
     it('should request one lock per endpoint', () => {
       leaderHandler.watchRemoteBuilds(endpoint);
       leaderHandler.watchRemoteBuilds('https://example.com/other');
@@ -401,6 +412,340 @@ describe('createSSEHandler', () => {
       await tick();
 
       expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+    });
+
+    it('should pass on the build that completed', async () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 1);
+      pendingLocks[0]!.grant();
+      await tick();
+      const received = listen();
+
+      hear({ type: BuildNotificationType.COMPLETED, builtAt: 2 });
+      await tick();
+
+      expect(received.mock.calls.map(([event]) => event.data)).toEqual([{ endpoint, builtAt: 2 }]);
+    });
+
+    it('should not reload for a completed build it already loaded', async () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 2);
+
+      listen();
+      probe!.postMessage({ endpoint, builtAt: 2 });
+      await tick();
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+
+      probe!.postMessage({ endpoint, builtAt: 3 });
+      await tick();
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    // An older orchestrator relays a completed build without its `builtAt`.
+    it('should reload when a tab that runs an older version reports a completed build', async () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 1);
+
+      listen();
+      probe!.postMessage({ endpoint });
+      await tick();
+
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    // An older orchestrator reloads on every message that has a watched `endpoint`.
+    it('should not reload a tab that runs an older version when no build completed', async () => {
+      const received = listen();
+      leaderHandler.watchRemoteBuilds(endpoint, 2);
+      pendingLocks[0]!.grant();
+      hear({ type: 'connected', builtAt: 2 });
+      probe!.postMessage({ loaded: endpoint, builtAt: 1 });
+      await tick();
+      await tick();
+
+      const messages = received.mock.calls.map(([event]) => event.data);
+      expect(messages).toHaveLength(3);
+      messages.forEach(message => expect(message).not.toHaveProperty('endpoint'));
+    });
+
+    it('should tell the holder which build it loaded', async () => {
+      const received = listen();
+
+      leaderHandler.watchRemoteBuilds(endpoint, 1);
+      await tick();
+
+      expect(received.mock.calls.map(([event]) => event.data)).toEqual([
+        { loaded: endpoint, builtAt: 1 },
+      ]);
+    });
+
+    it('should answer a waiting tab that loaded an older build', async () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 2);
+      pendingLocks[0]!.grant();
+      hear({ type: 'connected', builtAt: 2 });
+      await tick();
+      const received = listen();
+
+      probe!.postMessage({ loaded: endpoint, builtAt: 2 });
+      await tick();
+      await tick();
+      expect(received).not.toHaveBeenCalled();
+
+      probe!.postMessage({ loaded: endpoint, builtAt: 1 });
+      await tick();
+      await tick();
+      expect(received.mock.calls.map(([event]) => event.data)).toEqual([
+        { connected: endpoint, builtAt: 2 },
+      ]);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+    });
+
+    it('should reload a waiting tab that the holder tells about a missed build', async () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 1);
+
+      listen();
+      probe!.postMessage({ connected: endpoint, builtAt: 2 });
+      await tick();
+      probe!.postMessage({ connected: endpoint, builtAt: 2 });
+      await tick();
+
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should notice a missed build when it takes over the lock', () => {
+      leaderHandler.watchRemoteBuilds(endpoint, 1);
+      pendingLocks[0]!.grant();
+      hear({ type: 'connected', builtAt: 2 });
+
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a server that states its builds', () => {
+    const endpoint = 'https://example.com/sse-endpoint';
+    const other = 'https://example.org/sse-endpoint';
+    const sources = new Map<string, EventSource>();
+
+    beforeEach(() => {
+      sources.clear();
+      eventSourceConstructorSpy.mockImplementation(function (url: string) {
+        const source = { close: vi.fn() } as unknown as EventSource;
+        sources.set(url, source);
+        return source;
+      });
+    });
+
+    const send = (message: object, to = endpoint) =>
+      sources.get(to)!.onmessage!({ data: JSON.stringify(message) } as MessageEvent);
+    const connected = (builtAt?: number, to?: string) => send({ type: 'connected', builtAt }, to);
+    const completed = (builtAt?: number, to?: string) =>
+      send({ type: BuildNotificationType.COMPLETED, builtAt }, to);
+
+    // What a reload does: the module state is gone, the tab's session storage stays.
+    const load = (builtAt?: number, ...others: [endpoint: string, builtAt?: number][]) => {
+      sseHandler.closeAll();
+      sseHandler = createSSEHandler(config);
+      sseHandler.watchRemoteBuilds(endpoint, builtAt);
+      others.forEach(([url, build]) => sseHandler.watchRemoteBuilds(url, build));
+    };
+
+    const freezeAndRestore = () =>
+      ['pagehide', 'pageshow'].forEach(type => {
+        const event = new Event(type);
+        Object.defineProperty(event, 'persisted', { value: true });
+        window.dispatchEvent(event);
+      });
+
+    it('should reload a page that missed a build', () => {
+      load(1);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+
+      load(2);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+      expect(config.log.warn).not.toHaveBeenCalled();
+    });
+
+    it('should notice a missed build when the stream reconnects', () => {
+      load(1);
+      connected(1);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should ignore a completed build that the page already loaded', () => {
+      load(2);
+      completed(2);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+    });
+
+    // `builtAt` comes from the server's clock, which a restarted VM or container can set back.
+    it('should reload for a completed build that is older than the loaded one', () => {
+      load(1000);
+      connected(900);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+
+      completed(901);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should ignore the build that a failed rebuild states', () => {
+      load(1);
+      send({ type: BuildNotificationType.ERROR, builtAt: 2 });
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+      expect(config.log.warn).not.toHaveBeenCalled();
+    });
+
+    it('should reload once per build and warn while remoteEntry.json stays old', () => {
+      for (let i = 0; i < 10; i++) {
+        load(1);
+        connected(2);
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+      expect(config.log.warn).toHaveBeenCalledTimes(9);
+      expect(config.log.warn).toHaveBeenLastCalledWith(
+        0,
+        expect.stringMatching(/sse-endpoint.*remoteEntry\.json.*cache/)
+      );
+
+      completed(3);
+      for (let i = 0; i < 10; i++) {
+        load(1);
+        connected(3);
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(2);
+    });
+
+    // The newest build connects first: with one memory for both remotes, the older one would miss its
+    // reload.
+    it('should reload once for each of two remotes whose remoteEntry.json stays old', () => {
+      for (let i = 0; i < 10; i++) {
+        load(1, [other, 11]);
+        connected(12, other);
+        connected(2, endpoint);
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(2);
+
+      // The page unloads before the second remote connects, so each remote gets its own reload.
+      sessionStorage.clear();
+      vi.mocked(config.reloadBrowserFn).mockClear();
+      for (let i = 0; i < 10; i++) {
+        const before = vi.mocked(config.reloadBrowserFn).mock.calls.length;
+        load(1, [other, 11]);
+        connected(12, other);
+        const unloaded = vi.mocked(config.reloadBrowserFn).mock.calls.length > before;
+        if (!unloaded) connected(2, endpoint);
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not loop when remoteEntry.json stays old behind two alternating servers', () => {
+      for (let i = 0; i < 10; i++) {
+        load(1);
+        connected(2 + (i % 2));
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not go back and forth between two servers on one address', () => {
+      for (let i = 0; i < 10; i++) {
+        load(1 + (i % 2));
+        connected(2 - (i % 2));
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reload once for a remote that is loaded lazily after every reload', () => {
+      for (let i = 0; i < 10; i++) {
+        load(1);
+        connected(1);
+        sseHandler.watchRemoteBuilds(other, 11);
+        connected(12, other);
+      }
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    // The tab moved on to a page that did reload for build 2, and then went back.
+    it('should reload a page restored from the back/forward cache for a build the tab knows', () => {
+      load(1);
+      sessionStorage.setItem(`native-federation-sse-reloaded:${endpoint}`, '2');
+
+      freezeAndRestore();
+      connected(2);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+
+      load(1);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reload a restored page once when the tab does not know the build', () => {
+      load(1);
+      freezeAndRestore();
+      connected(2);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    // A duplicated tab starts with a copy of the session storage.
+    it('should reload a duplicated tab for the next build', () => {
+      sessionStorage.setItem(`native-federation-sse-reloaded:${endpoint}`, '2');
+
+      load(2);
+      connected(2);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+      expect(config.log.warn).not.toHaveBeenCalled();
+
+      connected(3);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    // Two frames of one tab share its session storage.
+    it('should reload every frame for a completed build', () => {
+      load(1);
+      completed(2);
+      load(1);
+      completed(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(2);
+    });
+
+    it('should reload for a completed build only, when the storage is blocked', () => {
+      vi.spyOn(globalThis, 'sessionStorage', 'get').mockImplementation(() => {
+        throw new Error('SecurityError');
+      });
+      load(1);
+      connected(2);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+      expect(config.log.warn).toHaveBeenCalledTimes(1);
+
+      completed(3);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reload a restored page once when the storage is blocked', () => {
+      vi.spyOn(globalThis, 'sessionStorage', 'get').mockImplementation(() => {
+        throw new Error('SecurityError');
+      });
+      load(1);
+      freezeAndRestore();
+      connected(2);
+      load(1);
+      connected(2);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['an older adapter', undefined, undefined],
+      ['a remoteEntry.json without its build', undefined, 2],
+      ['a stream without its build', 1, undefined],
+    ])('should reload on a completed build only, for %s', (_, loaded, builtAt) => {
+      load(loaded);
+      connected(builtAt);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+
+      completed(builtAt);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
     });
   });
 });

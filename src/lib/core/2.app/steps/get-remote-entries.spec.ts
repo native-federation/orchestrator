@@ -623,4 +623,22 @@ describe('createGetRemoteEntries', () => {
       );
     });
   });
+
+  it('should watch the builds of a remote from the build it loaded', async () => {
+    config.sse = true;
+    adapters.remoteEntryProvider.provide = vi.fn(() =>
+      Promise.resolve({
+        ...mockRemoteEntry_MFE1(),
+        buildNotificationsEndpoint: '/@angular-architects/native-federation:build-notifications',
+        builtAt: 5,
+      })
+    );
+
+    await getRemoteEntries(mockManifest());
+
+    expect(adapters.sse.watchRemoteBuilds).toHaveBeenCalledWith(
+      `${mockScopeUrl_MFE1()}@angular-architects/native-federation:build-notifications`,
+      5
+    );
+  });
 });
