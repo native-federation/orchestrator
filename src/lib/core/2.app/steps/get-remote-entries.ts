@@ -51,7 +51,9 @@ export function createGetRemoteEntries(
     return manifestPromise
       .catch(e => {
         config.log.error(1, 'Could not fetch manifest.', e);
-        return Promise.reject(new NFError('Failed to fetch manifest'));
+        return Promise.reject(
+          new NFError('Failed to fetch manifest', e instanceof Error ? e : undefined)
+        );
       })
       .then(addHostRemoteEntry)
       .then(dropUnlistedRemotes)
