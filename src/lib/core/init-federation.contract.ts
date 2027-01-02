@@ -32,6 +32,7 @@ export type NativeFederationResult = DynamicInitResult<{
   load: LoadRemoteModule;
   preloadRemoteModule: PreloadRemoteModule;
   failedRemotes: readonly FailedRemote[];
+  hasRemote: (remoteName: RemoteName) => boolean;
   as: <TModule = unknown>() => {
     loadRemoteModule: LoadRemoteModuleOf<TModule>;
     load: LoadRemoteModuleOf<TModule>;

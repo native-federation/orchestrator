@@ -45,6 +45,7 @@ export const createFederationResult = ({
     load: loadRemoteModule,
     preloadRemoteModule,
     failedRemotes,
+    hasRemote: remoteName => adapters.remoteInfoRepo.contains(remoteName),
     as: <TModule = unknown>() => ({
       loadRemoteModule: loadRemoteModule as LoadRemoteModuleOf<TModule>,
       load: loadRemoteModule as LoadRemoteModuleOf<TModule>,
