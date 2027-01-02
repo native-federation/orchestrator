@@ -136,7 +136,7 @@ returned is identical to the browser one — `loadRemoteModule`, `load`,
 `preloadRemoteModule` (a no-op unless you pass a `preloadModulesFn`), `initRemoteEntry`, `as<T>()`, `config`, `adapters`, and
 [`failedRemotes` and `hasRemote`](./getting-started.md#remotes-that-failed-to-load).
 
-Only the first init in a process can [start again without the stored cache](./config.md#starting-again-without-the-cache).
+An init can only [start again without the stored cache](./config.md#starting-again-without-the-cache) while the process has no import map yet, so in practice that is the first one.
 
 ### Remotes built with Native Federation 4
 
