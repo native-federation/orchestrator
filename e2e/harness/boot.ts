@@ -2,6 +2,7 @@ import { initFederation } from 'lib/core/init-federation';
 import { localStorageEntry, sessionStorageEntry } from 'lib/core/4.config/storage';
 import { useShimImportMap } from 'lib/core/4.config/import-map';
 import type { FederationManifest } from 'lib/core/1.domain';
+import type { NFOptions } from 'lib/core/2.app/config/config.contract';
 import type { NativeFederationResult } from 'lib/core/init-federation.contract';
 import { convertV4RemoteEntry } from 'lib/v4/convert-v4-remote-entry';
 
@@ -24,6 +25,8 @@ export type BootOptions = {
   /** Convert remotes built with Native Federation 4 (`convertLegacyRemoteEntryFn`). */
   v4?: boolean;
   fetchTimeoutMs?: number;
+  /** Code from the docs that calls `initFederation(manifest, …)` itself and defines `nf` and the `load` to use. */
+  snippet?: string;
   /** Keep the cache in `localStorage`, which every tab shares. `writes` and `storage` only see `sessionStorage`. */
   local?: boolean;
 };
@@ -63,12 +66,25 @@ const options = (o: BootOptions) => ({
   ...(o.v4 ? { convertLegacyRemoteEntryFn: convertV4RemoteEntry } : {}),
 });
 
+const runSnippet = async (code: string, manifest: string | FederationManifest, o: BootOptions) => {
+  const AsyncFunction = (async () => {}).constructor as FunctionConstructor;
+  const init = (m: string | FederationManifest, own: NFOptions) =>
+    initFederation(m, { ...options(o), ...own });
+  const { nf, load } = await AsyncFunction(
+    'initFederation',
+    'manifest',
+    `${code}\nreturn { nf, load };`
+  )(init, manifest);
+  return { ...nf, loadRemoteModule: load } as NativeFederationResult;
+};
+
 const api = {
   session: () => session,
 
   init: async (manifest: FederationManifest, o: BootOptions = {}) => {
     session.writes.length = 0;
-    app = await initFederation(o.manifestUrl ?? manifest, options(o));
+    const source = o.manifestUrl ?? manifest;
+    app = await (o.snippet ? runSnippet(o.snippet, source, o) : initFederation(source, options(o)));
     return session;
   },
 

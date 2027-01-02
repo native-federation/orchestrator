@@ -133,7 +133,8 @@ The Node entry pre-wires sensible server-side defaults:
 
 Anything in `options` overrides the default. The `NativeFederationResult`
 returned is identical to the browser one — `loadRemoteModule`, `load`,
-`preloadRemoteModule` (a no-op unless you pass a `preloadModulesFn`), `initRemoteEntry`, `as<T>()`, `config`, and `adapters`.
+`preloadRemoteModule` (a no-op unless you pass a `preloadModulesFn`), `initRemoteEntry`, `as<T>()`, `config`, `adapters`, and
+[`failedRemotes` and `hasRemote`](./getting-started.md#remotes-that-failed-to-load).
 
 ### Remotes built with Native Federation 4
 

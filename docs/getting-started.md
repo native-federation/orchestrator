@@ -491,6 +491,34 @@ await initRemoteEntry('http://localhost:5000/remoteEntry.json', {
 console.log(config); // type: ConfigContract
 ```
 
+### Remotes that failed to load
+
+Without `strict.strictRemoteEntry`, `initFederation` skips a remote whose remoteEntry can't be fetched or read and carries on. `failedRemotes` lists those remotes, so the host can show which one is missing and why:
+
+```typescript
+type FailedRemote = {
+  name: string; // the key in the manifest, '__NF-HOST__' for a host entry without a name
+  url: string; // as listed, without the cacheTag
+  integrity?: string;
+  host?: true;
+  error: Error;
+};
+
+const { failedRemotes } = await initFederation(manifest, {/* options */ });
+
+failedRemotes.forEach(({ name, error }) => console.warn(`${name} is missing:`, error));
+```
+
+- It has one row for each remote that failed: a timeout, a network error, an error status, an integrity mismatch, invalid JSON, an unsupported `$version` or a failing transform. It is empty when every remote loaded. The rows are in the order in which the remotes failed.
+- It describes the init and doesn't change afterwards. `hasRemote(name)` tells whether a remote is there now.
+- A stored remote whose new URL failed is listed too, while its stored build still works.
+- The [host's own remoteEntry](#host-remote-entry) is listed with `host: true`. Don't retry that one: `initRemoteEntry` can't make it the host.
+- With `strict.strictRemoteEntry` `initFederation` rejects, so there is no list.
+
+From 5.0.0 on, `failedRemotes` and `hasRemote` are covered by semver. A minor release may add optional fields to a row, and the text of `error.message` may change in any release. `adapters` gives access to internals and is not covered, except that `contains`, `tryGet` and `getAll` of `adapters.remoteInfoRepo` keep working in 5.x.
+
+To load such a remote later, see [Handle Loading Failures Gracefully](./version-resolver.md#3-handle-loading-failures-gracefully).
+
 ### The ConfigContract
 
 The initFederation takes the `options` explained above as input and merges them with the default 'fallback' options into a `config` object. This object is used as general "environment" object that decides how the orchestrator should behave. The config object can be used after initialization to interact with internals of the library like cache or the logger.

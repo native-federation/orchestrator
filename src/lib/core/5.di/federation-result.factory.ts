@@ -2,6 +2,7 @@ import type { ConfigContract } from '../2.app/config/config.contract';
 import type { DrivingContract } from '../2.app/driving-ports/driving.contract';
 import type { InitRemoteEntryFlow, RemoteRef } from '../2.app/driver-ports/init/flow.contract';
 import type {
+  FailedRemote,
   LoadRemoteModule,
   LoadRemoteModuleOf,
   NativeFederationResult,
@@ -14,8 +15,9 @@ export const createFederationResult = ({
   config,
   adapters,
   loadRemoteModule,
-  // A host composing init by hand may not pass it.
+  // A host composing init by hand may not pass these.
   preloadRemoteModule = () => {},
+  failedRemotes = [],
   initRemoteEntryFlow,
   afterInitRemoteEntry,
 }: {
@@ -23,6 +25,7 @@ export const createFederationResult = ({
   adapters: DrivingContract;
   loadRemoteModule: LoadRemoteModule;
   preloadRemoteModule?: PreloadRemoteModule;
+  failedRemotes?: readonly FailedRemote[];
   initRemoteEntryFlow: InitRemoteEntryFlow;
   afterInitRemoteEntry?: () => Promise<unknown>;
 }): NativeFederationResult => {
@@ -46,6 +49,8 @@ export const createFederationResult = ({
     loadRemoteModule,
     load: loadRemoteModule,
     preloadRemoteModule,
+    failedRemotes,
+    hasRemote: remoteName => adapters.remoteInfoRepo.contains(remoteName),
     as: <TModule = unknown>() => ({
       loadRemoteModule: loadRemoteModule as LoadRemoteModuleOf<TModule>,
       load: loadRemoteModule as LoadRemoteModuleOf<TModule>,

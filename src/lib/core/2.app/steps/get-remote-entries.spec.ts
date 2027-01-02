@@ -4,7 +4,8 @@ import { ForGettingRemoteEntries } from '../driver-ports/init/for-getting-remote
 import { mockManifest } from 'lib/testing/domain/manifest.mock';
 import { NFError } from 'lib/core/native-federation.error';
 import { Optional } from 'lib/utils/optional';
-import { RemoteInfo } from 'lib/core/1.domain';
+import { FederationManifest, RemoteInfo } from 'lib/core/1.domain';
+import { FailedRemote } from 'lib/core/init-federation.contract';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
 import { mockRemoteInfo } from 'lib/testing/domain/remote-info/remote-info.mock';
@@ -485,6 +486,72 @@ describe('createGetRemoteEntries', () => {
         "Could not fetch remote 'team/mfe1'.",
         expect.any(NFError)
       );
+    });
+
+    describe('reporting a failed remote', () => {
+      const urlOf = (scopeUrl: string) => `${scopeUrl}remoteEntry.json`;
+      const mfe3 = 'http://my.service/mfe3/remoteEntry.json';
+
+      const failuresOf = async (manifest: FederationManifest) => {
+        const onFailure = vi.fn<(failed: FailedRemote) => void>();
+        await getRemoteEntries(manifest, onFailure);
+        return onFailure.mock.calls.map(([failed]) => failed);
+      };
+
+      it('reports it as the manifest lists it, with the error the warning logs', async () => {
+        const failures = await failuresOf({
+          ...mockManifest(),
+          'team/mfe3': { url: mfe3, integrity: 'sha384-AAA' },
+        });
+
+        const error = new NFError(`Fetch of '${mfe3}' returned 404 Not Found`);
+        expect(failures).toStrictEqual([
+          { name: 'team/mfe3', url: mfe3, integrity: 'sha384-AAA', error },
+        ]);
+        expect(config.log.warn.mock.calls[0][2]).toBe(failures[0]!.error);
+      });
+
+      // With the tag in it, a retry by this url would be tagged twice.
+      it('leaves the cacheTag out of the url', async () => {
+        config.profile.cacheTag = '123abc';
+
+        const failures = await failuresOf({ 'team/mfe3': mfe3 });
+
+        expect(adapters.remoteEntryProvider.provide).toHaveBeenCalledWith(mfe3, {
+          cacheTag: '123abc',
+        });
+        expect(failures.map(({ url }) => url)).toEqual([mfe3]);
+      });
+
+      it('marks the host entry, and no other', async () => {
+        config.hostRemoteEntry = { name: 'team/host', url: urlOf(mockScopeUrl_HOST()) };
+
+        const failures = await failuresOf({ 'team/mfe3': mfe3 });
+
+        expect(failures.map(({ name, host }) => [name, host])).toEqual([
+          ['team/mfe3', undefined],
+          ['team/host', true],
+        ]);
+      });
+
+      it('reports a stored remote whose new url fails', async () => {
+        adapters.remoteInfoRepo.tryGet = vi.fn(() =>
+          Optional.of(mockRemoteInfo(mockScopeUrl_MFE1()))
+        );
+
+        const failures = await failuresOf({ 'team/mfe1': mfe3 });
+
+        expect(failures.map(({ name, url }) => [name, url])).toEqual([['team/mfe1', mfe3]]);
+      });
+
+      // Only a custom provider can: ours reject with an NFError.
+      it('wraps a reason that is no Error', async () => {
+        adapters.remoteEntryProvider.provide = vi.fn(() => Promise.reject('offline'));
+
+        const [failed] = await failuresOf({ 'team/mfe3': mfe3 });
+
+        expect(failed!.error).toEqual(new NFError('offline'));
+      });
     });
 
     // An old remote with no converter set: the provider's gate throws and the existing policy applies.

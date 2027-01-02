@@ -122,10 +122,13 @@ remote's lazy chunk is imported, and each chunk and preloaded file is downloaded
 maps and in es-module-shims shim mode, and once through `src/scripts/quickstart.ts`, which must emit
 `orch.init-ready` on `__NF_BUS__`.
 
-## `fetch/` — servers that never answer
+## `fetch/` — remotes that fail to load
 
 Uses the harness, whose server never answers `?stall=headers` and never ends its answer to `?stall=body`. With a
 short `fetchTimeoutMs`, remotes that stall either way are skipped and a healthy one loads.
+
+`failed-remotes` runs the retry example of `docs/version-resolver.md`, read from that file: a remote that is a
+404 at init loads once its server is back.
 
 ## `sse/` — the build-notification stream
 

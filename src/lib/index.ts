@@ -2,6 +2,7 @@ export { initFederation } from './core/init-federation';
 export { NFError } from './core/native-federation.error';
 
 export {
+  FailedRemote,
   LoadRemoteModule,
   LoadRemoteModuleOf,
   NativeFederationResult,
