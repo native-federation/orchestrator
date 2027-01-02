@@ -422,7 +422,7 @@ initFederation('http://example.org/manifest.json', {
 
 ### Starting again without the cache
 
-When `initFederation` fails on what is stored, it starts again once without the stored cache, see [Remotes a manifest no longer lists](./version-resolver.md#remotes-a-manifest-no-longer-lists). An error log of the first try can therefore precede an init that succeeds. Between the two tries a warning gives the first error and the names of the stored remotes, but the default logger and log level hide it: set `logger: consoleLogger` and `logLevel: 'warn'` to see it.
+When `initFederation` fails on what is stored, it starts again once without the stored cache, see [Remotes a manifest no longer lists](./version-resolver.md#remotes-a-manifest-no-longer-lists). In the browser this only concerns hosts that keep the cache in `sessionStorage`, `localStorage` or a persistent storage of their own. An error log of the first try can precede an init that succeeds. Between the two tries a warning gives the first error and the names of the stored remotes, but the default logger and log level hide it: set `logger: consoleLogger` and `logLevel: 'warn'` to see it.
 
 ### Discovering the storage from tools
 
