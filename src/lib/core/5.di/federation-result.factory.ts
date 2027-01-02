@@ -33,14 +33,9 @@ export const createFederationResult = ({
     remoteEntryUrl: string,
     remote?: RemoteRef
   ): Promise<NativeFederationResult> => {
-    return initRemoteEntryFlow(remoteEntryUrl, remote)
-      .catch(e => {
-        if (config.strict.strictRemoteEntry) return Promise.reject(e);
-        else console.warn('Failed to initialize remote entry, continuing anyway.');
-        return Promise.resolve();
-      })
-      .then(() => afterInitRemoteEntry?.())
-      .then(() => result);
+    await initRemoteEntryFlow(remoteEntryUrl, remote);
+    await afterInitRemoteEntry?.();
+    return result;
   };
 
   const result: NativeFederationResult = {

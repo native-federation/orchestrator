@@ -1461,7 +1461,7 @@ Group related MFEs in shared scopes to maximize reuse during dynamic loading:
 
 A failed `initRemoteEntry` keeps nothing it wrote: the cache returns to the page's last commit, and a retry by name fetches the remote again.
 
-With default options `initRemoteEntry` resolves when the load fails; it only rejects with `strict.strictRemoteEntry`. `initFederation` skips a remote that fails and lists it in [`failedRemotes`](./getting-started.md#remotes-that-failed-to-load). Retry such a remote when a route needs it:
+`initRemoteEntry` rejects when the load fails, also without `strict.strictRemoteEntry`. `initFederation` skips a remote that fails and lists it in [`failedRemotes`](./getting-started.md#remotes-that-failed-to-load). Retry such a remote when a route needs it:
 
 ```javascript
 const nf = await initFederation(manifest, { fetchTimeoutMs: 5_000 });
@@ -1484,7 +1484,7 @@ const load = async (name, module) => {
 };
 ```
 
-Use `load` where you would use `loadRemoteModule`. If the retry fails too, `loadRemoteModule` rejects, so the host handles one error in one place. The next visit tries again.
+Use `load` where you would use `loadRemoteModule`. If the retry fails too, `load` rejects with the reason, so the host handles one error in one place. The next visit tries again.
 
 - A late remote can't change the versions the page already chose. It may run other shared versions, or its own copies, than if it had loaded on time.
 - `fetchTimeoutMs` also limits the retry.

@@ -472,7 +472,7 @@ test.describe('lifecycle: the dynamic path', () => {
     const opts = { unlisted: [refused, good], strict: { strictExternalCompatibility: true } };
     await nf.init(host(), opts);
 
-    await nf.initRemoteEntry(refused.url);
+    await expect(nf.initRemoteEntry(refused.url)).rejects.toThrow();
     await nf.initRemoteEntry(good.url);
 
     const holders = async () =>

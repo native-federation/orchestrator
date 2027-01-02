@@ -277,14 +277,10 @@ describe('init-remote-entry flow: a failed load', () => {
     vi.mocked(config.log.debug).mock.calls.filter(([, msg]) => String(msg).includes('STATE DUMP'));
 
   // The wiring initFederation uses. The dump runs before the rollback, so it shows what the load wrote.
-  it.each([
-    { strictRemoteEntry: true, outcome: 'rejects' },
-    { strictRemoteEntry: false, outcome: 'resolves' },
-  ] as const)(
-    'dumps the state the load left once, then rolls it back for the next load ($outcome under strictRemoteEntry: $strictRemoteEntry)',
-    async ({ strictRemoteEntry }) => {
+  it.each([true, false])(
+    'dumps the state the load left once, then rolls it back for the next load (strictRemoteEntry: %s)',
+    async strictRemoteEntry => {
       config.strict.strictRemoteEntry = strictRemoteEntry;
-      vi.spyOn(console, 'warn').mockImplementation(() => {});
       const result = createFederationResult({
         config,
         adapters,
@@ -296,8 +292,7 @@ describe('init-remote-entry flow: a failed load', () => {
       served['http://r2/remoteEntry.json'] = () => entry('r2', [shared('a', '1.0.0', '^1.0.0')]);
 
       const loading = result.initRemoteEntry('http://r1/remoteEntry.json', 'r1');
-      if (strictRemoteEntry) await expect(loading).rejects.toThrow("Could not process remote 'r1'");
-      else await expect(loading).resolves.toBe(result);
+      await expect(loading).rejects.toThrow("Could not process remote 'r1'");
 
       expect(dumps()).toHaveLength(1);
       expect(dumps()[0]![1]).toBe('[dynamic-init][r1] STATE DUMP');

@@ -107,12 +107,14 @@ describe('initFederation (a request that is never answered)', () => {
     });
   });
 
-  it('resolves initRemoteEntry when its remote hangs', async () => {
+  it('rejects initRemoteEntry when its remote hangs', async () => {
     hung = [];
     const { initRemoteEntry } = await init();
     hung = [urlOf('c')];
 
-    expect(await after(30_001, initRemoteEntry(urlOf('c'), 'c'))).not.toBe('pending');
+    await expect(after(30_001, initRemoteEntry(urlOf('c'), 'c'))).rejects.toMatchObject({
+      cause: timedOut(urlOf('c')),
+    });
   });
 
   it('keeps waiting with fetchTimeoutMs: 0', async () => {

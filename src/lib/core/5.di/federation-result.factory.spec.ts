@@ -1,6 +1,7 @@
 import { createFederationResult } from './federation-result.factory';
 import { mockConfig } from 'lib/testing/config.mock';
 import { mockAdapters } from 'lib/testing/adapters.mock';
+import { NFError } from 'lib/core/native-federation.error';
 
 describe('createFederationResult', () => {
   // The main entry exports this factory; a host composing init by hand, as before preloading existed, passes
@@ -40,4 +41,25 @@ describe('createFederationResult', () => {
 
     expect(result.failedRemotes).toEqual([]);
   });
+
+  // The caller asked for this one remote, so a failure is not skipped as at init, also without strictRemoteEntry.
+  it.each([true, false])(
+    'rejects initRemoteEntry with the error of the load (strictRemoteEntry: %s)',
+    async strictRemoteEntry => {
+      const config = mockConfig();
+      config.strict.strictRemoteEntry = strictRemoteEntry;
+      const error = new NFError('[r1] Could not fetch remoteEntry.');
+      const afterInitRemoteEntry = vi.fn();
+      const result = createFederationResult({
+        config,
+        adapters: mockAdapters(),
+        loadRemoteModule: vi.fn(),
+        initRemoteEntryFlow: vi.fn().mockRejectedValue(error),
+        afterInitRemoteEntry,
+      });
+
+      await expect(result.initRemoteEntry('http://r1/remoteEntry.json', 'r1')).rejects.toBe(error);
+      expect(afterInitRemoteEntry).not.toHaveBeenCalled();
+    }
+  );
 });

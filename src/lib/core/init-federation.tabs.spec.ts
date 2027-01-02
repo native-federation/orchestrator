@@ -67,7 +67,7 @@ describe('initFederation (localStorageEntry, several tabs)', () => {
     await page1.load(remoteA);
     await page2.load(remoteB);
 
-    await page1.load(broken);
+    await expect(page1.load(broken)).rejects.toThrow();
 
     expect(page1.remotes()).toEqual([...listed, 'team/a']);
   });
@@ -75,7 +75,7 @@ describe('initFederation (localStorageEntry, several tabs)', () => {
   it("can still add the other tab's remote after a failed load", async () => {
     const [page1, page2] = [await openPage(), await openPage()];
     await page2.load(remoteB);
-    await page1.load(broken);
+    await expect(page1.load(broken)).rejects.toThrow();
     fetched = [];
 
     await page1.load(remoteB);
@@ -89,7 +89,7 @@ describe('initFederation (localStorageEntry, several tabs)', () => {
     const [page1, page2] = [await openPage({}, {}), await openPage({}, {})];
     await page2.load(remoteB);
 
-    await page1.load(broken);
+    await expect(page1.load(broken)).rejects.toThrow();
 
     expect(page1.remotes()).toEqual([]);
   });
@@ -99,7 +99,7 @@ describe('initFederation (localStorageEntry, several tabs)', () => {
     await page1.load(remoteA);
     await openPage({ clearStorage: true });
 
-    await page1.load(broken);
+    await expect(page1.load(broken)).rejects.toThrow();
 
     expect(page1.remotes()).toEqual([...listed, 'team/a']);
   });

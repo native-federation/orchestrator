@@ -244,7 +244,9 @@ describe('initFederation (devtools.transformRemoteEntryFn)', () => {
       vi.spyOn(console, 'warn').mockImplementation(() => undefined);
       const before = storageSnapshot();
 
-      await expect(page.initRemoteEntry(mfe3.url, 'team/mfe3')).resolves.toBeDefined();
+      await expect(page.initRemoteEntry(mfe3.url, 'team/mfe3')).rejects.toThrow(
+        'Could not fetch remoteEntry'
+      );
 
       expect(storageSnapshot()).toEqual(before);
       expect(page.adapters.remoteInfoRepo.contains('team/mfe3')).toBe(false);

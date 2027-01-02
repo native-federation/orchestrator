@@ -167,7 +167,7 @@ describe.each([
       const url = 'http://broken/remoteEntry.json';
       const broken = { ...mfe3, name: 'team/broken', url, shared: undefined };
       globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => broken }) as never);
-      await page.initRemoteEntry(url, 'team/broken');
+      await expect(page.initRemoteEntry(url, 'team/broken')).rejects.toThrow();
 
       expect(page.adapters.remoteInfoRepo.contains('team/broken')).toBe(false);
       expect(page.adapters.remoteInfoRepo.contains('team/mfe3')).toBe(true);
