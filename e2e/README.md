@@ -130,6 +130,12 @@ short `fetchTimeoutMs`, remotes that stall either way are skipped and a healthy 
 `failed-remotes` runs the retry example of `docs/version-resolver.md`, read from that file: a remote that is a
 404 at init loads once its server is back.
 
+## `storage/` — the stored cache
+
+Uses the harness. `tabs` lets two tabs share `localStorage`. In `cold-retry` a page starts again without a cache that
+makes it fail after a major upgrade, and ends with one import map, while a second init on one page is still refused;
+it runs on native import maps and in es-module-shims.
+
 ## `sse/` — the build-notification stream
 
 A second, self-contained group. It exercises `createSSEHandler` rather than `initFederation`, so it
