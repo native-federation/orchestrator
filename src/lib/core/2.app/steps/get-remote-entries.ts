@@ -168,17 +168,20 @@ export function createGetRemoteEntries(
         );
       }
       config.log.warn(1, `Could not fetch remote '${remoteName}'. skipping init.`, error);
-      const isHost = !!config.hostRemoteEntry && remoteName === config.hostRemoteEntry.name;
       onFailure?.({
         name: remoteName,
         url: remoteEntryUrl,
         integrity,
-        ...(isHost ? { host: true } : {}),
+        ...(isHost(remoteName) ? { host: true } : {}),
         error: error instanceof Error ? error : new NFError(String(error)),
       });
 
       return Promise.resolve(false);
     }
+  }
+
+  function isHost(remoteName: RemoteName): boolean {
+    return !!config.hostRemoteEntry && remoteName === config.hostRemoteEntry.name;
   }
 
   function prepareRemoteEntry(
@@ -188,9 +191,9 @@ export function createGetRemoteEntries(
   ): RemoteEntry {
     if (isOverride) remoteEntry.override = isOverride;
 
-    if (!!config.hostRemoteEntry && expectedRemoteName === config.hostRemoteEntry.name) {
+    if (isHost(expectedRemoteName)) {
       remoteEntry.host = true;
-      remoteEntry.name = config.hostRemoteEntry!.name;
+      remoteEntry.name = expectedRemoteName;
     }
 
     if (remoteEntry.name !== expectedRemoteName) {
