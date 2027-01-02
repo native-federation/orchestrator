@@ -167,8 +167,13 @@ export const portfolio = (
       },
     };
     // The flows end by installing their map: that is the map a test reads.
+    let hasImportMap = false;
     adapters.browser = {
-      setImportMapFn: importMap => Promise.resolve((installed = importMap)),
+      setImportMapFn: importMap => {
+        hasImportMap = true;
+        return Promise.resolve((installed = importMap));
+      },
+      hasImportMap: () => hasImportMap,
       importModule: () => Promise.resolve({}),
       preloadModules: () => {},
     };
