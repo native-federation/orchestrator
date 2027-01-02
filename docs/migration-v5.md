@@ -138,6 +138,8 @@ The import map's `integrity` block now also lists files the map has no entry for
 | `StorageKey` (`/options`): the five keys of 4.x              | `'cache'`                                 |
 | `ForProvidingRemoteEntries.provide` resolves a `RemoteEntry` | resolves a `FetchedRemoteEntry`: the orchestrator adds `remoteEntryUrl` |
 | `ForProvidingRemoteEntries.provide` gets a URL that includes the `cacheTag` | gets the URL as given, and the tag as `opts.cacheTag`: add it to the request, not to the entry's `url` |
+| `ForGettingRemoteEntries` takes only the manifest            | gets `onFailure` as second argument: call it for a remote you skip, or pass it on, else `failedRemotes` stays empty |
+| `InitFlow` resolves the module loader                        | its result also holds `failedRemotes`     |
 
 A remote loaded with `initRemoteEntry` that serves its own pooled packages because a build already on the page resolves one of them to another version or file is now stored with `poolCause: 'conflict'`. Orchestrator 4 stored `'uncovered'`. What such a remote runs does not change.
 

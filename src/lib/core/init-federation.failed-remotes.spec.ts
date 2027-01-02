@@ -67,6 +67,16 @@ describe('initFederation (failedRemotes)', () => {
     await expect(nf.loadRemoteModule('a', './x')).resolves.toBe('http://a/x.js');
   });
 
+  it('tells with hasRemote which remotes are there, a later load included', async () => {
+    down = [urlOf('a')];
+    const { hasRemote, initRemoteEntry } = await init({ a: urlOf('a'), b: urlOf('b') });
+    down = [];
+
+    expect([hasRemote('a'), hasRemote('b'), hasRemote('c')]).toEqual([false, true, false]);
+    await initRemoteEntry(urlOf('a'), 'a');
+    expect(hasRemote('a')).toBe(true);
+  });
+
   it('keeps describing init once the remote is loaded', async () => {
     down = [urlOf('a')];
     const nf = await init({ a: urlOf('a') });
@@ -75,6 +85,6 @@ describe('initFederation (failedRemotes)', () => {
     const after = await nf.initRemoteEntry(urlOf('a'), 'a');
 
     expect(after.failedRemotes.map(failed => failed.name)).toEqual(['a']);
-    expect(after.adapters.remoteInfoRepo.contains('a')).toBe(true);
+    expect(after.hasRemote('a')).toBe(true);
   });
 });
