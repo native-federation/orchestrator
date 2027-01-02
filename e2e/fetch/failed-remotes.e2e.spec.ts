@@ -25,7 +25,7 @@ for (const [mode, shim] of [
     }) => {
       await nf.init([a], { snippet, shim, down: [b] });
       expect((await nf.load(a.name)).seen).toEqual({ x: 'mfe1|x@1.0.0' });
-      await expect(nf.load(b.name)).rejects.toThrow(`Failed to load module ${b.name}/${EXPOSED}`);
+      await expect(nf.load(b.name)).rejects.toThrow(`[${b.name}] Could not fetch remoteEntry`);
       // One request at init, one for the retry.
       expect(nf.requests().filter(url => url === b.url)).toHaveLength(2);
 

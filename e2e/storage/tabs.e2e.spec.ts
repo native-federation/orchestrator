@@ -27,7 +27,7 @@ test('a refused load leaves a tab with its own remotes, whatever another tab sav
     url => (globalThis as unknown as Page).__nfe2e.initRemoteEntry(url).then(() => {}),
     theirs.url
   );
-  await nf.initRemoteEntry(refused.url);
+  await expect(nf.initRemoteEntry(refused.url)).rejects.toThrow();
   await expect(nf.load(refused.name)).rejects.toThrow();
 
   await expect(nf.load(mine.name)).resolves.toMatchObject({ remote: mine.name });

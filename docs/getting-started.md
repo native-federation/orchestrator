@@ -478,7 +478,7 @@ const buttonModule = await loadRemoteModule('team/button', './Button');
 // Type-safe usage with TypeScript
 const typedComponent = await as<ButtonComponent>().loadRemoteModule('team/button', './Button');
 
-// Dynamically add a remote after initialization (see docs/version-resolver.md#dynamic-init)
+// Dynamically add a remote after initialization, rejects when the load fails (see docs/version-resolver.md#dynamic-init)
 await initRemoteEntry('http://localhost:5000/remoteEntry.json', 'team/dashboard');
 
 // initRemoteEntry can also pin the remoteEntry.json against an SRI hash
