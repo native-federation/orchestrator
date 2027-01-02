@@ -1,4 +1,5 @@
 import type { Mock } from 'vitest';
+import { newPage } from 'lib/testing/new-page';
 import { createBrowser } from './browser';
 import { ImportMapConfig } from 'lib/core/2.app/config/import-map.contract';
 import { ForBrowserTasks } from 'lib/core/2.app/driving-ports/for-browser-tasks';
@@ -37,6 +38,45 @@ describe('createBrowser', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+  });
+
+  describe('hasImportMap', () => {
+    beforeEach(newPage);
+
+    it('should be false until an import map is set, and then true for every browser of the page', () => {
+      expect(browser.hasImportMap()).toBe(false);
+
+      browser.setImportMapFn({ imports: {} });
+
+      expect(browser.hasImportMap()).toBe(true);
+      expect(createBrowser(mockConfig).hasImportMap()).toBe(true);
+    });
+
+    it('should be true when setting the import map fails, since the page may have it', () => {
+      mockSetImportMap.mockImplementation(() => {
+        throw new Error('blocked');
+      });
+
+      expect(() => browser.setImportMapFn({ imports: {} })).toThrow('blocked');
+
+      expect(browser.hasImportMap()).toBe(true);
+    });
+
+    // A hardened process can freeze its global object. The test runner needs the real one back before it goes on.
+    it('should still set the import map, and report one, when the global object is frozen', () => {
+      const realGlobal = globalThis;
+      let hasImportMap: boolean;
+      Object.assign(realGlobal, { globalThis: Object.freeze({}) });
+      try {
+        browser.setImportMapFn({ imports: {} });
+        hasImportMap = browser.hasImportMap();
+      } finally {
+        Object.assign(realGlobal, { globalThis: realGlobal });
+      }
+
+      expect(mockSetImportMap).toHaveBeenCalledWith({ imports: {} });
+      expect(hasImportMap).toBe(true);
+    });
   });
 
   describe('importModule', () => {

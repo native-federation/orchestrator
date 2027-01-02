@@ -135,6 +135,15 @@ export const createCacheStore = (config: StorageConfig) => {
         markSaved();
       }
     },
+    startCold: () => {
+      const storedRemotes = savedRemotes;
+      if (storedRemotes.length === 0) return storedRemotes;
+      state.doc = emptyCache();
+      markSaved();
+      // An init that stores nothing new must still replace the stored cache.
+      state.changed = true;
+      return storedRemotes;
+    },
   };
 
   return { cache, remoteInfoRepo, scopedExternalsRepo, sharedExternalsRepo };

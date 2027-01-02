@@ -20,6 +20,8 @@ vi.mock('lib/node/adapters/node-loader.client', () => ({
 }));
 
 import { initNodeFederation } from './init-federation.node';
+import { newPage } from 'lib/testing/new-page';
+import { onGlobalThis, readStored } from 'lib/testing/stored-state';
 import { noPreload } from 'lib/core/4.config/import-map/no-preload';
 
 const writeJson = async (path: string, payload: unknown): Promise<void> => {
@@ -361,5 +363,27 @@ describe('initNodeFederation', () => {
     expect(info!.get).toEqual(expect.any(Function));
     expect(info).not.toHaveProperty('loadImportGraph');
     expect(info).not.toHaveProperty('importGraphState');
+  });
+
+  // globalThis storage and the mark both live as long as the process, so a retry needs a storage that outlives it;
+  // newPage() stands for the restart.
+  it('starts again without a stored cache that makes init fail, unless the process has an import map', async () => {
+    const storageNamespace = 'node-cold-retry';
+    const options = { storageNamespace, loadModuleFn: vi.fn() };
+    const storage = onGlobalThis(storageNamespace);
+    newPage();
+    await initNodeFederation(manifestPath, options);
+    const healthy = readStored(storage);
+    storage.set('cache', { ...healthy, remotes: { ...healthy.remotes, damaged: null } });
+    mockNodeLoader.setMap.mockClear();
+
+    await expect(initNodeFederation(manifestPath, options)).rejects.toThrow(TypeError);
+    expect(mockNodeLoader.setMap).not.toHaveBeenCalled();
+
+    newPage();
+    await initNodeFederation(manifestPath, options);
+
+    expect(mockNodeLoader.setMap).toHaveBeenCalledTimes(1);
+    expect(readStored(storage)).toEqual(healthy);
   });
 });

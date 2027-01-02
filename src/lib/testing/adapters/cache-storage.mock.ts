@@ -4,4 +4,5 @@ import type { ForCacheStorage } from 'lib/core/2.app/driving-ports/for-cache-sto
 export const mockCacheStorage = (): Mocked<ForCacheStorage> => ({
   commit: vi.fn(),
   rollback: vi.fn(),
+  startCold: vi.fn(() => []),
 });

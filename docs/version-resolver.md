@@ -1771,6 +1771,18 @@ loading its modules on every page, which fetches it again. With per-page manifes
 pages' remotes and fetches them again on the next navigation, and tabs on different manifests remove each
 other's remotes from a shared `localStorage`.
 
+Such a remote can make a page with `strict.strictExternalCompatibility` refuse, for example when it stays on the
+old major version of a framework after every listed remote moved to the next. Init then starts again once, without
+the stored cache:
+
+- If that works, it replaces the stored cache. Remotes that only other pages list or loaded through
+  `initRemoteEntry` are gone from it, so a page that needs one has to load it again.
+- If it fails too, init rejects with the second error and the stored cache stays as it was.
+- An init starts again after any error the cache can cause, a damaged cache included, but not after a failed
+  request, and not on a page that already has an import map from another init.
+- A tab that was already open can write the old remote back to `localStorage`. The next page then starts again too.
+  With one manifest for all pages, `profile.mergeManifests: false` prevents this.
+
 ### Skip Cached Remotes Configuration
 
 The `overrideCachedRemotes` setting controls whether to fetch remotes that already exist in cache. The default setting is "init-only" since it is generally not recommended to update the existing import-map after initialization:

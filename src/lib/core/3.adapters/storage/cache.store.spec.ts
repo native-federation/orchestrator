@@ -41,6 +41,35 @@ describe('createCacheStore', () => {
     return { ...store, storageRef, entry: handler.mock.results[0]!.value };
   };
 
+  it('starts cold in memory only, until the next commit', () => {
+    const { cache, remoteInfoRepo, sharedExternalsRepo, storageRef } = setup(
+      cacheDocument({
+        remotes: { 'team/mfe1': mockRemoteInfo_MFE1() },
+        undecidedScopes: [GLOBAL_SCOPE],
+      })
+    );
+    const before = structuredClone(storageRef);
+    // Not stored yet, so not one of the remotes the page opened with.
+    remoteInfoRepo.addOrUpdate('team/mfe2', mockRemoteInfo_MFE1());
+
+    expect(cache.startCold()).toEqual(['team/mfe1']);
+
+    expect(remoteInfoRepo.getAll()).toEqual({});
+    expect(sharedExternalsRepo.isUndecided(GLOBAL_SCOPE)).toBe(false);
+    expect(storageRef).toEqual(before);
+
+    cache.commit();
+    expect(storageRef['cache']).toEqual(cacheDocument());
+  });
+
+  it('has no stored remotes to start cold from on a first visit, or a second time', () => {
+    expect(setup().cache.startCold()).toEqual([]);
+
+    const { cache } = setup(cacheDocument({ remotes: { 'team/mfe1': mockRemoteInfo_MFE1() } }));
+    cache.startCold();
+    expect(cache.startCold()).toEqual([]);
+  });
+
   it('writes nothing on a commit after a cold open that changed nothing', () => {
     const { cache, entry } = setup();
 
