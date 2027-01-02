@@ -167,13 +167,10 @@ export const portfolio = (
       },
     };
     // The flows end by installing their map: that is the map a test reads.
-    let hasImportMap = false;
     adapters.browser = {
-      setImportMapFn: importMap => {
-        hasImportMap = true;
-        return Promise.resolve((installed = importMap));
-      },
-      hasImportMap: () => hasImportMap,
+      setImportMapFn: importMap => Promise.resolve((installed = importMap)),
+      // Keeps init from starting again without the cache, which would hide a refusal that only a warm page gives.
+      hasImportMap: () => true,
       importModule: () => Promise.resolve({}),
       preloadModules: () => {},
     };
