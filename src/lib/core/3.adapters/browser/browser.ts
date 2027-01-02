@@ -7,10 +7,11 @@ export const IMPORT_MAP_MARK = Symbol.for('nf-orchestrator.import-map');
 const createBrowser = (config: ImportMapConfig): ForBrowserTasks => {
   return {
     setImportMapFn: (...args) => {
-      Object.assign(globalThis, { [IMPORT_MAP_MARK]: true });
+      Reflect.set(globalThis, IMPORT_MAP_MARK, true);
       return config.setImportMapFn(...args);
     },
-    hasImportMap: () => IMPORT_MAP_MARK in globalThis,
+    // A frozen global can't hold the mark, so assume there is a map.
+    hasImportMap: () => IMPORT_MAP_MARK in globalThis || !Object.isExtensible(globalThis),
     importModule: config.loadModuleFn,
     preloadModules: config.preloadModulesFn,
     baseUrl: () => globalThis.document?.baseURI,

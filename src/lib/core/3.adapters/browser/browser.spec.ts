@@ -61,6 +61,22 @@ describe('createBrowser', () => {
 
       expect(browser.hasImportMap()).toBe(true);
     });
+
+    // A hardened process can freeze its global object. The test runner needs the real one back before it goes on.
+    it('should still set the import map, and report one, when the global object is frozen', () => {
+      const realGlobal = globalThis;
+      let hasImportMap: boolean;
+      Object.assign(realGlobal, { globalThis: Object.freeze({}) });
+      try {
+        browser.setImportMapFn({ imports: {} });
+        hasImportMap = browser.hasImportMap();
+      } finally {
+        Object.assign(realGlobal, { globalThis: realGlobal });
+      }
+
+      expect(mockSetImportMap).toHaveBeenCalledWith({ imports: {} });
+      expect(hasImportMap).toBe(true);
+    });
   });
 
   describe('importModule', () => {
