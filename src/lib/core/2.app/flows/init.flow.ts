@@ -42,7 +42,10 @@ export const createInitFlow = ({
         `Init failed on the stored cache, starting again without it. Stored remotes: ${storedRemotes.join(', ')}.`,
         error
       );
-      return resolveImportMap(remotesOrManifestUrl, true);
+      const retried = await resolveImportMap(remotesOrManifestUrl, true);
+      // Another init may have set its map while this one fetched again.
+      if (adapters.browser.hasImportMap()) throw error;
+      return retried;
     }
   };
 

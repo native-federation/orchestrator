@@ -264,6 +264,29 @@ describe('initFederation (an init that fails on a stored cache)', () => {
     expect(storedText()).toBe(before);
   });
 
+  it('leaves the map of an init that finished while it started again', async () => {
+    await visitWithLazyRemote();
+    let other: Promise<unknown> | undefined;
+    const fetchEntry = globalThis.fetch;
+    // The second request for the shell is the retry, which waits for the other init.
+    let requests = 0;
+    globalThis.fetch = vi.fn(async (input: string) => {
+      if (input === v18.shell && ++requests === 2) {
+        other = initOnThisPage(v17, { storageNamespace: 'other' });
+        await other;
+      }
+      return fetchEntry(input);
+    }) as typeof fetch;
+    const before = storedText();
+
+    await expect(openPage(v18)).rejects.toThrow(CONFLICT);
+
+    expect(other).toBeDefined();
+    expect(maps).toHaveLength(1);
+    expect(maps[0]!.imports!['@fw/core']).toBe('http://cdn/shell/v17/@fw/core.js');
+    expect(storedText()).toBe(before);
+  });
+
   it('does not start again when setting the import map fails', async () => {
     await openPage(v17);
     const setImportMapFn = vi.fn(() => {

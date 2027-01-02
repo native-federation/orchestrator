@@ -1779,7 +1779,7 @@ the stored cache:
   `initRemoteEntry` are gone from it, so a page that needs one has to load it again.
 - If it fails too, init rejects with the second error and the stored cache stays as it was.
 - An init starts again after any error the cache can cause, a damaged cache included, but not after a failed
-  request, and not on a page that already has an import map from an earlier init.
+  request, and not on a page that already has an import map from another init.
 - A tab that was already open can write the old remote back to `localStorage`. The next page then starts again too.
   With one manifest for all pages, `profile.mergeManifests: false` prevents this.
 
