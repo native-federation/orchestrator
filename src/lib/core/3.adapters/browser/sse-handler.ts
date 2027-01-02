@@ -80,7 +80,8 @@ const createSSEHandler = (config: ImportMapConfig & LoggingConfig): ForSSE => {
     reason: string
   ): void {
     if (loadedBuild !== undefined && builtAt !== undefined) {
-      if (builtAt <= loadedBuild) return;
+      // Not `<=`: the clock of a restarted server can be behind the loaded build.
+      if (builtAt === loadedBuild) return;
       // Reloads either way: another frame of this tab shares the storage and may have claimed it.
       claimReload(endpoint, builtAt);
     }

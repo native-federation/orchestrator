@@ -579,6 +579,16 @@ describe('createSSEHandler', () => {
       expect(config.reloadBrowserFn).not.toHaveBeenCalled();
     });
 
+    // `builtAt` comes from the server's clock, which a restarted VM or container can set back.
+    it('should reload for a completed build that is older than the loaded one', () => {
+      load(1000);
+      connected(900);
+      expect(config.reloadBrowserFn).not.toHaveBeenCalled();
+
+      completed(901);
+      expect(config.reloadBrowserFn).toHaveBeenCalledTimes(1);
+    });
+
     it('should ignore the build that a failed rebuild states', () => {
       load(1);
       send({ type: BuildNotificationType.ERROR, builtAt: 2 });

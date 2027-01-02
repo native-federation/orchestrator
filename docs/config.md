@@ -206,11 +206,13 @@ initFederation('http://example.org/manifest.json', {
 
 ### <a id="sse"></a> Missed rebuilds
 
-A dev server can state when it last built, as `builtAt` in its `remoteEntry.json` and in its messages. The page then also reloads for a rebuild it missed, for example while the dev server restarted or the page was in the back/forward cache. This happens once per tab and build, remembered in `sessionStorage`. Of two same-origin frames in a tab that both missed a build, only one reloads.
+A dev server can state when it last built, as `builtAt` in its `remoteEntry.json` and in its messages. The page then also reloads for a rebuild it missed, for example while the dev server restarted or the page was in the back/forward cache. This happens once per tab and build, remembered in `sessionStorage`. Of two same-origin frames in a tab that both missed a build, only one reloads. Restarting a dev server counts as a new build, so it reloads the open pages once, even if no code changed.
 
 If the page still runs an old build after that, its `remoteEntry.json` probably comes from a cache. A warning says so, but the default logger and log level hide it: set `logger: consoleLogger` and `logLevel: 'warn'` to see it.
 
-Without `builtAt`, the page only reloads for a rebuild that completes while it is open. With `sessionStorage` blocked, it also reloads for a missed rebuild when it returns from the back/forward cache.
+Without `builtAt`, the page only reloads for a rebuild that completes while it is open. With `sessionStorage` blocked, a missed rebuild only reloads the page when it returns from the back/forward cache.
+
+A remote that is restored from a persistent `storage` instead of fetched is not watched, so its rebuilds do not reload the page.
 
 ## <a id="modeConfig"></a> 4. ModeConfig
 
