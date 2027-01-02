@@ -1488,7 +1488,7 @@ Use `load` where you would use `loadRemoteModule`. If the retry fails too, `load
 
 - A late remote can't change the versions the page already chose. It may run other shared versions, or its own copies, than if it had loaded on time.
 - `fetchTimeoutMs` also limits the retry.
-- A 404 or an integrity mismatch won't pass on a second try; `error` says what happened.
+- A retry helps after a timeout, a network error or a server error, and after a 404 only when the file is deployed later. An integrity mismatch usually fails again. `error` says what happened.
 - Use this in the browser only. On Node a late load can fail to find shared packages: call `initNodeFederation` again with the complete manifest.
 
 #### 4. Monitor Compatibility Warnings
