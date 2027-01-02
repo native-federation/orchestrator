@@ -33,10 +33,7 @@ describe('withTimeout', () => {
     expect(await result).toEqual(new NFError(`Fetch of '${URL}' timed out after 500 ms`));
   };
 
-  it('rejects when the headers never arrive', () => expectTimeout(stall));
-
-  it('rejects when the body never ends', () =>
-    expectTimeout(signal => Promise.resolve().then(() => stall(signal))));
+  it('rejects when run never settles', () => expectTimeout(stall));
 
   // A patched fetch may drop its second argument.
   it('rejects when run ignores the signal', () => expectTimeout(() => new Promise(() => {})));

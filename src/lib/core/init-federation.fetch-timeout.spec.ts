@@ -107,6 +107,19 @@ describe('initFederation (a request that is never answered)', () => {
     });
   });
 
+  it.each([
+    ['the manifest', MANIFEST],
+    ['a remote', urlOf('a')],
+  ])('applies a limit of its own to %s', async (_, url) => {
+    hung = [url];
+
+    const result = init({ fetchTimeoutMs: 1_000, strict: { strictRemoteEntry: true } });
+
+    await expect(after(1_001, result)).rejects.toMatchObject({
+      cause: new NFError(`Fetch of '${url}' timed out after 1000 ms`),
+    });
+  });
+
   it('resolves initRemoteEntry when its remote hangs', async () => {
     hung = [];
     const { initRemoteEntry } = await init();
