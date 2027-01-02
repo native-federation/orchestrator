@@ -119,6 +119,18 @@ describe('initFederation (an init that fails on a stored cache)', () => {
     expect(fetched()).toEqual([]);
   });
 
+  // `never` keeps the stored shell on 17 next to the new remote on 18, also when the manifest lists them all.
+  it('inits when overrideCachedRemotes keeps a listed remote on its old build', async () => {
+    const profile = { overrideCachedRemotes: 'never', mergeManifests: false } as const;
+    await openPage(v17, { profile });
+
+    await openPage({ ...v18, added: urlOf('added', 18) }, { profile });
+
+    expect(maps).toHaveLength(1);
+    expect(stored().remotes!['shell']!.remoteEntryUrl).toBe(v18.shell);
+    expect(Object.keys(stored().remotes!)).toEqual(['shell', 'added']);
+  });
+
   // With `mergeManifests: false` the stored rows are first read while the remotes are fetched.
   describe.each([true, false])('a damaged cache (mergeManifests: %s)', mergeManifests => {
     it.each<[string, (doc: CacheDocument) => void]>([
